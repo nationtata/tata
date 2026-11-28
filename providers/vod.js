@@ -7,9 +7,6 @@ const { mergeStreams, enrichStreams, describe, inspect } = require("./stream-met
 const { findYouTubeStreams } = require("./youtube");
 
 const MAX_ACTIVE_SEARCHES = 16;
-const INITIAL_WAIT_MIN_MS = 6000;
-const INITIAL_WAIT_MAX_MS = 6000;
-const BACKGROUND_TIMEOUT_MS = 40000;
 // Signed video URLs can expire quickly; keep only metadata long-lived.
 const CACHE_TTL_MS = 120000;
 const MAX_CACHE_ENTRIES = 256;
@@ -25,12 +22,12 @@ function pause(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function cachedTmdb(type, id, language = "tr-TR", timeout = 3500) {
+function cachedTmdb(type, id, language = "tr-TR") {
   const key = type + ":" + id + ":" + language;
   const previous = tmdbCache.get(key);
   if (previous && previous.expires > Date.now()) return previous.promise;
   // Cache in-flight metadata requests as well; retry failures next time.
-  const promise = findTmdb(type, id, language, timeout);
+  const promise = findTmdb(type, id, language);
   const record = { promise, expires: Date.now() + TMDB_CACHE_TTL_MS };
   tmdbCache.set(key, record);
   while (tmdbCache.size > 512) tmdbCache.delete(tmdbCache.keys().next().value);
@@ -74,16 +71,14 @@ function parseRequest(type, id) {
   return { id: match[1].toLowerCase(), season: Number(match[2]), episode: Number(match[3]) };
 }
 
-async function findTmdb(type, id, language = "tr-TR", timeout = 3500) {
+async function findTmdb(type, id, language = "tr-TR") {
   const query = new URLSearchParams({ api_key: process.env.TMDB_API_KEY, language });
   const apiType = type === "series" ? "tv" : "movie";
   const isImdb = id.startsWith("tt");
   if (isImdb) query.set("external_source", "imdb_id");
   else if (type === "movie") query.set("append_to_response", "external_ids");
   const resource = isImdb ? "find/" + id : apiType + "/" + id.replace(/^tmdb:/, "");
-  const response = await fetch("https://api.themoviedb.org/3/" + resource + "?" + query, {
-    signal: AbortSignal.timeout(timeout)
-  });
+  const response = await fetch("https://api.themoviedb.org/3/" + resource + "?" + query);
   if (!response.ok) return null;
   const data = await response.json();
   return isImdb ? data[apiType + "_results"]?.[0] : data;
@@ -14252,32 +14247,23 @@ function getYouTubeStreams(type, request, details) {
   return ytId ? [{ name: "YouTube", ytId, description: "Ses: 🇹🇷" }] : [];
 }
 
-async function finishYouTube(lookup, deadline) {
-  if (!lookup) return [];
-  let timer;
-  try {
-    return await Promise.race([lookup, new Promise(resolve => {
-      timer = setTimeout(() => resolve([]), Math.max(0, deadline - Date.now()));
-    })]);
-  } finally {
-    clearTimeout(timer);
-  }
+async function finishYouTube(lookup) {
+  return lookup ? await lookup : [];
 }
 
 async function search(type, request, publish, remove, progress) {
-  const deadline = Date.now() + BACKGROUND_TIMEOUT_MS;
   const knownYouTubeStreams = getYouTubeStreams(type, request);
   publish(knownYouTubeStreams);
   const knownShow = type === "series" && youtubeSeries.find(item => item.ids.includes(request.id.replace(/^tmdb:/, "")));
   const earlyYouTube = !knownYouTubeStreams.length && knownShow && process.env.YOUTUBE_DATA_API_KEY
     ? findYouTubeStreams(type, { id: knownShow.ids[0], name: knownShow.title, youtubeChannel: knownShow.youtubeChannel }, request)
     : undefined;
-  const details = await cachedTmdb(type, request.id, "tr-TR", 3500).catch(error => {
+  const details = await cachedTmdb(type, request.id, "tr-TR").catch(error => {
     if (!knownYouTubeStreams.length && !earlyYouTube) throw error;
     console.warn("[TATA VOD] YouTube series metadata", error.name);
     return null;
   });
-  if (!details?.id) { if (earlyYouTube) publish(await finishYouTube(earlyYouTube, deadline)); return; }
+  if (!details?.id) { if (earlyYouTube) publish(await finishYouTube(earlyYouTube)); return; }
   const youtubeStreams = knownYouTubeStreams.length ? knownYouTubeStreams : getYouTubeStreams(type, request, details);
   publish(youtubeStreams);
   const genres = details.genre_ids ?? details.genres?.map(genre => genre.id) ?? [];
@@ -14285,7 +14271,7 @@ async function search(type, request, publish, remove, progress) {
   const providers = registry.filter(provider => provider[type] && (!provider.anime || isAnimation) &&
     (provider.credentials ?? []).every(key => process.env[key]));
   const animeDetails = isAnimation
-    ? cachedTmdb(type, String(details.id), "en-US", 1800)
+    ? cachedTmdb(type, String(details.id), "en-US")
       .then(english => ({ ...details, englishTitle: english?.name ?? english?.title }))
       .catch(() => details)
     : Promise.resolve(details);
@@ -14333,16 +14319,16 @@ async function search(type, request, publish, remove, progress) {
       try {
         first = await source.getStreams(...args);
       } catch (error) {
-        if (source.name !== "Law" || Date.now() + 1000 >= deadline) throw error;
+        if (source.name !== "Law") throw error;
         console.warn("[TATA VOD] Law transient lookup failure; retry once", error.name);
       }
-      if (source.name !== "Law" || Array.isArray(first) && first.length || Date.now() + 1000 >= deadline) return first;
+      if (source.name !== "Law" || Array.isArray(first) && first.length) return first;
       await pause(650);
       return source.getStreams(...args);
     }, type) });
   }
   const discoveredYouTube = finishYouTube(earlyYouTube ?? (!youtubeStreams.length && process.env.YOUTUBE_DATA_API_KEY
-    ? findYouTubeStreams(type, details, request) : undefined), deadline);
+    ? findYouTubeStreams(type, details, request) : undefined));
   const jobNames = jobs.map(job => job.name);
   progress.started(jobNames);
   const enrichments = [];
@@ -14355,7 +14341,7 @@ async function search(type, request, publish, remove, progress) {
         // Media analysis does not hold up initial response but can refine
         // cached cards until the bounded search has actually completed.
         if (result.length) {
-          enrichments.push(enrichStreams(result, details.original_language, { deadline, onInvalid: remove })
+          enrichments.push(enrichStreams(result, details.original_language, { onInvalid: remove })
             .then(publish, () => {}));
         }
       } finally {
@@ -14364,19 +14350,6 @@ async function search(type, request, publish, remove, progress) {
     })
   ]);
   await Promise.allSettled(enrichments);
-}
-
-function activeProviderCount(entry) {
-  return entry.pendingProviders.size;
-}
-
-function waitForFirstResponse(entry, timeout) {
-  return new Promise(resolve => {
-    const timer = setTimeout(() => { entry.waiters.delete(wake); resolve(); }, timeout);
-    const wake = () => { clearTimeout(timer); entry.waiters.delete(wake); resolve(); };
-    entry.waiters.add(wake);
-    if (!entry.accepting || (entry.providersStarted && activeProviderCount(entry) === 0)) wake();
-  });
 }
 
 function signalWaiters(entry) {
@@ -14391,7 +14364,7 @@ async function getVodStreams(type, id, options = {}) {
     if (!request) return [];
     const direct = getYouTubeStreams(type, request);
     if (direct.length) return direct;
-    const details = await cachedTmdb(type, request.id, "tr-TR", 3500).catch(() => null);
+    const details = await cachedTmdb(type, request.id, "tr-TR").catch(() => null);
     return details?.id ? getYouTubeStreams(type, request, details) : [];
   }
   if (!["movie", "series"].includes(type)) return [];
@@ -14408,15 +14381,10 @@ async function getVodStreams(type, id, options = {}) {
   if (!entry) {
     // Rejecting a request with an empty list at the concurrency limit makes
     // providers disappear. A bounded queue is preferable to silent data loss.
-    if (ongoing.size >= MAX_ACTIVE_SEARCHES) {
-      const active = Array.from(ongoing.values());
-      await Promise.race([
-        Promise.race(active),
-        pause(INITIAL_WAIT_MAX_MS)
-      ]);
-      // If capacity is still exhausted, return only actually known sources.
-      if (ongoing.size >= MAX_ACTIVE_SEARCHES) return getYouTubeStreams(type, request);
+    while (ongoing.size >= MAX_ACTIVE_SEARCHES) {
+      await Promise.race(ongoing.values());
     }
+    if (cache.has(key)) return getVodStreams(type, id, options);
     for (const k of cache.keys()) {
       if (cache.size < MAX_CACHE_ENTRIES) break;
       if (!ongoing.has(k)) cache.delete(k);
@@ -14457,13 +14425,8 @@ async function getVodStreams(type, id, options = {}) {
         signalWaiters(entry);
       }
     };
-    let backgroundTimer;
-    const job = Promise.race([
-      Promise.resolve().then(() => search(type, request, publish, remove, progress))
-        .catch(error => console.warn("[TATA VOD]", error.name)),
-      new Promise(resolve => { backgroundTimer = setTimeout(resolve, BACKGROUND_TIMEOUT_MS); })
-    ]).finally(() => {
-      clearTimeout(backgroundTimer);
+    const job = Promise.resolve().then(() => search(type, request, publish, remove, progress))
+      .catch(error => console.warn("[TATA VOD]", error.name)).finally(() => {
       entry.accepting = false;
       entry.cacheReady = true;
       entry.updated = Date.now();
@@ -14472,23 +14435,7 @@ async function getVodStreams(type, id, options = {}) {
     });
     ongoing.set(key, job);
   }
-  // A completed cached result returns immediately; fresh searches use a
-  // bounded consolidation window instead of releasing on the first provider.
-  if (ongoing.has(key) && !options.prefetch) {
-    const elapsed = Date.now() - entry.startedAt;
-    if (elapsed < INITIAL_WAIT_MIN_MS) {
-      // The minimum collection window must not be shortened by the first
-      // early YouTube/provider result.
-      await pause(INITIAL_WAIT_MIN_MS - elapsed);
-    }
-    // Let fast providers finish, but never keep the client past the cap.
-    while (entry.accepting &&
-           (!entry.providersStarted || activeProviderCount(entry) > 0) &&
-           Date.now() - entry.startedAt < INITIAL_WAIT_MAX_MS) {
-      const left = INITIAL_WAIT_MAX_MS - (Date.now() - entry.startedAt);
-      await waitForFirstResponse(entry, Math.min(left, 750));
-    }
-  }
+  if (!options.prefetch && ongoing.has(key)) await ongoing.get(key);
   if (!options.prefetch) prefetchNextEpisode(type, request);
   return Array.from(entry.streams.values());
 }
