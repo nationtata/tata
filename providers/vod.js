@@ -14384,6 +14384,16 @@ function signalWaiters(entry) {
 }
 
 async function getVodStreams(type, id, options = {}) {
+  // Default to the curated YouTube series catalogue; retain legacy VOD for opt-in rollback.
+  if (process.env.TATA_ENABLE_LEGACY_VOD !== "true") {
+    if (type !== "series") return [];
+    const request = parseRequest(type, id);
+    if (!request) return [];
+    const direct = getYouTubeStreams(type, request);
+    if (direct.length) return direct;
+    const details = await cachedTmdb(type, request.id, "tr-TR", 3500).catch(() => null);
+    return details?.id ? getYouTubeStreams(type, request, details) : [];
+  }
   if (!["movie", "series"].includes(type)) return [];
   const request = parseRequest(type, id);
   if (!request) return [];
