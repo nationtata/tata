@@ -1,8 +1,5 @@
 const { getFilmPlaylistStreams } = require("./film-playlist");
 const { getPlaylistStreams, getMetvSeriesStreams, titleKey } = require("./playlist");
-const { getMovieStreams } = require("./izlefilm");
-const registry = require("../vendor/anthology/providers.json");
-const { getLocalIzlelanJobs } = require("./izlelan-adapter");
 const { mergeStreams, enrichStreams, describe, inspect } = require("./stream-metadata");
 const { findYouTubeStreams } = require("./youtube");
 
@@ -14252,104 +14249,60 @@ async function finishYouTube(lookup) {
 }
 
 async function search(type, request, publish, remove, progress) {
-  const knownYouTubeStreams = getYouTubeStreams(type, request);
+  // Only curated YouTube episodes and the explicit series/movie M3U playlists
+  // are enabled. Never invoke anthology, Izlelan, Law, or Izlefilm providers.
+  const knownYouTubeStreams = type === "series" ? getYouTubeStreams(type, request) : [];
   publish(knownYouTubeStreams);
-  const knownShow = type === "series" && youtubeSeries.find(item => item.ids.includes(request.id.replace(/^tmdb:/, "")));
-  const earlyYouTube = !knownYouTubeStreams.length && knownShow && process.env.YOUTUBE_DATA_API_KEY
-    ? findYouTubeStreams(type, { id: knownShow.ids[0], name: knownShow.title, youtubeChannel: knownShow.youtubeChannel }, request)
-    : undefined;
+  const jobs = [];
+  const needsSeriesMetadata = type === "series";
+  const needsMovieMetadata = type === "movie";
+  if (!needsSeriesMetadata && !needsMovieMetadata) return;
+
+  // The playlists match TMDB titles and/or IMDb identifiers. This is metadata
+  // lookup only; it does not enable any external streaming provider.
   const details = await cachedTmdb(type, request.id, "tr-TR").catch(error => {
-    if (!knownYouTubeStreams.length && !earlyYouTube) throw error;
-    console.warn("[TATA VOD] YouTube series metadata", error.name);
+    console.warn("[TATA M3U] metadata", error.name);
     return null;
   });
-  if (!details?.id) { if (earlyYouTube) publish(await finishYouTube(earlyYouTube)); return; }
-  const youtubeStreams = knownYouTubeStreams.length ? knownYouTubeStreams : getYouTubeStreams(type, request, details);
-  publish(youtubeStreams);
-  const genres = details.genre_ids ?? details.genres?.map(genre => genre.id) ?? [];
-  const isAnimation = genres.includes(16);
-  const providers = registry.filter(provider => provider[type] && (!provider.anime || isAnimation) &&
-    (provider.credentials ?? []).every(key => process.env[key]));
-  const animeDetails = isAnimation
-    ? cachedTmdb(type, String(details.id), "en-US")
-      .then(english => ({ ...details, englishTitle: english?.name ?? english?.title }))
-      .catch(() => details)
-    : Promise.resolve(details);
-  const jobs = providers.map(provider => ({ name: provider.name, promise: runProvider(provider.name, () => {
-    const { getStreams } = require("../vendor/anthology/" + provider.id + "/index.js");
-    const id = String(details.id);
-    if (provider.metadataArgs) return (provider.anime ? animeDetails : Promise.resolve(details))
-      .then(metadata => getStreams({ details: metadata, type, season: request.season, episode: request.episode }));
-    if (provider.objectArgs) return getStreams({ id, type, season: request.season, episode: request.episode });
-    return getStreams(id, type === "series" ? "tv" : "movie", request.season, request.episode);
-  }, type) }));
-  if (type === "series" && (process.env.TATA_SERIES_M3U_PATH || process.env.TATA_SERIES_M3U_KEY)) {
-    jobs.unshift({ name: "dizi2", promise: runProvider("dizi2", async () =>
-      getPlaylistStreams(await animeDetails, request.season, request.episode), type) });
-  }
+  if (!details?.id) return;
+
   if (type === "series") {
-    jobs.push({ name: "dizi1", promise: runProvider("dizi1", async () =>
-      getMetvSeriesStreams(await animeDetails, request.season, request.episode), type) });
-  }
-  if (type === "movie") {
-    jobs.push({ name: "film8", promise: runProvider("film8", () => getFilmPlaylistStreams("metvCinema", details, request.id), type) });
-    jobs.unshift({ name: "İzlefilm", promise: runProvider("İzlefilm", () => getMovieStreams(details), type) });
-    if (process.env.TATA_EXTRA_FILM_M3U_KEY) {
-      jobs.unshift(
-        { name: "film3", promise: runProvider("film3", () => getFilmPlaylistStreams("fullmovies", details, request.id), type) },
-        { name: "film4", promise: runProvider("film4", () => getFilmPlaylistStreams("rectv", details, request.id), type) },
-        { name: "film5", promise: runProvider("film5", () => getFilmPlaylistStreams("pixeldrain", details, request.id), type) },
-        { name: "film6", promise: runProvider("film6", () => getFilmPlaylistStreams("imgsapi", details, request.id), type) }
-      );
+    jobs.push({ name: "dizi1", lookup: () =>
+      getMetvSeriesStreams(details, request.season, request.episode) });
+    if (process.env.TATA_SERIES_M3U_PATH || process.env.TATA_SERIES_M3U_KEY) {
+      jobs.push({ name: "dizi2", lookup: () =>
+        getPlaylistStreams(details, request.season, request.episode) });
     }
-    jobs.push({ name: "film7", promise: runProvider("film7", () => getFilmPlaylistStreams("powerCinema", details, request.id), type) });
+  } else {
+    jobs.push({ name: "film7", lookup: () =>
+      getFilmPlaylistStreams("powerCinema", details, request.id) });
+    jobs.push({ name: "film8", lookup: () =>
+      getFilmPlaylistStreams("metvCinema", details, request.id) });
     if (process.env.TATA_FILM_M3U_KEY) {
-      jobs.unshift(
-        { name: "film1", promise: runProvider("film1", () => getFilmPlaylistStreams("fullhdfi", details, request.id), type) },
-        { name: "film2", promise: runProvider("film2", () => getFilmPlaylistStreams("vixolity", details, request.id), type) }
+      jobs.push(
+        { name: "film1", lookup: () => getFilmPlaylistStreams("fullhdfi", details, request.id) },
+        { name: "film2", lookup: () => getFilmPlaylistStreams("vixolity", details, request.id) }
+      );
+    }
+    if (process.env.TATA_EXTRA_FILM_M3U_KEY) {
+      jobs.push(
+        { name: "film3", lookup: () => getFilmPlaylistStreams("fullmovies", details, request.id) },
+        { name: "film4", lookup: () => getFilmPlaylistStreams("rectv", details, request.id) },
+        { name: "film5", lookup: () => getFilmPlaylistStreams("pixeldrain", details, request.id) },
+        { name: "film6", lookup: () => getFilmPlaylistStreams("imgsapi", details, request.id) }
       );
     }
   }
-  for (const source of getLocalIzlelanJobs()) {
-    jobs.push({ name: source.name, promise: runProvider(source.name, async () => {
-      const args = [String(details.id), type === "series" ? "tv" : "movie", request.season, request.episode];
-      // Law occasionally fails while resolving the provider address.
-      // One delayed retry is limited to Law and never modifies law.js.
-      let first;
-      try {
-        first = await source.getStreams(...args);
-      } catch (error) {
-        if (source.name !== "Law") throw error;
-        console.warn("[TATA VOD] Law transient lookup failure; retry once", error.name);
-      }
-      if (source.name !== "Law" || Array.isArray(first) && first.length) return first;
-      await pause(650);
-      return source.getStreams(...args);
-    }, type) });
-  }
-  const discoveredYouTube = finishYouTube(earlyYouTube ?? (!youtubeStreams.length && process.env.YOUTUBE_DATA_API_KEY
-    ? findYouTubeStreams(type, details, request) : undefined));
-  const jobNames = jobs.map(job => job.name);
-  progress.started(jobNames);
-  const enrichments = [];
-  await Promise.allSettled([
-    discoveredYouTube.then(publish),
-    ...jobs.map(async ({ name, promise }) => {
-      try {
-        const result = await promise;
-        publish(result.map(stream => describe(stream, {}, details.original_language)));
-        // Media analysis does not hold up initial response but can refine
-        // cached cards until the bounded search has actually completed.
-        if (result.length) {
-          enrichments.push(enrichStreams(result, details.original_language, { onInvalid: remove })
-            .then(publish, () => {}));
-        }
-      } finally {
-        progress.done(name);
-      }
-    })
-  ]);
-  await Promise.allSettled(enrichments);
+
+  progress.started(jobs.map(job => job.name));
+  await Promise.allSettled(jobs.map(async ({ name, lookup }) => {
+    try {
+      const results = await runProvider(name, lookup, type);
+      publish(results.map(stream => describe(stream, {}, details.original_language)));
+    } finally {
+      progress.done(name);
+    }
+  }));
 }
 
 function signalWaiters(entry) {
@@ -14357,13 +14310,8 @@ function signalWaiters(entry) {
 }
 
 async function getVodStreams(type, id, options = {}) {
-  // Default to the curated YouTube series catalogue; retain legacy VOD for opt-in rollback.
-  if (process.env.TATA_ENABLE_LEGACY_VOD !== "true") {
-    if (type !== "series") return [];
-    const request = parseRequest(type, id);
-    if (!request) return [];
-    return getYouTubeStreams(type, request);
-  }
+  // M3U-only mode is unconditional; the legacy VOD toggle is intentionally
+  // ignored so it can never re-enable external providers.
   if (!["movie", "series"].includes(type)) return [];
   const request = parseRequest(type, id);
   if (!request) return [];
