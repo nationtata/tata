@@ -14362,10 +14362,7 @@ async function getVodStreams(type, id, options = {}) {
     if (type !== "series") return [];
     const request = parseRequest(type, id);
     if (!request) return [];
-    const direct = getYouTubeStreams(type, request);
-    if (direct.length) return direct;
-    const details = await cachedTmdb(type, request.id, "tr-TR").catch(() => null);
-    return details?.id ? getYouTubeStreams(type, request, details) : [];
+    return getYouTubeStreams(type, request);
   }
   if (!["movie", "series"].includes(type)) return [];
   const request = parseRequest(type, id);
