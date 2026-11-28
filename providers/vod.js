@@ -1,3 +1,4 @@
+const { getLocalIzlelanJobs } = require("./izlelan-adapter");
 const { getFilmPlaylistStreams } = require("./film-playlist");
 const { getPlaylistStreams, getMetvSeriesStreams, titleKey } = require("./playlist");
 const { mergeStreams, enrichStreams, describe, inspect } = require("./stream-metadata");
@@ -14249,8 +14250,7 @@ async function finishYouTube(lookup) {
 }
 
 async function search(type, request, publish, remove, progress) {
-  // Only curated YouTube episodes and the explicit series/movie M3U playlists
-  // are enabled. Never invoke anthology, Izlelan, Law, or Izlefilm providers.
+  // Enable curated YouTube, explicit M3U playlists and allowlisted local Izlelan modules only.
   const knownYouTubeStreams = type === "series" ? getYouTubeStreams(type, request) : [];
   publish(knownYouTubeStreams);
   const jobs = [];
@@ -14294,6 +14294,9 @@ async function search(type, request, publish, remove, progress) {
     }
   }
 
+  for (const source of getLocalIzlelanJobs()) {
+    jobs.push({ name: source.name, lookup: () => source.getStreams(String(details.id), type === "series" ? "tv" : "movie", request.season, request.episode) });
+  }
   progress.started(jobs.map(job => job.name));
   await Promise.allSettled(jobs.map(async ({ name, lookup }) => {
     try {
@@ -14310,8 +14313,7 @@ function signalWaiters(entry) {
 }
 
 async function getVodStreams(type, id, options = {}) {
-  // M3U-only mode is unconditional; the legacy VOD toggle is intentionally
-  // ignored so it can never re-enable external providers.
+  // Explicit provider allowlist; legacy toggle remains ignored.
   if (!["movie", "series"].includes(type)) return [];
   const request = parseRequest(type, id);
   if (!request) return [];
