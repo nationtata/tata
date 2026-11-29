@@ -5,7 +5,7 @@
 // Missing modules are skipped so existing TATA providers remain unaffected.
 const path = require("path");
 const fs = require("fs");
-const NAMES = ["ace","beckman","clover","doflamingo","dragon","enel","fujitora","garling","gorosei","hiriluk","imu","joyboy","kalgara","katakuri","law","lili","noland","rayleigh","roger","shanks","shiki","teach","toki","turkdizi","urouge","xebec"];
+const NAMES = ["ace","beckman","clover","doflamingo","dragon","enel","fujitora","garling","gorosei","hiriluk","imu","joyboy","kalgara","katakuri","law","lili","noland","rayleigh","roger","shanks","shiki","teach","toki","turkdizi","xebec"];
 
 function getLocalIzlelanJobs() {
   const jobs = [];
