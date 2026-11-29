@@ -14372,11 +14372,8 @@ async function getVodStreams(type, id, options = {}) {
         signalWaiters(entry);
       }
     };
-    let deadlineTimer;
-    const deadline = new Promise(resolve => { deadlineTimer = setTimeout(resolve, 50000); });
-    const job = Promise.race([Promise.resolve().then(() => search(type, request, publish, remove, progress)), deadline])
+    const job = Promise.resolve().then(() => search(type, request, publish, remove, progress))
       .catch(error => console.warn("[TATA VOD]", error.name)).finally(() => {
-      clearTimeout(deadlineTimer);
       entry.accepting = false;
       entry.cacheReady = true;
       entry.updated = Date.now();
@@ -14385,12 +14382,7 @@ async function getVodStreams(type, id, options = {}) {
     });
     ongoing.set(key, job);
   }
-  if (!options.prefetch && ongoing.has(key)) {
-    const remaining = Math.max(0, 5000 - (Date.now() - requestStartedAt));
-    let foregroundTimer;
-    await Promise.race([ongoing.get(key), new Promise(resolve => { foregroundTimer = setTimeout(resolve, remaining); })]);
-    clearTimeout(foregroundTimer);
-  }
+  if (!options.prefetch && ongoing.has(key)) await ongoing.get(key);
   if (!options.prefetch) prefetchNextEpisode(type, request);
   return Array.from(entry.streams.values());
 }
