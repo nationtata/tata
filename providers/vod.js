@@ -109,7 +109,7 @@ function cleanStream(stream, provider) {
     [providerKey]: provider,
     [streamKey]: ++streamSequence,
     ...((provider === "film8" || provider === "dizi1") && stream.metvVariant && { metvVariant: stream.metvVariant }),
-    name: provider,
+    name: /^(?:film[1-8]|dizi[12])$/.test(provider) ? "M3U" : provider,
     ...(stream.description || stream.quality ? { description: stream.description || stream.quality } : {}),
     ...(stream.quality && { quality: stream.quality }),
     ...(stream.title && stream.title !== provider && { title: stream.title }),
@@ -14393,7 +14393,7 @@ async function getVodSubtitles(type, id) {
   const groups = new Map();
   for (const stream of streams) {
     if (!Array.isArray(stream.subtitles) || !stream.subtitles.length) continue;
-    const provider = String(stream.name || "Provider");
+    const provider = String(stream[providerKey] || stream.name || "Provider");
     const tracks = groups.get(provider) || [];
     for (const sub of stream.subtitles) {
       if (typeof sub?.url !== "string" || !/^https?:\/\//i.test(sub.url)) continue;
