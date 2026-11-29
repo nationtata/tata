@@ -30,7 +30,7 @@ function subtitleBase() {
 }
 
 function register(track, inheritedHeaders) {
-  if (!track || typeof track.url !== "string" || !/^https:\/\//i.test(track.url)) return track;
+  if (!track || typeof track.url !== "string" || !/^https?:\/\//i.test(track.url)) return track;
   const id = randomBytes(18).toString("hex");
   const headers = { ...(inheritedHeaders || {}), ...(track.headers || {}) };
   prune();
@@ -42,19 +42,28 @@ function register(track, inheritedHeaders) {
   return rewritten;
 }
 
-function proxyLawStream(stream) {
-  if (stream?.name !== "Law" || !Array.isArray(stream.subtitles)) return stream;
-  const headers = stream.behaviorHints?.proxyHeaders?.request || {};
-  return {
-    ...stream,
-    subtitles: stream.subtitles.map(track => register(track, headers))
-  };
+function sharedTracks(streams) {
+  const tracks = [];
+  const seen = new Set();
+  for (const stream of streams) {
+    for (const track of stream.subtitles || []) {
+      if (!track?.url || !/^https?:\/\//i.test(track.url)) continue;
+      const headers = {...(stream.behaviorHints?.proxyHeaders?.request || {}), ...(track.headers || {})};
+      const lang = String(track.lang || track.language || "und");
+      const key = JSON.stringify([track.url, lang, headers]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const provider = String(stream.name || "TATA");
+      tracks.push(register({...track, lang, id: provider + ":" + tracks.length, headers}, {}));
+    }
+  }
+  return tracks;
 }
-
+function proxyLawStream(stream) {
+  return {...stream, subtitles: sharedTracks([stream])};
+}
 function proxyLawResourceTracks(tracks) {
-  return tracks.map(track => String(track?.id || "").startsWith("Law:")
-    ? register(track, {})
-    : track);
+  return tracks.map(track => register(track, {}));
 }
 
 function asWebVtt(buffer) {
@@ -97,4 +106,4 @@ async function serveSubtitle(req, res) {
   }
 }
 
-module.exports = { proxyLawStream, proxyLawResourceTracks, serveSubtitle, asWebVtt };
+module.exports = { sharedTracks, proxyLawStream, proxyLawResourceTracks, serveSubtitle, asWebVtt };
