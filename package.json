@@ -1,6 +1,6 @@
 {
   "name": "tata",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "TATA",
   "main": "addon.js",
   "scripts": {
