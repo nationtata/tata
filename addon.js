@@ -14,7 +14,7 @@ const {
 
 const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
-const { proxyLawStream, proxyLawResourceTracks, serveSubtitle } = require("./providers/subtitle-proxy");
+const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
 const app = express();
 const PORT = process.env.PORT || 7000;
@@ -241,8 +241,9 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
         }))
       }));
     }
+    const subtitles = sharedTracks(streams);
     return res.json({ streams: streams.map(stream => {
-      const result = { ...proxyLawStream(stream) };
+      const result = { ...stream, ...(subtitles.length ? { subtitles } : {}) };
       result.name = stream.name || result.name || "TATA";
       const resolution = [result.quality, result.description, result.title]
         .map(value => String(value || "").match(/\b(?:480p|720p|1080p|4K)\b/i)?.[0])
@@ -269,8 +270,8 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
 // remain unchanged. Subtitle entries retain their original URL and headers.
 app.get(["/subtitles/:type(movie|series)/:id.json", "/film/subtitles/:type(movie|series)/:id.json", "/subtitles/:type(movie|series)/:id/:extra.json", "/film/subtitles/:type(movie|series)/:id/:extra.json"], async (req, res) => {
   try {
-    const subtitles = await getVodSubtitles(req.params.type, req.params.id);
-    return res.json({ subtitles: proxyLawResourceTracks(subtitles) });
+    const streams = await getVodStreams(req.params.type, req.params.id);
+    return res.json({ subtitles: sharedTracks(streams) });
   } catch (err) {
     console.error("[VOD SUBTITLES ERROR]", err.message);
     return res.json({ subtitles: [] });
