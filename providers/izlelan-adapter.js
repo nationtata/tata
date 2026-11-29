@@ -7,9 +7,12 @@ const path = require("path");
 const fs = require("fs");
 const NAMES = ["ace","beckman","clover","crocodile","doflamingo","dragon","enel","fujitora","garling","gorosei","hiriluk","imu","joyboy","kalgara","katakuri","kuma","law","lili","noland","rayleigh","roger","shanks","shiki","teach","toki","turkdizi","xebec"];
 
+// Temporarily disabled; retain installed modules for reactivation.
+const ENABLED_NAMES = [];
+
 function getLocalIzlelanJobs() {
   const jobs = [];
-  for (const name of NAMES) {
+  for (const name of ENABLED_NAMES) {
     const filename = path.join(__dirname, "izlelan", name + ".js");
     if (!fs.existsSync(filename)) continue;
     try {
@@ -29,4 +32,4 @@ function getLocalIzlelanJobs() {
   return jobs;
 }
 
-module.exports = { getLocalIzlelanJobs, IZLELAN_NAMES: NAMES.map(name => name[0].toUpperCase() + name.slice(1)) };
+module.exports = { getLocalIzlelanJobs, IZLELAN_NAMES: ENABLED_NAMES.map(name => name[0].toUpperCase() + name.slice(1)) };
