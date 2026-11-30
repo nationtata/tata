@@ -7,9 +7,9 @@ const path = require("path");
 
 const PLAYLISTS = [
   { file: path.join(__dirname, "tata.m3u"), source: "Ana" },
-  { file: path.join(__dirname, "lists", "alternatif1.m3u"), source: "Alternatif 1" },
-  { file: path.join(__dirname, "lists", "alternatif2.m3u"), source: "Alternatif 2" },
-  { file: path.join(__dirname, "lists", "alternatif3.m3u"), source: "Alternatif 3" },
+  { file: path.join(__dirname, "lists", "alternatif1.m3u"), source: "Alternatif" },
+  { file: path.join(__dirname, "lists", "alternatif2.m3u"), source: "Alternatif" },
+  { file: path.join(__dirname, "lists", "alternatif3.m3u"), source: "Alternatif" },
 ];
 
 let channels = [];
