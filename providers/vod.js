@@ -314,7 +314,8 @@ const youtubeSeries = [
       "5:6": "6tcZRL_2OUs",
       "5:7": "HMXOh7j5uSU",
       "5:8": "ysUht2DFRE4",
-      "5:9": "_sjqT7kpUZ0"
+      "5:9": "_sjqT7kpUZ0",
+      "5:10": "1mWYLdEe9Uc"
     }
   },
   {
@@ -1178,7 +1179,8 @@ const youtubeSeries = [
       "2:32": "ZmU1ykoKtSM",
       "2:33": "sQS9aY42DPY",
       "2:34": "GEf1WyeSRVU",
-      "2:35": "n9prTRYJAG0"
+      "2:35": "n9prTRYJAG0",
+      "1:17": "ksZvDt4YkA8"
     }
   },
   {
@@ -4737,7 +4739,8 @@ const youtubeSeries = [
       "7:7": "9l-R5Zx9QRQ",
       "7:8": "kigK03vtRZk",
       "7:9": "pDfrVOidc0o",
-      "7:10": "qbj9gaAVicY"
+      "7:10": "qbj9gaAVicY",
+      "7:11": "A3MBwhhNbwU"
     }
   },
   {
