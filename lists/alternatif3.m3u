@@ -4,6 +4,11 @@
 
 
 https://css.d6e3ess4e065k2.help//hls/arda.m3u8
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 1
+
+
+
+https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2Fvavoo-iptv%2Fplay%2F1363827223000000000000
 #EXTINF:-1 tvg-name="BEIN SPORTS 2" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 2
 
 
