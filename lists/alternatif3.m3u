@@ -7,10 +7,10 @@ https://css.d6e3ess4e065k2.help//hls/arda.m3u8
 #EXTINF:-1 tvg-name="BEIN SPORTS 2" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 2
 
 
-https://css.d6e3ess4e065k2.help//b2/tracks-v1a1/mono.m3u8
 
+https://css.d6e3ess4e065k2.help//b2/tracks-v1a1/mono.m3u8
 #EXTINF:-1 tvg-name="BEIN SPORTS 3" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 3
 
 
 
--
+https://css.d6e3ess4e065k2.help//b3/tracks-v1a1/mono.m3u8
