@@ -14495,7 +14495,12 @@ const youtubeSeries = [
       "3:30": "Mk6tSG8GYqQ",
       "3:31": "orduYR24_nw",
       "3:35": "2_ibXPytmoA",
-      "3:36": "JnM0tKiq1_M"
+      "3:36": "JnM0tKiq1_M",
+      "7:1": "iS3nYTYjy5o",
+      "7:2": "e2hQxfo4mTs",
+      "7:3": "0NV4tCetlps",
+      "7:4": "WCyPgGx0kVI",
+      "7:6": "knOocVE-0PM"
     } }
 ];
 
