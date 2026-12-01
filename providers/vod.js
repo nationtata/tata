@@ -7694,6 +7694,10 @@ const youtubeSeries = [
       "2:33": "_ffsGScrFMU"
     }
   },
+  { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
+    episodes: { "4:61": "OdNA-xlMlys" } },
+  { ids: ["321928", "tt43583640"], title: "Altı Üstü İstanbul", year: "2026",
+    episodes: { "1:23": "MbFWjH897Ds" } },
   {
     ids: ["274556","tt34063491"],
     title: "Uzak Şehir",
@@ -7773,6 +7777,7 @@ const youtubeSeries = [
       "3:9": "-Krd5vGkHZs",
       "3:10": "ZiLidv3tehw",
       "3:11": "VX-ouUFkz5M",
+      "3:12": "rAoxwYJVuGs",
     },
   },
   {
