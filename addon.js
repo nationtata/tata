@@ -14,6 +14,7 @@ const {
 
 const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
+const { getUploadedM3UStreams, getUploadedM3UStatus } = require("./providers/uploaded-m3u");
 const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
 const app = express();
@@ -230,7 +231,11 @@ app.get("/film/manifest.json", (req, res) => {
 
 app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|series)/:id.json"], async (req, res) => {
   try {
-    const streams = await getVodStreams(req.params.type, req.params.id);
+    const [existingStreams, m3uStreams] = await Promise.all([
+      getVodStreams(req.params.type, req.params.id),
+      getUploadedM3UStreams(req.params.type, req.params.id)
+    ]);
+    const streams = [...existingStreams, ...m3uStreams];
     for (const stream of streams.filter(item => item.name === "Law")) {
       console.info("[Law API subtitle diagnostic]", JSON.stringify({
         subtitles: (Array.isArray(stream.subtitles) ? stream.subtitles : []).map(sub => ({
@@ -362,7 +367,8 @@ app.get("/health", (req, res) => {
     version,
     port: PORT,
     tmdb: !!process.env.TMDB_API_KEY,
-    uptime: Math.floor(process.uptime())
+    uptime: Math.floor(process.uptime()),
+    uploadedM3U: getUploadedM3UStatus()
 
   });
 
