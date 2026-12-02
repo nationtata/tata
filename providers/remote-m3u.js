@@ -14,6 +14,9 @@ const configs = {
   netFilm: { url: "https://raw.githubusercontent.com/Adnan4161/NetFilm/refs/heads/main/1.m3u" },
   netDizi: { url: "https://raw.githubusercontent.com/Adnan4161/NetDizi/refs/heads/main/Net%20Dizi.m3u" },
   aksacliDizi: { url: "https://raw.githubusercontent.com/Adnan4161/aksacli-stream-api-dizi/refs/heads/main/yayinlar.m3u" },
+  netDizi2: { url: "https://raw.githubusercontent.com/Adnan4161/netdizi3/refs/heads/main/netdizi3" },
+  tvDizi: { url: "https://raw.githubusercontent.com/Adnan4161/TvDizi/refs/heads/main/Tv%20Dizi.m3u" },
+  powerAlt: { url: "https://raw.githubusercontent.com/Adnan4161/powercinema/refs/heads/main/powerboard%20cinema.m3u" },
   driveSeries: { url: "https://drive.google.com/uc?export=download&id=1GVvE2e0bkeFBwtVEDjr01PCWMhSkQWmw" },
   driveFilms: { url: "https://drive.google.com/uc?export=download&id=1sRgSkbfTSDfPZHluLnanSynWeQA0ru7k" }
 };
@@ -51,7 +54,8 @@ function indexRemoteM3U(text) {
         title.match(/\bS(\d{1,3})\s*B(\d{1,4})\b/i) ||
         title.match(/\b(\d{1,3})\s*\.\s*S(?:ezon)?\b.*?\bBölüm\s*(\d{1,4})/iu) ||
         title.match(/\b(\d{1,3})x(\d{1,4})\b/i) ||
-        title.match(/(\d{1,3})\s*\.?\s*sezon\s*(\d{1,4})\s*\.?\s*bölüm/iu);
+        title.match(/(\d{1,3})\s*\.?\s*sezon\s*(\d{1,4})\s*\.?\s*bölüm/iu) ||
+        title.match(/\bsezon\s*(\d{1,3})\s*[-–]?\s*bölüm\s*(\d{1,4})\b/iu);
       const cleaned = title
         .replace(/\s*\((?:PixelDrain|ImgSAPI)\)\s*$/iu, "")
         .replace(/\s*[\[(](?:(?:Türkçe\s*)?(?:Dublaj|Altyazı(?:lı)?)|Orijinal)(?:\s*[-–]\s*(?:\d{3,4}p|4K))?[\])]\s*$/iu, "")
