@@ -1,5 +1,6 @@
 const { getFilmPlaylistStreams } = require("./film-playlist");
 const { getRemoteM3UStreams } = require("./remote-m3u");
+const { getFullStreams } = require("./full-local");
 const { getAnthologyStreams } = require("./anthology-remote");
 const { getAnthologyJobs, getAnthologyName, getAnthologySourceStreams } = require("./anthology-sources");
 const { getIzlelanJobs, getIzlelanName, getIzlelanSourceStreams } = require("./izlelan-sources");
@@ -14571,6 +14572,7 @@ async function search(type, request, publish, remove, progress) {
     }
   }
 
+  jobs.push({ name: "FULL", lookup: () => getFullStreams(type, details, request) });
   jobs.push({ name: "Anthology", lookup: () => getAnthologyStreams(type, request) });
   for (const source of getAnthologyJobs(type)) {
     jobs.push({ name: "anthology:" + source.id, lookup: () => getAnthologySourceStreams(source.id, type, request) });
