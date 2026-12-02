@@ -15,6 +15,7 @@ const {
 const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
 const { getAnthologyStreams, getAnthologyProviderStatus } = require("./providers/anthology-adapter");
+const { clientScrapers, clientManifest, clientProviderFile, clientCount } = require("./providers/anthology-client-manifest");
 const { getFullStatus } = require("./providers/full-local");
 const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
@@ -96,6 +97,23 @@ function assetPaths(name, remoteLogo) {
    MANIFEST
 ========================================================= */
 
+// Anthology's Nuvio manifest is distinct from the Stremio stream manifest.
+// The unchanged provider bundles run in the Nuvio client, not on Render.
+// TV/channel scrapers cannot be fetched from these routes.
+app.get("/anthology/manifest.json", (req, res) => {
+  res.json(clientManifest());
+});
+
+app.get("/anthology/providers/:providerId.js", (req, res) => {
+  const filename = clientProviderFile(req.params.providerId);
+  if (!filename) return res.sendStatus(404);
+  res.type("application/javascript").sendFile(filename);
+});
+
+app.get("/anthology/config.json", (req, res) => {
+  res.sendFile(path.join(__dirname, "anthology/config.json"));
+});
+
 app.get("/manifest.json", (req, res) => {
 
   res.json({
@@ -105,6 +123,8 @@ app.get("/manifest.json", (req, res) => {
     name: "TATA",
     description: "TATA",
     logo: new URL("/tata-badge.png", process.env.RENDER_EXTERNAL_URL || absolute(req, "/")).href,
+    // Native Nuvio providers, unchanged from the Anthology distribution.
+    scrapers: clientScrapers("anthology/"),
 
     resources: [
       { name: "catalog", types: ["tv"] },
@@ -376,7 +396,8 @@ app.get("/health", (req, res) => {
     tmdb: !!process.env.TMDB_API_KEY,
     uptime: Math.floor(process.uptime()),
     fullLocal: getFullStatus(),
-    anthology: getAnthologyProviderStatus()
+    anthology: getAnthologyProviderStatus(),
+    nativeNuvioProviders: clientCount
 
   });
 
