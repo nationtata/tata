@@ -14,6 +14,7 @@ const {
 
 const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
+const { getAnthologyStreams, getAnthologyProviderStatus } = require("./providers/anthology-adapter");
 const { getFullStatus } = require("./providers/full-local");
 const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
@@ -231,7 +232,11 @@ app.get("/film/manifest.json", (req, res) => {
 
 app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|series)/:id.json"], async (req, res) => {
   try {
-    const streams = await getVodStreams(req.params.type, req.params.id);
+    const [m3uStreams, anthologyStreams] = await Promise.all([
+      getVodStreams(req.params.type, req.params.id),
+      getAnthologyStreams(req.params.type, req.params.id)
+    ]);
+    const streams = [...m3uStreams, ...anthologyStreams];
     for (const stream of streams.filter(item => item.name === "Law")) {
       console.info("[Law API subtitle diagnostic]", JSON.stringify({
         subtitles: (Array.isArray(stream.subtitles) ? stream.subtitles : []).map(sub => ({
@@ -274,7 +279,11 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
 // remain unchanged. Subtitle entries retain their original URL and headers.
 app.get(["/subtitles/:type(movie|series)/:id.json", "/film/subtitles/:type(movie|series)/:id.json", "/subtitles/:type(movie|series)/:id/:extra.json", "/film/subtitles/:type(movie|series)/:id/:extra.json"], async (req, res) => {
   try {
-    const streams = await getVodStreams(req.params.type, req.params.id);
+    const [m3uStreams, anthologyStreams] = await Promise.all([
+      getVodStreams(req.params.type, req.params.id),
+      getAnthologyStreams(req.params.type, req.params.id)
+    ]);
+    const streams = [...m3uStreams, ...anthologyStreams];
     return res.json({ subtitles: sharedTracks(streams) });
   } catch (err) {
     console.error("[VOD SUBTITLES ERROR]", err.message);
@@ -358,7 +367,8 @@ app.get("/health", (req, res) => {
     port: PORT,
     tmdb: !!process.env.TMDB_API_KEY,
     uptime: Math.floor(process.uptime()),
-    fullLocal: getFullStatus()
+    fullLocal: getFullStatus(),
+    anthology: getAnthologyProviderStatus()
 
   });
 
