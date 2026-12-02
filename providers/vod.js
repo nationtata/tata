@@ -1,5 +1,5 @@
 const { getFilmPlaylistStreams } = require("./film-playlist");
-const { getRemoteM3UStreams } = require("./remote-m3u");
+const { getRemoteM3UStreams, getLocalM3UStreams } = require("./remote-m3u");
 const { enrichM3USubtitles } = require("./m3u-subtitles");
 const { getMetvSeriesStreams, titleKey } = require("./playlist");
 const { mergeStreams, enrichStreams, describe, inspect } = require("./stream-metadata");
@@ -14554,19 +14554,27 @@ async function search(type, request, publish, remove, progress) {
   if (!details?.id) return;
 
   if (type === "series") {
-    jobs.push({ name: "dizi1", lookup: () =>
-      getMetvSeriesStreams(details, request.season, request.episode) });
+    jobs.push({ name: "dizi1", lookup: async () => {
+      const local = getLocalM3UStreams("dizi1", "series", details, request);
+      return local.length ? local : getMetvSeriesStreams(details, request.season, request.episode);
+    } });
     for (const name of ["driveSeries", "netDizi", "netDizi2", "aksacliDizi", "tvDizi"]) {
       jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "series", details, request) });
     }
+    jobs.push({ name: "recDizi", lookup: () => getLocalM3UStreams("recDizi", "series", details, request) });
   } else {
-    jobs.push({ name: "film7", lookup: () =>
-      getFilmPlaylistStreams("powerCinema", details, request.id) });
-    jobs.push({ name: "film8", lookup: () =>
-      getFilmPlaylistStreams("metvCinema", details, request.id) });
+    jobs.push({ name: "film7", lookup: async () => {
+      const local = getLocalM3UStreams("film7", "movie", details, request);
+      return local.length ? local : getFilmPlaylistStreams("powerCinema", details, request.id);
+    } });
+    jobs.push({ name: "film8", lookup: async () => {
+      const local = getLocalM3UStreams("film8", "movie", details, request);
+      return local.length ? local : getFilmPlaylistStreams("metvCinema", details, request.id);
+    } });
     for (const name of ["jetfilm", "filmmodu", "ksunal", "driveFilms", "netFilm", "powerAlt"]) {
       jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "movie", details, request) });
     }
+    jobs.push({ name: "recFilm", lookup: () => getLocalM3UStreams("recFilm", "movie", details, request) });
   }
 
   progress.started(jobs.map(job => job.name));
