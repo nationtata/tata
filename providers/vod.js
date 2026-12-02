@@ -1,5 +1,6 @@
 const { getFilmPlaylistStreams } = require("./film-playlist");
 const { getRemoteM3UStreams } = require("./remote-m3u");
+const { getAnthologyStreams } = require("./anthology-remote");
 const { enrichM3USubtitles } = require("./m3u-subtitles");
 const { getMetvSeriesStreams, titleKey } = require("./playlist");
 const { mergeStreams, enrichStreams, describe, inspect } = require("./stream-metadata");
@@ -14565,6 +14566,8 @@ async function search(type, request, publish, remove, progress) {
       jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "movie", details, request) });
     }
   }
+
+  jobs.push({ name: "Anthology", lookup: () => getAnthologyStreams(type, request) });
 
   progress.started(jobs.map(job => job.name));
   await Promise.allSettled(jobs.map(async ({ name, lookup }) => {
