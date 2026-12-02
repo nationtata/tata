@@ -1,4 +1,5 @@
 ⚖️ DMCA Yasal Uyarısı
+
 Bu bildirimle, bu uzantıların internetten video dosyaları çekerek standart bir web tarayıcısına benzer şekilde çalıştığını açıklığa kavuşturuyoruz.
 
 Bu depoda veya Nuvio uygulamasında hiçbir içerik barındırılmamaktadır.
