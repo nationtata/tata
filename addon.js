@@ -14,10 +14,7 @@ const {
 
 const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
-const { getRemoteM3UStatus } = require("./providers/remote-m3u");
 const { getFullStatus } = require("./providers/full-local");
-const { getAnthologyTvStreams, getAnthologyStatus } = require("./providers/anthology-sources");
-const { getIzlelanStatus } = require("./providers/izlelan-sources");
 const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
 const app = express();
@@ -251,9 +248,7 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
       if (subtitles.some(track => track.lang === "tr") && !/Altyazı: 🇹🇷/.test(result.description || "")) {
         result.description = [result.description,"Altyazı: 🇹🇷"].filter(Boolean).join(" • ");
       }
-      result.name = stream.name === "FULL" ? "FULL" : stream.izlelanSource || stream.anthologySource ? stream.name : stream.name === "YouTube" ? "YouTube" : stream.name === "Anthology" ? "Anthology" : "M3U";
-      delete result.anthologySource;
-      delete result.izlelanSource;
+      result.name = stream.name;
       const resolution = [result.quality, result.description, result.title]
         .map(value => String(value || "").match(/\b(?:480p|720p|1080p|4K)\b/i)?.[0])
         .find(Boolean);
@@ -303,12 +298,7 @@ app.get("/stream/tv/:id.json", async (req, res) => {
 
     const alternatives = getAlternatives(id);
     const streams = alternatives.map(alt => ({ name: alt.name, url: alt.url }));
-    // Keep TATA channels and their alternatives intact; Anthology TV is an independent source.
-    const anthology = await Promise.race([
-      getAnthologyTvStreams(channel).catch(() => []),
-      new Promise(resolve => setTimeout(() => resolve([]), 6500))
-    ]);
-    return res.json({ streams: [...uniqueStreamLinks(streams), ...anthology] });
+    return res.json({ streams: uniqueStreamLinks(streams) });
 
   } catch (err) {
 
@@ -368,10 +358,7 @@ app.get("/health", (req, res) => {
     port: PORT,
     tmdb: !!process.env.TMDB_API_KEY,
     uptime: Math.floor(process.uptime()),
-    remoteM3U: getRemoteM3UStatus(),
-    fullLocal: getFullStatus(),
-    anthologySources: getAnthologyStatus(),
-    izlelanSources: getIzlelanStatus()
+    fullLocal: getFullStatus()
 
   });
 
