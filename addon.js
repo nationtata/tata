@@ -14,8 +14,6 @@ const {
 
 const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
-const { getAnthologyStreams, getAnthologyProviderStatus } = require("./providers/anthology-adapter");
-const { clientScrapers, clientManifest, clientProviderFile, clientCount } = require("./providers/anthology-client-manifest");
 const { getFullStatus } = require("./providers/full-local");
 const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
@@ -97,23 +95,6 @@ function assetPaths(name, remoteLogo) {
    MANIFEST
 ========================================================= */
 
-// Anthology's Nuvio manifest is distinct from the Stremio stream manifest.
-// The unchanged provider bundles run in the Nuvio client, not on Render.
-// TV/channel scrapers cannot be fetched from these routes.
-app.get("/anthology/manifest.json", (req, res) => {
-  res.json(clientManifest());
-});
-
-app.get("/anthology/providers/:providerId.js", (req, res) => {
-  const filename = clientProviderFile(req.params.providerId);
-  if (!filename) return res.sendStatus(404);
-  res.type("application/javascript").sendFile(filename);
-});
-
-app.get("/anthology/config.json", (req, res) => {
-  res.sendFile(path.join(__dirname, "anthology/config.json"));
-});
-
 app.get("/manifest.json", (req, res) => {
 
   res.json({
@@ -123,8 +104,6 @@ app.get("/manifest.json", (req, res) => {
     name: "TATA",
     description: "TATA",
     logo: new URL("/tata-badge.png", process.env.RENDER_EXTERNAL_URL || absolute(req, "/")).href,
-    // Native Nuvio providers, unchanged from the Anthology distribution.
-    scrapers: clientScrapers("anthology/"),
 
     resources: [
       { name: "catalog", types: ["tv"] },
@@ -252,15 +231,7 @@ app.get("/film/manifest.json", (req, res) => {
 
 app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|series)/:id.json"], async (req, res) => {
   try {
-    const [m3uResult, anthologyResult] = await Promise.allSettled([
-      getVodStreams(req.params.type, req.params.id),
-      getAnthologyStreams(req.params.type, req.params.id)
-    ]);
-    if (m3uResult.status === "rejected") console.error("[TATA M3U] search failed", m3uResult.reason);
-    if (anthologyResult.status === "rejected") console.error("[TATA Anthology] search failed", anthologyResult.reason);
-    const m3uStreams = m3uResult.status === "fulfilled" ? m3uResult.value : [];
-    const anthologyStreams = anthologyResult.status === "fulfilled" ? anthologyResult.value : [];
-    const streams = [...m3uStreams, ...anthologyStreams];
+    const streams = await getVodStreams(req.params.type, req.params.id);
     for (const stream of streams.filter(item => item.name === "Law")) {
       console.info("[Law API subtitle diagnostic]", JSON.stringify({
         subtitles: (Array.isArray(stream.subtitles) ? stream.subtitles : []).map(sub => ({
@@ -303,15 +274,7 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
 // remain unchanged. Subtitle entries retain their original URL and headers.
 app.get(["/subtitles/:type(movie|series)/:id.json", "/film/subtitles/:type(movie|series)/:id.json", "/subtitles/:type(movie|series)/:id/:extra.json", "/film/subtitles/:type(movie|series)/:id/:extra.json"], async (req, res) => {
   try {
-    const [m3uResult, anthologyResult] = await Promise.allSettled([
-      getVodStreams(req.params.type, req.params.id),
-      getAnthologyStreams(req.params.type, req.params.id)
-    ]);
-    if (m3uResult.status === "rejected") console.error("[TATA M3U] search failed", m3uResult.reason);
-    if (anthologyResult.status === "rejected") console.error("[TATA Anthology] search failed", anthologyResult.reason);
-    const m3uStreams = m3uResult.status === "fulfilled" ? m3uResult.value : [];
-    const anthologyStreams = anthologyResult.status === "fulfilled" ? anthologyResult.value : [];
-    const streams = [...m3uStreams, ...anthologyStreams];
+    const streams = await getVodStreams(req.params.type, req.params.id);
     return res.json({ subtitles: sharedTracks(streams) });
   } catch (err) {
     console.error("[VOD SUBTITLES ERROR]", err.message);
@@ -395,9 +358,7 @@ app.get("/health", (req, res) => {
     port: PORT,
     tmdb: !!process.env.TMDB_API_KEY,
     uptime: Math.floor(process.uptime()),
-    fullLocal: getFullStatus(),
-    anthology: getAnthologyProviderStatus(),
-    nativeNuvioProviders: clientCount
+    fullLocal: getFullStatus()
 
   });
 

@@ -1,19 +1,15 @@
 {
   "name": "tata",
-  "version": "0.2.7",
+  "version": "0.2.6",
   "description": "TATA",
   "main": "addon.js",
   "scripts": {
-    "start": "node addon.js",
-    "test:anthology": "node scripts/check-anthology.js",
-    "test:anthology-aggregation": "node scripts/test-anthology-aggregation.js",
-    "test:anthology-client": "node scripts/test-anthology-client.js"
+    "start": "node addon.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "cheerio-without-node-native": "0.20.2",
-    "@ffprobe-installer/ffprobe": "2.1.2",
-    "cheerio": "^1.0.0"
+    "@ffprobe-installer/ffprobe": "2.1.2"
   }
 }
