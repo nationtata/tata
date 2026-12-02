@@ -58,56 +58,70 @@ function indexPlaylist(text, remote = false) {
   return episodes;
 }
 
+// Refresh and index playlists independently of stream requests.
+// The returned loader reads the last successfully indexed snapshot synchronously.
 function remotePlaylistIndex(url, index, label) {
-  const REFRESH_MS = 6 * 60 * 60 * 1000;
-  let cached, pending, expiresAt = 0, etag, modified;
+  const REFRESH_MS = 15 * 60 * 1000;
+  const MAX_BYTES = 30 * 1024 * 1024;
   const tag = label || new URL(url).hostname;
-
-  const load = async () => {
-    if (cached && Date.now() < expiresAt) return cached;
-    if (!pending) {
-      pending = (async () => {
-        const headers = {};
-        if (cached && etag) headers["If-None-Match"] = etag;
-        if (cached && modified) headers["If-Modified-Since"] = modified;
-        const response = await fetch(url, {
-          signal: AbortSignal.timeout(20000),
-          headers
-        });
-        if (response.status === 304 && cached) {
-          expiresAt = Date.now() + REFRESH_MS;
-          return cached;
-        }
-        if (!response.ok) throw new Error("Playlist HTTP " + response.status);
-        const length = Number(response.headers.get("content-length") || 0);
-        if (length > 30 * 1024 * 1024) throw new Error("Playlist exceeds 30 MB");
-        const body = await response.text();
-        if (body.length > 30 * 1024 * 1024 || !/^\uFEFF?\s*#EXTM3U/i.test(body))
-          throw new Error("Invalid or oversized M3U");
-        const next = index(body);
-        if (!next.size) throw new Error("Playlist has no supported entries");
-        cached = next;
-        etag = response.headers.get("etag") || undefined;
-        modified = response.headers.get("last-modified") || undefined;
-        expiresAt = Date.now() + REFRESH_MS;
+  let cached = null, pending = null, etag, modified, lastSuccess = null;
+  const refresh = async () => {
+    if (pending) return pending;
+    pending = (async () => {
+      const headers = {};
+      if (cached && etag) headers["If-None-Match"] = etag;
+      if (cached && modified) headers["If-Modified-Since"] = modified;
+      const response = await fetch(url, { signal: AbortSignal.timeout(20000), headers });
+      if (response.status === 304 && cached) {
+        lastSuccess = Date.now();
         return cached;
-      })().catch(error => {
-        expiresAt = Date.now() + 60000;
-        if (!cached) throw error;
-        console.warn("[M3U refresh]", tag, error.message);
-        return cached;
-      }).finally(() => { pending = undefined; });
-    }
-    if (cached) return cached;
+      }
+      if (!response.ok) throw Error("Playlist HTTP " + response.status);
+      const length = Number(response.headers.get("content-length") || 0);
+      if (length > MAX_BYTES) throw Error("Playlist exceeds 30 MB");
+      // Bound actual network bytes, not only the Content-Length header.
+      const reader = response.body?.getReader();
+      let body;
+      if (reader) {
+        const chunks = [];
+        let length = 0;
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            length += value.byteLength;
+            if (length > MAX_BYTES) throw Error("Playlist exceeds 30 MB");
+            chunks.push(value);
+          }
+        } finally { reader.releaseLock(); }
+        body = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)), length).toString("utf8");
+      } else {
+        body = await response.text();
+      }
+      if (Buffer.byteLength(body, "utf8") > MAX_BYTES || !/^\uFEFF?\s*#EXTM3U/i.test(body))
+        throw Error("Invalid or oversized M3U");
+      const next = index(body);
+      if (!next.size) throw Error("Playlist has no supported entries");
+      cached = next; // Atomically publish a valid snapshot; keep previous on failure.
+      etag = response.headers.get("etag") || undefined;
+      modified = response.headers.get("last-modified") || undefined;
+      lastSuccess = Date.now();
+      console.info("[M3U indexed]", tag, "keys:", next.size);
+      return cached;
+    })().catch(error => {
+      console.warn("[M3U refresh]", tag, error.message);
+      return cached;
+    }).finally(() => { pending = null; });
     return pending;
   };
-
-  const refresh = () => load().catch(error =>
-    console.warn("[M3U warmup]", tag, error.message));
-  setImmediate(refresh);
-  const timer = setInterval(refresh, 60 * 60 * 1000);
-  timer.unref();
-  return load;
+  // Fetch immediately at startup, then every 15 minutes; no request waits for it.
+  setImmediate(() => { void refresh(); });
+  const timer = setInterval(() => { void refresh(); }, REFRESH_MS);
+  timer.unref?.();
+  const read = () => cached || new Map();
+  read.refresh = refresh;
+  read.status = () => ({ ready: !!cached, keys: cached?.size || 0, lastSuccess });
+  return read;
 }
 
 const getMetvSeriesIndex = remotePlaylistIndex(
