@@ -109,7 +109,7 @@ function cleanStream(stream, provider) {
     [providerKey]: provider,
     [streamKey]: ++streamSequence,
     ...((provider === "film8" || provider === "dizi1") && stream.metvVariant && { metvVariant: stream.metvVariant }),
-    name: ({ dizi1: "metv-series.m3u", film7: "power-cinema.m3u", film8: "metv-films.m3u", jetfilm: "jetfilm_tum.m3u", filmmodu: "filmmodu_tum.m3u", ksunal: "ksunal.m3u", m3uch: "m3u-ch.m3u", driveSeries: "google-drive-series.m3u", driveFilms: "google-drive-films.m3u" })[provider] || provider,
+    name: ({ dizi1: "metv-series.m3u", film7: "power-cinema.m3u", film8: "metv-films.m3u", jetfilm: "jetfilm_tum.m3u", filmmodu: "filmmodu_tum.m3u", ksunal: "ksunal.m3u", driveSeries: "google-drive-series.m3u", driveFilms: "google-drive-films.m3u" })[provider] || provider,
     ...(stream.description || stream.quality ? { description: stream.description || stream.quality } : {}),
     ...(stream.quality && { quality: stream.quality }),
     ...(stream.title && stream.title !== provider && { title: stream.title }),
@@ -14556,16 +14556,12 @@ async function search(type, request, publish, remove, progress) {
     jobs.push({ name: "dizi1", lookup: () =>
       getMetvSeriesStreams(details, request.season, request.episode) });
     jobs.push({ name: "driveSeries", lookup: () => getRemoteM3UStreams("driveSeries", "series", details, request) });
-    if (process.env.TATA_M3UCH_M3U_URL) {
-      jobs.push({ name: "m3uch", lookup: () => getRemoteM3UStreams("m3uch", "series", details, request) });
-    }
   } else {
     jobs.push({ name: "film7", lookup: () =>
       getFilmPlaylistStreams("powerCinema", details, request.id) });
     jobs.push({ name: "film8", lookup: () =>
       getFilmPlaylistStreams("metvCinema", details, request.id) });
-    for (const name of ["jetfilm", "filmmodu", "ksunal", "m3uch", "driveFilms"]) {
-      if (name === "m3uch" && !process.env.TATA_M3UCH_M3U_URL) continue;
+    for (const name of ["jetfilm", "filmmodu", "ksunal", "driveFilms"]) {
       jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "movie", details, request) });
     }
   }

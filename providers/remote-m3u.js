@@ -2,7 +2,6 @@
 const { titleKey, remotePlaylistIndex } = require("./playlist");
 
 // Public sources are fetched on the server and indexed in memory. Keep the
-// access-token-bearing m3u.ch URL in Render's TATA_M3UCH_M3U_URL env var,
 // not in this public GitHub repository.
 const configs = {
   jetfilm: {
@@ -12,7 +11,6 @@ const configs = {
     url: "https://raw.githubusercontent.com/patr0nq/flmS/refs/heads/main/filmmodu_tum.m3u"
   },
   ksunal: { url: "https://tinyurl.com/ksunal" },
-  m3uch: { url: process.env.TATA_M3UCH_M3U_URL || "" },
   driveSeries: { url: "https://drive.google.com/uc?export=download&id=1GVvE2e0bkeFBwtVEDjr01PCWMhSkQWmw" },
   driveFilms: { url: "https://drive.google.com/uc?export=download&id=1sRgSkbfTSDfPZHluLnanSynWeQA0ru7k" }
 };
