@@ -1,4 +1,5 @@
 const { titleKey, remotePlaylistIndex, metvLanguageVariant } = require("./playlist");
+const { playlistSubtitles } = require("./m3u-subtitles");
 
 const getMetvFilmIndex = remotePlaylistIndex(
   "https://raw.githubusercontent.com/kimbumuratyavuz/capcanli/refs/heads/main/filmuygulama.m3u",
@@ -37,7 +38,7 @@ function indexFilms(text, source) {
       const year = name.match(/\s*\(((?:19|20)\d{2})\)/);
       const baseTitle = year ? name.slice(0, year.index) : name;
       const aliases = direct ? baseTitle.split(/\s+-\s+/).map(titleKey).filter(Boolean) : [];
-      pending = { title: titleKey(baseTitle), aliases, year: year?.[1], sourceTitle, headers: {}, ...(metvVariant && { metvVariant }) };
+      pending = { title: titleKey(baseTitle), aliases, year: year?.[1], sourceTitle, headers: {}, subtitleLines: [line], ...(metvVariant && { metvVariant }) };
       continue;
     }
     if (!pending) continue;
@@ -46,13 +47,14 @@ function indexFilms(text, source) {
       pending.headers[option[1].toLowerCase() === "referrer" ? "Referer" : "User-Agent"] = option[2];
       continue;
     }
+    if (/^#EXT-X-MEDIA:|^#EXTVLCOPT:sub-file=/i.test(line)) { pending.subtitleLines.push(line); continue; }
     if (!line || line.startsWith("#")) continue;
     const record = pending;
     pending = null;
     let url;
     try { url = new URL(line); } catch { continue; }
     if (url.protocol !== "https:" || url.username || url.password || url.port) continue;
-    const row = { ...record, url: url.href, host: url.hostname };
+    const row = { ...record, url: url.href, host: url.hostname, subtitles: playlistSubtitles(record.subtitleLines, undefined, record.headers) };
     if (direct) {
       if (!/\.(?:m3u8|mp4)$/i.test(url.pathname)) continue;
       row.direct = true;
@@ -73,12 +75,12 @@ function indexFilms(text, source) {
 }
 
 async function resolveFilm(row) {
-  if (row.direct) return { url: row.url, isHls: row.isHls, headers: row.headers, title: row.sourceTitle, ...(row.metvVariant && { metvVariant: row.metvVariant }) };
+  if (row.direct) return { url: row.url, isHls: row.isHls, headers: row.headers, subtitles: row.subtitles, title: row.sourceTitle, ...(row.metvVariant && { metvVariant: row.metvVariant }) };
   if (row.host === "ha.vixolity.com") return {
     url: row.url,
     title: row.sourceTitle,
     isHls: true,
-    headers: { Referer: "https://ha.vixolity.com/", Origin: "https://ha.vixolity.com", ...row.headers }
+    headers: { Referer: "https://ha.vixolity.com/", Origin: "https://ha.vixolity.com", ...row.headers }, subtitles: row.subtitles
   };
   return null;
 }

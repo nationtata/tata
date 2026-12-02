@@ -1,3 +1,4 @@
+const { playlistSubtitles } = require("./m3u-subtitles");
 const titleKey = value => String(value ?? "").normalize("NFKD").toLowerCase()
   .replace(/ı/g, "i").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]/gu, "");
 
@@ -23,7 +24,7 @@ function indexPlaylist(text, remote = false) {
         dubbed: /\bdublaj\b/.test(numbers),
         sourceTitle: name,
         ...(remote && { metvVariant: metvLanguageVariant(name) }),
-        headers: {}
+        headers: {}, subtitleLines: [line]
       } : null;
       continue;
     }
@@ -31,6 +32,8 @@ function indexPlaylist(text, remote = false) {
     const option = line.match(/^#EXTVLCOPT:http-(user-agent|referrer)=(.+)$/i);
     if (option) {
       pending.headers[option[1].toLowerCase() === "referrer" ? "Referer" : "User-Agent"] = option[2];
+    } else if (/^#EXT-X-MEDIA:|^#EXTVLCOPT:sub-file=/i.test(line)) {
+      pending.subtitleLines.push(line);
     } else if (/^https?:\/\//i.test(line)) {
       if (remote && !/^https:\/\/[^/@\s]+\/[^\s]*\.(?:m3u8|mp4|mkv|m4v)(?:[?#][^\s]*)?$/i.test(line)) {
         pending = null;
@@ -41,6 +44,7 @@ function indexPlaylist(text, remote = false) {
         url: line,
         title: pending.sourceTitle,
         headers: pending.headers,
+        subtitles: playlistSubtitles(pending.subtitleLines, undefined, pending.headers),
         ...(pending.metvVariant && { metvVariant: pending.metvVariant }),
         ...(remote && /\.m3u8(?:[?#]|$)/i.test(line) && { isHls: true }),
         ...(pending.dubbed && { audio: "Türkçe Dublaj" })

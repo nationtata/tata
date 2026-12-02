@@ -1,8 +1,8 @@
 "use strict";
 const { titleKey, remotePlaylistIndex } = require("./playlist");
+const { playlistSubtitles } = require("./m3u-subtitles");
 
-// Public sources are fetched on the server and indexed in memory. Keep the
-// not in this public GitHub repository.
+// Public sources are fetched on the server and indexed in memory.
 const configs = {
   jetfilm: {
     url: "https://raw.githubusercontent.com/patr0nq/flmS/refs/heads/main/jetfilm_tum.m3u"
@@ -72,7 +72,7 @@ function indexRemoteM3U(text) {
         seriesKey: seriesTitle ? titleKey(seriesTitle) : "",
         season: seasonEpisode ? Number(seasonEpisode[1]) : 0,
         episode: seasonEpisode ? Number(seasonEpisode[2]) : 0,
-        headers: {}
+        headers: {}, subtitleLines: [line]
       };
       continue;
     }
@@ -82,6 +82,7 @@ function indexRemoteM3U(text) {
       pending.headers[option[1].toLowerCase()==="referrer" ? "Referer" : "User-Agent"] = option[2];
       continue;
     }
+    if (/^#EXT-X-MEDIA:|^#EXTVLCOPT:sub-file=/i.test(line)) { pending.subtitleLines.push(line); continue; }
     if (!line || line.startsWith("#")) continue;
     const row = pending;
     pending = null;
@@ -94,6 +95,7 @@ function indexRemoteM3U(text) {
       url.hostname === "ha.vixolity.com" && /^\/(?:vs|mm)\/tt\d+\/?$/i.test(url.pathname);
     if (!direct) continue;
     row.url = url.href;
+    row.subtitles = playlistSubtitles(row.subtitleLines, undefined, row.headers);
     row.isHls = /\.m3u8$/i.test(url.pathname) || url.hostname === "imgsapi.pro" ||
       url.hostname === "ha.vixolity.com";
     if (url.hostname === "ha.vixolity.com") {
@@ -156,7 +158,8 @@ async function getRemoteM3UStreams(source, type, details, request) {
     sourceTitle: row.title,
     title: row.title,
     isHls: row.isHls,
-    headers: row.headers
+    headers: row.headers,
+    subtitles: row.subtitles
   }));
 }
 

@@ -1,5 +1,6 @@
 const { getFilmPlaylistStreams } = require("./film-playlist");
 const { getRemoteM3UStreams } = require("./remote-m3u");
+const { enrichM3USubtitles } = require("./m3u-subtitles");
 const { getMetvSeriesStreams, titleKey } = require("./playlist");
 const { mergeStreams, enrichStreams, describe, inspect } = require("./stream-metadata");
 const { findYouTubeStreams } = require("./youtube");
@@ -14571,6 +14572,10 @@ async function search(type, request, publish, remove, progress) {
     try {
       const results = await runProvider(name, lookup, type);
       publish(results.map(stream => describe(stream, {}, details.original_language)));
+      if (results.length) {
+        const enriched = await enrichM3USubtitles(results);
+        publish(enriched.filter((stream,i) => stream !== results[i]).map(stream => describe(stream, {}, details.original_language)));
+      }
     } finally {
       progress.done(name);
     }
