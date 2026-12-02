@@ -110,7 +110,7 @@ function cleanStream(stream, provider) {
     [providerKey]: provider,
     [streamKey]: ++streamSequence,
     ...((provider === "film8" || provider === "dizi1") && stream.metvVariant && { metvVariant: stream.metvVariant }),
-    name: "M3U",
+    name: ({ film7: "Power Cinema", film8: "METV Film", dizi1: "METV Dizi", jetfilm: "JetFilm", filmmodu: "FilmModu", ksunal: "KSunAL", driveFilms: "Google Drive Film", driveSeries: "Google Drive Dizi", netFilm: "NetFilm", netDizi: "NetDizi", aksacliDizi: "Aksacli Dizi" })[provider] || provider,
     ...(stream.description || stream.quality ? { description: stream.description || stream.quality } : {}),
     ...(stream.quality && { quality: stream.quality }),
     ...(stream.title && stream.title !== provider && { title: stream.title }),
