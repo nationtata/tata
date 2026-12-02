@@ -37,6 +37,7 @@ const localFiles = Object.freeze({
   netDizi: "NET Dizi.m3u",
   netFilm: "NET Film.m3u",
   film7: "Power.m3u",
+  powerAlt: "Power.m3u",
   recDizi: "Rec Dizi.m3u",
   recFilm: "Rec Film.m3u",
   tvDizi: "TV Dizi.m3u"
