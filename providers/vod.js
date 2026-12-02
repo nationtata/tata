@@ -1,6 +1,7 @@
 const { getFilmPlaylistStreams } = require("./film-playlist");
 const { getRemoteM3UStreams } = require("./remote-m3u");
 const { getAnthologyStreams } = require("./anthology-remote");
+const { getAnthologyJobs, getAnthologyName, getAnthologySourceStreams } = require("./anthology-sources");
 const { enrichM3USubtitles } = require("./m3u-subtitles");
 const { getMetvSeriesStreams, titleKey } = require("./playlist");
 const { mergeStreams, enrichStreams, describe, inspect } = require("./stream-metadata");
@@ -111,7 +112,8 @@ function cleanStream(stream, provider) {
     [providerKey]: provider,
     [streamKey]: ++streamSequence,
     ...((provider === "film8" || provider === "dizi1") && stream.metvVariant && { metvVariant: stream.metvVariant }),
-    name: ({ film7: "Power Cinema", film8: "METV Film", dizi1: "METV Dizi", jetfilm: "JetFilm", filmmodu: "FilmModu", ksunal: "KSunAL", driveFilms: "Google Drive Film", driveSeries: "Google Drive Dizi", netFilm: "NetFilm", netDizi: "NetDizi", aksacliDizi: "Aksacli Dizi" })[provider] || provider,
+    anthologySource: provider.startsWith("anthology:"),
+    name: provider.startsWith("anthology:") ? getAnthologyName(provider.slice(10)) : (({ film7: "Power Cinema", film8: "METV Film", dizi1: "METV Dizi", jetfilm: "JetFilm", filmmodu: "FilmModu", ksunal: "KSunAL", driveFilms: "Google Drive Film", driveSeries: "Google Drive Dizi", netFilm: "NetFilm", netDizi: "NetDizi", aksacliDizi: "Aksacli Dizi" })[provider] || provider),
     ...(stream.description || stream.quality ? { description: stream.description || stream.quality } : {}),
     ...(stream.quality && { quality: stream.quality }),
     ...(stream.title && stream.title !== provider && { title: stream.title }),
@@ -14568,6 +14570,9 @@ async function search(type, request, publish, remove, progress) {
   }
 
   jobs.push({ name: "Anthology", lookup: () => getAnthologyStreams(type, request) });
+  for (const source of getAnthologyJobs(type)) {
+    jobs.push({ name: "anthology:" + source.id, lookup: () => getAnthologySourceStreams(source.id, type, request) });
+  }
 
   progress.started(jobs.map(job => job.name));
   await Promise.allSettled(jobs.map(async ({ name, lookup }) => {
