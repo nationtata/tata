@@ -187,7 +187,7 @@ function localIndexFor(source) {
     if (stat.size > 35 * 1024 * 1024) throw Error("playlist exceeds 35 MB");
     const buffer = fs.readFileSync(found);
     const contents = found.endsWith(".gz") ? zlib.gunzipSync(buffer).toString("utf8") : buffer.toString("utf8");
-    if (!/^\\uFEFF?\\s*#EXTM3U/i.test(contents)) throw Error("invalid M3U header");
+    if (!/^\uFEFF?\s*#EXTM3U/i.test(contents)) throw Error("invalid M3U header");
     const index = indexRemoteM3U(contents);
     localIndexes.set(source, { path: found, size: stat.size, mtime: stat.mtimeMs, index });
     console.info("[TATA M3U local]", source, "keys:", index.size);
@@ -208,10 +208,10 @@ function matchIndex(index, type, details, request) {
     (request.id.startsWith("tt") ? request.id : details.external_ids?.imdb_id || details.imdb_id);
   const matches = [];
   if (type === "movie") {
-    if (imdbId) matches.push(...(indexed.get("imdb:" + imdbId.toLowerCase()) || []));
-    for (const name of names) matches.push(...(indexed.get("title:" + name) || []));
+    if (imdbId) matches.push(...(index.get("imdb:" + imdbId.toLowerCase()) || []));
+    for (const name of names) matches.push(...(index.get("title:" + name) || []));
   } else {
-    for (const name of names) matches.push(...(indexed.get("episode:" + name + ":" +
+    for (const name of names) matches.push(...(index.get("episode:" + name + ":" +
       request.season + ":" + request.episode) || []));
   }
   const year = details.release_date?.slice(0,4);
