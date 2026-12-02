@@ -21,7 +21,9 @@ const configs = {
   tvDizi: { url: "https://raw.githubusercontent.com/Adnan4161/TvDizi/refs/heads/main/Tv%20Dizi.m3u" },
   powerAlt: { url: "https://raw.githubusercontent.com/Adnan4161/powercinema/refs/heads/main/powerboard%20cinema.m3u" },
   driveSeries: { url: "https://drive.google.com/uc?export=download&id=1GVvE2e0bkeFBwtVEDjr01PCWMhSkQWmw" },
-  driveFilms: { url: "https://drive.google.com/uc?export=download&id=1sRgSkbfTSDfPZHluLnanSynWeQA0ru7k" }
+  recDizi: { url: "https://drive.google.com/uc?export=download&id=1GVvE2e0bkeFBwtVEDjr01PCWMhSkQWmw" },
+  driveFilms: { url: "https://drive.google.com/uc?export=download&id=1sRgSkbfTSDfPZHluLnanSynWeQA0ru7k" },
+  recFilm: { url: "https://drive.google.com/uc?export=download&id=1sRgSkbfTSDfPZHluLnanSynWeQA0ru7k" }
 };
 // Search each uploaded TATA playlist before accessing the corresponding remote list.
 const localFiles = Object.freeze({
