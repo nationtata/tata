@@ -178,10 +178,7 @@ function localIndexFor(source) {
     path.join(root, file + ".gz")
   ];
   const found = candidates.find(candidate => fs.existsSync(candidate));
-  if (!found) {
-    localIndexes.delete(source);
-    return null;
-  }
+  if (!found) return localIndexes.get(source)?.index || null;
   try {
     const stat = fs.statSync(found);
     const current = localIndexes.get(source);
@@ -192,12 +189,13 @@ function localIndexFor(source) {
     const contents = found.endsWith(".gz") ? zlib.gunzipSync(buffer).toString("utf8") : buffer.toString("utf8");
     if (!/^\uFEFF?\s*#EXTM3U/i.test(contents)) throw Error("invalid M3U header");
     const index = indexRemoteM3U(contents);
+    if (!index.size) throw Error("playlist contains no supported entries");
     localIndexes.set(source, { path: found, size: stat.size, mtime: stat.mtimeMs, index });
     console.info("[TATA M3U local]", source, "keys:", index.size);
     return index;
   } catch (error) {
     console.warn("[TATA M3U local]", source, error.message);
-    return null;
+    return localIndexes.get(source)?.index || null;
   }
 }
 
@@ -234,28 +232,23 @@ function getLocalM3UStreams(source, type, details, request) {
   return matchIndex(localIndexFor(source), type, details, request);
 }
 
-async function getRemoteM3UStreams(source, type, details, request) {
+function getRemoteM3UStreams(source, type, details, request) {
   const local = getLocalM3UStreams(source, type, details, request);
   if (local.length) return local;
   const loader = loaderFor(source);
-  if (!loader) return [];
-  try {
-    return matchIndex(await loader(), type, details, request);
-  } catch (error) {
-    console.warn("[TATA M3U remote]", source, error.message);
-    return [];
-  }
+  return loader ? matchIndex(loader(), type, details, request) : [];
 }
 
-// Warm indexes sequentially, without making playback depend on warm-up.
-setImmediate(async () => {
-  for (const name of Object.keys(configs)) {
-    const loader = loaderFor(name);
-    if (!loader) continue;
-    try { await loader(); }
-    catch (error) { console.warn("[M3U warmup]",name,error.message); }
-    await new Promise(resolve => setImmediate(resolve));
-  }
+// Initialize all remote sources in parallel on startup, independently of requests.
+setImmediate(() => {
+  for (const name of Object.keys(configs)) loaderFor(name);
 });
 
-module.exports = { getRemoteM3UStreams, getLocalM3UStreams, indexRemoteM3U };
+function getRemoteM3UStatus() {
+  return Object.fromEntries(Object.keys(configs).map(name => {
+    const loader = loaderFor(name);
+    return [name, loader ? loader.status() : { ready: false, keys: 0 }];
+  }));
+}
+
+module.exports = { getRemoteM3UStreams, getLocalM3UStreams, getRemoteM3UStatus, indexRemoteM3U };
