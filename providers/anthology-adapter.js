@@ -261,7 +261,7 @@ async function getAnthologyStreams(type, id) {
   // Nuvio reads the stream list only once. Wait long enough for slow providers,
   // while retaining late results for the next request to the same content.
   await waitForSearch(entry,
-    boundedEnv("ANTHOLOGY_WAIT_MS", DEFAULT_WAIT_MS, 1000, 28000));
+    boundedEnv("ANTHOLOGY_WAIT_MS", DEFAULT_WAIT_MS, 25, 28000));
   if (!entry.done) {
     console.info("[TATA Anthology] response-before-complete", JSON.stringify({
       type, sourcesPending: entry.pending.size,

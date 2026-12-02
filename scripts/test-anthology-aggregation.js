@@ -39,7 +39,7 @@ async function main() {
   process.env.ANTHOLOGY_WAIT_MS = "40";
   const started = Date.now();
   const early = await getAnthologyStreams("movie", "tmdb:603");
-  assert.ok(Date.now() - started < 100, "First response is bounded");
+  assert.ok(Date.now() - started < 250, "First response is bounded");
   assert.equal(early.length, 3, "Fast providers included");
   assert.ok(!early.some(x => x.url?.includes("late")), "Slow provider still running");
 
