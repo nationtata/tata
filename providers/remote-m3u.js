@@ -1,0 +1,172 @@
+"use strict";
+const { titleKey, remotePlaylistIndex } = require("./playlist");
+
+// Public sources are fetched on the server and indexed in memory. Keep the
+// access-token-bearing m3u.ch URL in Render's TATA_M3UCH_M3U_URL env var,
+// not in this public GitHub repository.
+const configs = {
+  jetfilm: {
+    url: "https://raw.githubusercontent.com/patr0nq/flmS/refs/heads/main/jetfilm_tum.m3u"
+  },
+  filmmodu: {
+    url: "https://raw.githubusercontent.com/patr0nq/flmS/refs/heads/main/filmmodu_tum.m3u"
+  },
+  ksunal: { url: "https://tinyurl.com/ksunal" },
+  m3uch: { url: process.env.TATA_M3UCH_M3U_URL || "" }
+};
+const loaders = new Map();
+
+function safeVideoUrl(value) {
+  let url;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== "https:" || url.username || url.password || url.port ||
+      !url.hostname.includes(".") || /^(localhost|.*\.localhost)$/i.test(url.hostname))
+    return null;
+  const ip = url.hostname.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (ip) {
+    const [a,b,c] = ip.slice(1).map(Number);
+    if (a===0 || a===10 || a===127 || a>=224 || a===169&&b===254 ||
+        a===172&&b>=16&&b<=31 || a===192&&(b===168||b===0||b===2) ||
+        a===100&&b>=64&&b<=127 || a===198&&(b===18||b===19))
+      return null;
+  }
+  return url;
+}
+
+function indexRemoteM3U(text) {
+  const index = new Map();
+  let pending;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith("#EXTINF:")) {
+      const title = line.replace(/^#EXTINF:(?:"[^"]*"|[^,])*,/, "").trim();
+      const group = line.match(/\bgroup-title="([^"]+)"/i)?.[1] || "";
+      const tvgId = line.match(/\btvg-id="([^"]+)"/i)?.[1] || "";
+      const year = title.match(/\(((?:19|20)\d{2})\)/)?.[1] || "";
+      const imdbId = [title,tvgId].join(" ").match(/\btt\d{5,12}\b/i)?.[0]?.toLowerCase();
+      const seasonEpisode = title.match(/\bS(\d{1,3})\s*E(\d{1,4})\b/i) ||
+        title.match(/\b(\d{1,3})x(\d{1,4})\b/i) ||
+        title.match(/(\d{1,3})\s*\.?\s*sezon\s*(\d{1,4})\s*\.?\s*bölüm/iu);
+      const cleaned = title
+        .replace(/\s*\((?:PixelDrain|ImgSAPI)\)\s*$/iu, "")
+        .replace(/\s*[\[(](?:(?:Türkçe\s*)?(?:Dublaj|Altyazı(?:lı)?)|Orijinal)(?:\s*[-–]\s*(?:\d{3,4}p|4K))?[\])]\s*$/iu, "")
+        .replace(/\s*[\[(](?:\d{3,4}p|4K)[\])]\s*$/iu, "")
+        .replace(/\s*\(((?:19|20)\d{2})\)\s*$/u, "")
+        .replace(/\s+\btt\d{5,12}\b/iu, "")
+        .trim();
+      const seriesTitle = seasonEpisode
+        ? cleaned.replace(/\bS\d{1,3}\s*E\d{1,4}\b.*/iu, "")
+            .replace(/\b\d{1,3}x\d{1,4}\b.*/iu, "")
+            .replace(/\b\d{1,3}\s*\.?\s*sezon\s*\d{1,4}\s*\.?\s*bölüm.*/iu, "")
+            .trim()
+        : "";
+      pending = {
+        title,
+        cleaned: titleKey(cleaned),
+        year,
+        imdbId,
+        group,
+        tvgId,
+        seriesKey: seriesTitle ? titleKey(seriesTitle) : "",
+        season: seasonEpisode ? Number(seasonEpisode[1]) : 0,
+        episode: seasonEpisode ? Number(seasonEpisode[2]) : 0,
+        headers: {}
+      };
+      continue;
+    }
+    if (!pending) continue;
+    const option = line.match(/^#EXTVLCOPT:http-(user-agent|referrer)=(.+)$/i);
+    if (option) {
+      pending.headers[option[1].toLowerCase()==="referrer" ? "Referer" : "User-Agent"] = option[2];
+      continue;
+    }
+    if (!line || line.startsWith("#")) continue;
+    const row = pending;
+    pending = null;
+    const url = safeVideoUrl(line);
+    if (!url) continue;
+    // Do not mistake arbitrary web pages for video playback URLs.
+    const direct = /\.(?:m3u8|mp4|mkv|m4v|ts)(?:$)/i.test(url.pathname) ||
+      url.hostname === "pixeldrain.com" && /^\/api\/file\/[\w-]+\/?$/.test(url.pathname) ||
+      url.hostname === "imgsapi.pro" ||
+      url.hostname === "ha.vixolity.com" && /^\/(?:vs|mm)\/tt\d+\/?$/i.test(url.pathname);
+    if (!direct) continue;
+    row.url = url.href;
+    row.isHls = /\.m3u8$/i.test(url.pathname) || url.hostname === "imgsapi.pro" ||
+      url.hostname === "ha.vixolity.com";
+    if (url.hostname === "ha.vixolity.com") {
+      row.headers = { Referer: "https://ha.vixolity.com/", Origin: "https://ha.vixolity.com", ...row.headers };
+      row.imdbId ||= url.pathname.match(/tt\d+/i)?.[0]?.toLowerCase();
+    }
+    if (row.seriesKey && row.season && row.episode) {
+      const key = "episode:" + row.seriesKey + ":" + row.season + ":" + row.episode;
+      const list = index.get(key) || [];
+      list.push(row); index.set(key,list);
+    } else {
+      if (row.cleaned) {
+        const key = "title:" + row.cleaned;
+        const list = index.get(key) || [];
+        list.push(row); index.set(key,list);
+      }
+      if (row.imdbId) {
+        const key = "imdb:" + row.imdbId;
+        const list = index.get(key) || [];
+        list.push(row); index.set(key,list);
+      }
+    }
+  }
+  return index;
+}
+
+function loaderFor(source) {
+  if (!configs[source]?.url) return null;
+  if (!loaders.has(source)) {
+    const url = configs[source].url;
+    if (!safeVideoUrl(url)) return null;
+    loaders.set(source,remotePlaylistIndex(url,indexRemoteM3U,null,source));
+  }
+  return loaders.get(source);
+}
+
+async function getRemoteM3UStreams(source, type, details, request) {
+  const loader = loaderFor(source);
+  if (!loader) return [];
+  const indexed = await loader();
+  const names = [...new Set((type === "movie"
+    ? [details.title,details.original_title,details.englishTitle]
+    : [details.name,details.original_name,details.englishTitle])
+    .map(titleKey).filter(Boolean))];
+  const imdbId = type === "movie" &&
+    (request.id.startsWith("tt") ? request.id : details.external_ids?.imdb_id || details.imdb_id);
+  const matches = [];
+  if (type === "movie") {
+    if (imdbId) matches.push(...(indexed.get("imdb:" + imdbId.toLowerCase()) || []));
+    for (const name of names) matches.push(...(indexed.get("title:" + name) || []));
+  } else {
+    for (const name of names) matches.push(...(indexed.get("episode:" + name + ":" +
+      request.season + ":" + request.episode) || []));
+  }
+  const year = details.release_date?.slice(0,4);
+  const filtered = matches.filter(row => type !== "movie" || !row.year || !year || row.year === year);
+  const unique = [...new Map(filtered.map(row => [row.url,row])).values()].slice(0,5);
+  return unique.map(row => ({
+    url: row.url,
+    sourceTitle: row.title,
+    title: row.title,
+    isHls: row.isHls,
+    headers: row.headers
+  }));
+}
+
+// Warm indexes sequentially, without making playback depend on warm-up.
+setImmediate(async () => {
+  for (const name of Object.keys(configs)) {
+    const loader = loaderFor(name);
+    if (!loader) continue;
+    try { await loader(); }
+    catch (error) { console.warn("[M3U warmup]",name,error.message); }
+    await new Promise(resolve => setImmediate(resolve));
+  }
+});
+
+module.exports = { getRemoteM3UStreams, indexRemoteM3U };

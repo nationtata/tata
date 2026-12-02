@@ -71,36 +71,66 @@ function indexPlaylist(text, remote = false) {
   return episodes;
 }
 
-function remotePlaylistIndex(url, index, bundledFile) {
-  let cached, pending, bundled, expiresAt = 0;
+function remotePlaylistIndex(url, index, bundledFile, label) {
+  const REFRESH_MS = 6 * 60 * 60 * 1000;
+  let cached, pending, bundled, expiresAt = 0, etag, modified;
+  const tag = label || bundledFile || new URL(url).hostname;
+
   const load = async () => {
     if (cached && Date.now() < expiresAt) return cached;
-    pending ??= (async () => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
-      if (!response.ok) throw new Error("Playlist HTTP " + response.status);
-      const next = index(await response.text());
-      if (!next.size) throw new Error("Playlist has no supported entries");
-      cached = next;
-      expiresAt = Date.now() + 30 * 60 * 1000;
-      return cached;
-    })().catch(error => {
-      if (!cached) throw error;
-      expiresAt = Date.now() + 60000;
-      return cached;
-    }).finally(() => { pending = undefined; });
+    if (!pending) {
+      pending = (async () => {
+        const headers = {};
+        if (cached && etag) headers["If-None-Match"] = etag;
+        if (cached && modified) headers["If-Modified-Since"] = modified;
+        const response = await fetch(url, {
+          signal: AbortSignal.timeout(20000),
+          headers
+        });
+        if (response.status === 304 && cached) {
+          expiresAt = Date.now() + REFRESH_MS;
+          return cached;
+        }
+        if (!response.ok) throw new Error("Playlist HTTP " + response.status);
+        const length = Number(response.headers.get("content-length") || 0);
+        if (length > 30 * 1024 * 1024) throw new Error("Playlist exceeds 30 MB");
+        const body = await response.text();
+        if (body.length > 30 * 1024 * 1024 || !/^\uFEFF?\s*#EXTM3U/i.test(body))
+          throw new Error("Invalid or oversized M3U");
+        const next = index(body);
+        if (!next.size) throw new Error("Playlist has no supported entries");
+        cached = next;
+        etag = response.headers.get("etag") || undefined;
+        modified = response.headers.get("last-modified") || undefined;
+        expiresAt = Date.now() + REFRESH_MS;
+        return cached;
+      })().catch(error => {
+        expiresAt = Date.now() + 60000;
+        if (!cached) throw error;
+        console.warn("[M3U refresh]", tag, error.message);
+        return cached;
+      }).finally(() => { pending = undefined; });
+    }
     if (cached) return cached;
-    bundled ??= readFile(join(__dirname, "..", "assets", bundledFile))
-      .then(data => index(gunzipSync(data).toString("utf8")))
-      .then(snapshot => { if (!snapshot.size) throw new Error("Empty bundled playlist"); return snapshot; })
-      .catch(error => { bundled = undefined; throw error; });
+    if (!bundledFile) return pending;
+    if (!bundled) {
+      bundled = readFile(join(__dirname, "..", "assets", bundledFile))
+        .then(data => index(gunzipSync(data).toString("utf8")))
+        .then(snapshot => {
+          if (!snapshot.size) throw new Error("Empty bundled playlist");
+          return snapshot;
+        }).catch(error => { bundled = undefined; throw error; });
+    }
     return Promise.any([pending, bundled]).then(snapshot => {
       if (!cached) { cached = snapshot; expiresAt = Date.now() + 60000; }
       return cached;
     });
   };
-  const refresh = () => load().catch(error => console.warn("[M3U warmup]", bundledFile, error.message));
+
+  const refresh = () => load().catch(error =>
+    console.warn("[M3U warmup]", tag, error.message));
   setImmediate(refresh);
-  const timer = setInterval(refresh, 60000);
+  const timer = setInterval(refresh, 60 * 60 * 1000);
   timer.unref();
   return load;
 }

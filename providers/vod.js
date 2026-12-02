@@ -1,4 +1,5 @@
 const { getFilmPlaylistStreams } = require("./film-playlist");
+const { getRemoteM3UStreams } = require("./remote-m3u");
 const { getPlaylistStreams, getMetvSeriesStreams, titleKey } = require("./playlist");
 const { mergeStreams, enrichStreams, describe, inspect } = require("./stream-metadata");
 const { findYouTubeStreams } = require("./youtube");
@@ -108,7 +109,7 @@ function cleanStream(stream, provider) {
     [providerKey]: provider,
     [streamKey]: ++streamSequence,
     ...((provider === "film8" || provider === "dizi1") && stream.metvVariant && { metvVariant: stream.metvVariant }),
-    name: ({ dizi1: "metv-series.m3u", dizi2: "series.m3u", film1: "fullhdfi.m3u", film2: "vixolity.m3u", film3: "fullmovies.m3u", film4: "rectv.m3u", film5: "pixeldrain.m3u", film6: "imgsapi.m3u", film7: "power-cinema.m3u", film8: "metv-films.m3u" })[provider] || provider,
+    name: ({ dizi1: "metv-series.m3u", dizi2: "series.m3u", film1: "fullhdfi.m3u", film2: "vixolity.m3u", film3: "fullmovies.m3u", film4: "rectv.m3u", film5: "pixeldrain.m3u", film6: "imgsapi.m3u", film7: "power-cinema.m3u", film8: "metv-films.m3u", jetfilm: "jetfilm_tum.m3u", filmmodu: "filmmodu_tum.m3u", ksunal: "ksunal.m3u", m3uch: "m3u-ch.m3u" })[provider] || provider,
     ...(stream.description || stream.quality ? { description: stream.description || stream.quality } : {}),
     ...(stream.quality && { quality: stream.quality }),
     ...(stream.title && stream.title !== provider && { title: stream.title }),
@@ -14554,6 +14555,9 @@ async function search(type, request, publish, remove, progress) {
   if (type === "series") {
     jobs.push({ name: "dizi1", lookup: () =>
       getMetvSeriesStreams(details, request.season, request.episode) });
+    if (process.env.TATA_M3UCH_M3U_URL) {
+      jobs.push({ name: "m3uch", lookup: () => getRemoteM3UStreams("m3uch", "series", details, request) });
+    }
     if (process.env.TATA_SERIES_M3U_PATH || process.env.TATA_SERIES_M3U_KEY) {
       jobs.push({ name: "dizi2", lookup: () =>
         getPlaylistStreams(details, request.season, request.episode) });
@@ -14563,6 +14567,10 @@ async function search(type, request, publish, remove, progress) {
       getFilmPlaylistStreams("powerCinema", details, request.id) });
     jobs.push({ name: "film8", lookup: () =>
       getFilmPlaylistStreams("metvCinema", details, request.id) });
+    for (const name of ["jetfilm", "filmmodu", "ksunal", "m3uch"]) {
+      if (name === "m3uch" && !process.env.TATA_M3UCH_M3U_URL) continue;
+      jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "movie", details, request) });
+    }
     if (process.env.TATA_FILM_M3U_KEY) {
       jobs.push(
         { name: "film1", lookup: () => getFilmPlaylistStreams("fullhdfi", details, request.id) },
