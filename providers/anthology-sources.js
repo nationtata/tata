@@ -29,7 +29,8 @@ const UPSTREAM_HOSTS = new Set(
    "www.trdiziizle.tv tvdiziler.tv yabancidizi.news animeprax.com diziwatch.org anizmplayer.com " +
    "animom.org hdplayersystem.com www.vidcache.net api.anizium.co anizium.co api.ani.zip kitsu.io graphql.anilist.co " +
    "cdn.anizm.net asyaanimeleri.top rumble.com ydfvfdizipanel.ru enc-dec.app vidlink.pro " +
-   "kool.ws andro.evrenesoglu255.click tv-trtspor1.medya.trt.com.tr tv-trtspor2.medya.trt.com.tr " +
+   "kool.ws taraftarium24-246.top teletv15.top selcuksporkral4.cc alemdarsport.cfd mahsunsports63.xyz www.papazsports1040.pro " +
+   "andro.evrenesoglu255.click tv-trtspor1.medya.trt.com.tr tv-trtspor2.medya.trt.com.tr " +
    "tv-trt1.medya.trt.com.tr trkvz-live.ercdn.net 1hskrdto.rocketcdn.com tv8.daioncdn.net"
   ).split(/\s+/).filter(Boolean)
 );
@@ -37,7 +38,13 @@ const contexts = new Map();
 const EXTRA_ROSTER = [
   { id: "sinewix", name: "SineWix", path: "providers/sinewix.js", enabled: true, types: ["movie","tv"] },
   { id: "vidlink", name: "VidLink", path: "providers/vidlink.js", enabled: true, types: ["movie","tv","series"] },
-  { id: "vidmody", name: "VidMody", path: "providers/vidmody.js", enabled: true, types: ["movie","tv","series"] }
+  { id: "vidmody", name: "VidMody", path: "providers/vidmody.js", enabled: true, types: ["movie","tv","series"] },
+  { id: "anthology_ulusal", name: "Anthology Ulusal", path: "providers/anthology_ulusal.js", enabled: true, types: ["channel"] },
+  { id: "anthology_haber", name: "Anthology Haber", path: "providers/anthology_haber.js", enabled: true, types: ["channel"] },
+  { id: "anthology_spor", name: "Anthology Spor", path: "providers/anthology_spor.js", enabled: true, types: ["channel"] },
+  { id: "anthology_muzik", name: "Anthology Müzik", path: "providers/anthology_muzik.js", enabled: true, types: ["channel"] },
+  { id: "anthology_sinema", name: "Anthology Sinema", path: "providers/anthology_sinema.js", enabled: true, types: ["channel"] },
+  { id: "anthology_belgesel_cocuk", name: "Anthology Belgesel & Çocuk", path: "providers/anthology_belgesel_cocuk.js", enabled: true, types: ["channel"] }
 ];
 const sourceMap = new Map([...INITIAL_ROSTER, ...EXTRA_ROSTER].map(s => [s.id, s]));
 const requestContext = new AsyncLocalStorage();
@@ -269,9 +276,13 @@ function getAnthologySourceStreams(id, type, request) {
     : [request.id, "movie"];
   return invoke(id, args);
 }
-function getAnthologyTvStreams(channel) {
-  if (!channel?.name) return Promise.resolve([]);
-  return invoke("anthology_tv", [{ id: "tv:" + channel.name, name: channel.name, type: "tv" }], 6000);
+async function getAnthologyTvStreams(channel) {
+  if (!channel?.name) return [];
+  const sources = [...sourceMap.values()].filter(source => source.enabled &&
+    (source.id === "anthology_tv" || source.types.includes("channel")));
+  const matches = await Promise.allSettled(sources.map(source => invoke(source.id,
+    [{ id: "tv:" + channel.name, name: channel.name, type: "tv" }], 6000)));
+  return matches.flatMap(result => result.status === "fulfilled" ? result.value : []);
 }
 function getAnthologyStatus() {
   const states = [...sourceMap.values()].map(s => {
