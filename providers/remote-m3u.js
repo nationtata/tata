@@ -1,7 +1,4 @@
 "use strict";
-const fs = require("fs");
-const path = require("path");
-const zlib = require("zlib");
 const { titleKey, remotePlaylistIndex } = require("./playlist");
 const { playlistSubtitles } = require("./m3u-subtitles");
 
@@ -25,24 +22,7 @@ const configs = {
   driveFilms: { url: "https://drive.google.com/uc?export=download&id=1sRgSkbfTSDfPZHluLnanSynWeQA0ru7k" },
   recFilm: { url: "https://drive.google.com/uc?export=download&id=1sRgSkbfTSDfPZHluLnanSynWeQA0ru7k" }
 };
-// Search each uploaded TATA playlist before accessing the corresponding remote list.
-const localFiles = Object.freeze({
-  aksacliDizi: "Aksaçlı.m3u",
-  filmmodu: "FilmModu.m3u",
-  jetfilm: "JetFilm.m3u",
-  ksunal: "Kemal Sunal.m3u",
-  dizi1: "METV Dizi.m3u",
-  film8: "METV Film.m3u",
-  netDizi2: "NET Dizi 2.m3u",
-  netDizi: "NET Dizi.m3u",
-  netFilm: "NET Film.m3u",
-  film7: "Power.m3u",
-  powerAlt: "Power.m3u",
-  recDizi: "Rec Dizi.m3u",
-  recFilm: "Rec Film.m3u",
-  tvDizi: "TV Dizi.m3u"
-});
-const localIndexes = new Map();
+// Remote sources are refreshed in the background; no uploaded file dependency.
 const loaders = new Map();
 
 function safeVideoUrl(value) {
@@ -167,37 +147,6 @@ function loaderFor(source) {
   return loaders.get(source);
 }
 
-function localIndexFor(source) {
-  const file = localFiles[source];
-  if (!file) return null;
-  const root = path.join(__dirname, "..", "lists");
-  const candidates = [
-    path.join(root, "uploads", file),
-    path.join(root, file),
-    path.join(root, "uploads", file + ".gz"),
-    path.join(root, file + ".gz")
-  ];
-  const found = candidates.find(candidate => fs.existsSync(candidate));
-  if (!found) return localIndexes.get(source)?.index || null;
-  try {
-    const stat = fs.statSync(found);
-    const current = localIndexes.get(source);
-    if (current && current.path === found && current.size === stat.size && current.mtime === stat.mtimeMs)
-      return current.index;
-    if (stat.size > 35 * 1024 * 1024) throw Error("playlist exceeds 35 MB");
-    const buffer = fs.readFileSync(found);
-    const contents = found.endsWith(".gz") ? zlib.gunzipSync(buffer).toString("utf8") : buffer.toString("utf8");
-    if (!/^\uFEFF?\s*#EXTM3U/i.test(contents)) throw Error("invalid M3U header");
-    const index = indexRemoteM3U(contents);
-    if (!index.size) throw Error("playlist contains no supported entries");
-    localIndexes.set(source, { path: found, size: stat.size, mtime: stat.mtimeMs, index });
-    console.info("[TATA M3U local]", source, "keys:", index.size);
-    return index;
-  } catch (error) {
-    console.warn("[TATA M3U local]", source, error.message);
-    return localIndexes.get(source)?.index || null;
-  }
-}
 
 function matchIndex(index, type, details, request) {
   if (!index || !details) return [];
@@ -228,13 +177,9 @@ function matchIndex(index, type, details, request) {
   }));
 }
 
-function getLocalM3UStreams(source, type, details, request) {
-  return matchIndex(localIndexFor(source), type, details, request);
-}
+function getLocalM3UStreams() { return []; }
 
 function getRemoteM3UStreams(source, type, details, request) {
-  const local = getLocalM3UStreams(source, type, details, request);
-  if (local.length) return local;
   const loader = loaderFor(source);
   return loader ? matchIndex(loader(), type, details, request) : [];
 }
