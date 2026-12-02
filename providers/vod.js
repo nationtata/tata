@@ -1,4 +1,3 @@
-const { getLocalIzlelanJobs } = require("./izlelan-adapter");
 const { getFilmPlaylistStreams } = require("./film-playlist");
 const { getPlaylistStreams, getMetvSeriesStreams, titleKey } = require("./playlist");
 const { mergeStreams, enrichStreams, describe, inspect } = require("./stream-metadata");
@@ -14536,7 +14535,7 @@ async function finishYouTube(lookup) {
 }
 
 async function search(type, request, publish, remove, progress) {
-  // Enable curated YouTube, explicit M3U playlists and allowlisted local Izlelan modules only.
+  // Enable curated YouTube, explicit M3U playlists only.
   const knownYouTubeStreams = type === "series" ? getYouTubeStreams(type, request) : [];
   publish(knownYouTubeStreams);
   const jobs = [];
@@ -14580,9 +14579,6 @@ async function search(type, request, publish, remove, progress) {
     }
   }
 
-  for (const source of getLocalIzlelanJobs()) {
-    jobs.push({ name: source.name, lookup: () => source.getStreams(String(details.id), type === "series" ? "tv" : "movie", request.season, request.episode) });
-  }
   progress.started(jobs.map(job => job.name));
   await Promise.allSettled(jobs.map(async ({ name, lookup }) => {
     try {
