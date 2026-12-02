@@ -14663,7 +14663,9 @@ async function getVodStreams(type, id, options = {}) {
     });
     ongoing.set(key, job);
   }
-  if (!options.prefetch && ongoing.has(key)) await ongoing.get(key);
+  // Nuvio consumes one stream response. Bound the wait while startup downloads
+  // populate the per-provider snapshots, without blocking the API indefinitely.
+  if (!options.prefetch && ongoing.has(key)) await Promise.race([ongoing.get(key), pause(8000)]);
   if (!options.prefetch) prefetchNextEpisode(type, request);
   return Array.from(entry.streams.values());
 }
