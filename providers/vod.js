@@ -14556,7 +14556,7 @@ async function search(type, request, publish, remove, progress) {
   if (type === "series") {
     jobs.push({ name: "dizi1", lookup: () =>
       getMetvSeriesStreams(details, request.season, request.episode) });
-    for (const name of ["driveSeries", "netDizi", "aksacliDizi"]) {
+    for (const name of ["driveSeries", "netDizi", "netDizi2", "aksacliDizi", "tvDizi"]) {
       jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "series", details, request) });
     }
   } else {
@@ -14564,7 +14564,7 @@ async function search(type, request, publish, remove, progress) {
       getFilmPlaylistStreams("powerCinema", details, request.id) });
     jobs.push({ name: "film8", lookup: () =>
       getFilmPlaylistStreams("metvCinema", details, request.id) });
-    for (const name of ["jetfilm", "filmmodu", "ksunal", "driveFilms", "netFilm"]) {
+    for (const name of ["jetfilm", "filmmodu", "ksunal", "driveFilms", "netFilm", "powerAlt"]) {
       jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "movie", details, request) });
     }
   }
