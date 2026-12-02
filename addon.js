@@ -15,6 +15,7 @@ const {
 const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
 const { getRemoteM3UStatus } = require("./providers/remote-m3u");
+const { getAnthologyTvStreams, getAnthologyStatus } = require("./providers/anthology-sources");
 const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
 const app = express();
@@ -248,7 +249,8 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
       if (subtitles.some(track => track.lang === "tr") && !/Altyazı: 🇹🇷/.test(result.description || "")) {
         result.description = [result.description,"Altyazı: 🇹🇷"].filter(Boolean).join(" • ");
       }
-      result.name = stream.name === "YouTube" ? "YouTube" : stream.name === "Anthology" ? "Anthology" : "M3U";
+      result.name = stream.anthologySource ? stream.name : stream.name === "YouTube" ? "YouTube" : stream.name === "Anthology" ? "Anthology" : "M3U";
+      delete result.anthologySource;
       const resolution = [result.quality, result.description, result.title]
         .map(value => String(value || "").match(/\b(?:480p|720p|1080p|4K)\b/i)?.[0])
         .find(Boolean);
@@ -297,14 +299,13 @@ app.get("/stream/tv/:id.json", async (req, res) => {
   try {
 
     const alternatives = getAlternatives(id);
-
-    if (!alternatives.length) {
-      return res.json({ streams: [] });
-    }
-
     const streams = alternatives.map(alt => ({ name: alt.name, url: alt.url }));
-
-    return res.json({ streams: uniqueStreamLinks(streams) });
+    // Keep TATA channels and their alternatives intact; Anthology TV is an independent source.
+    const anthology = await Promise.race([
+      getAnthologyTvStreams(channel).catch(() => []),
+      new Promise(resolve => setTimeout(() => resolve([]), 6500))
+    ]);
+    return res.json({ streams: [...uniqueStreamLinks(streams), ...anthology] });
 
   } catch (err) {
 
@@ -364,7 +365,8 @@ app.get("/health", (req, res) => {
     port: PORT,
     tmdb: !!process.env.TMDB_API_KEY,
     uptime: Math.floor(process.uptime()),
-    remoteM3U: getRemoteM3UStatus()
+    remoteM3U: getRemoteM3UStatus(),
+    anthologySources: getAnthologyStatus()
 
   });
 
