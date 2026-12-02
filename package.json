@@ -5,7 +5,8 @@
   "main": "addon.js",
   "scripts": {
     "start": "node addon.js",
-    "test:anthology": "node scripts/check-anthology.js"
+    "test:anthology": "node scripts/check-anthology.js",
+    "test:anthology-aggregation": "node scripts/test-anthology-aggregation.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
