@@ -1,20 +1,3 @@
-const { readFile } = require("node:fs/promises");
-const { createDecipheriv } = require("node:crypto");
-const { gunzipSync } = require("node:zlib");
-const { join } = require("node:path");
-
-async function readPlaylist(path, key) {
-  if (path) return readFile(path, "utf8");
-  return readEncryptedPlaylist("series.m3u.gz.enc", key);
-}
-
-async function readEncryptedPlaylist(filename, key) {
-  const data = await readFile(join(__dirname, "..", "assets", filename));
-  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(key, "hex"), data.subarray(0, 12));
-  decipher.setAuthTag(data.subarray(12, 28));
-  return gunzipSync(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()])).toString("utf8");
-}
-
 const titleKey = value => String(value ?? "").normalize("NFKD").toLowerCase()
   .replace(/ı/g, "i").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]/gu, "");
 
@@ -71,10 +54,10 @@ function indexPlaylist(text, remote = false) {
   return episodes;
 }
 
-function remotePlaylistIndex(url, index, bundledFile, label) {
+function remotePlaylistIndex(url, index, label) {
   const REFRESH_MS = 6 * 60 * 60 * 1000;
-  let cached, pending, bundled, expiresAt = 0, etag, modified;
-  const tag = label || bundledFile || new URL(url).hostname;
+  let cached, pending, expiresAt = 0, etag, modified;
+  const tag = label || new URL(url).hostname;
 
   const load = async () => {
     if (cached && Date.now() < expiresAt) return cached;
@@ -112,19 +95,7 @@ function remotePlaylistIndex(url, index, bundledFile, label) {
       }).finally(() => { pending = undefined; });
     }
     if (cached) return cached;
-    if (!bundledFile) return pending;
-    if (!bundled) {
-      bundled = readFile(join(__dirname, "..", "assets", bundledFile))
-        .then(data => index(gunzipSync(data).toString("utf8")))
-        .then(snapshot => {
-          if (!snapshot.size) throw new Error("Empty bundled playlist");
-          return snapshot;
-        }).catch(error => { bundled = undefined; throw error; });
-    }
-    return Promise.any([pending, bundled]).then(snapshot => {
-      if (!cached) { cached = snapshot; expiresAt = Date.now() + 60000; }
-      return cached;
-    });
+    return pending;
   };
 
   const refresh = () => load().catch(error =>
@@ -138,26 +109,8 @@ function remotePlaylistIndex(url, index, bundledFile, label) {
 const getMetvSeriesIndex = remotePlaylistIndex(
   "https://raw.githubusercontent.com/kimbumuratyavuz/capcanli/refs/heads/main/dizi.m3u",
   text => indexPlaylist(text, true),
-  "metv-series.m3u.gz"
+  "metv-series"
 );
-
-let indexed;
-function warmSeriesPlaylist() {
-  return getPlaylistStreams({}, 0, 0).catch(error => console.warn("[M3U warmup] series", error.message));
-}
-setImmediate(warmSeriesPlaylist);
-
-async function getPlaylistStreams(details, season, episode) {
-  const path = process.env.TATA_SERIES_M3U_PATH;
-  const key = process.env.TATA_SERIES_M3U_KEY;
-  if (!path && !key) return [];
-  indexed ??= readPlaylist(path, key).then(indexPlaylist).catch(error => {
-    indexed = undefined;
-    throw error;
-  });
-  const episodes = await indexed;
-  return matchEpisodes(episodes, details, season, episode);
-}
 
 async function getMetvSeriesStreams(details, season, episode) {
   return matchEpisodes(await getMetvSeriesIndex(), details, season, episode).slice(0, 5);
@@ -168,4 +121,4 @@ function matchEpisodes(episodes, details, season, episode) {
   return [...new Set(titles)].flatMap(title => episodes.get([title, season, episode].join(":")) ?? []);
 }
 
-module.exports = { getPlaylistStreams, readEncryptedPlaylist, titleKey, remotePlaylistIndex, getMetvSeriesStreams, metvLanguageVariant };
+module.exports = { titleKey, remotePlaylistIndex, getMetvSeriesStreams, metvLanguageVariant };

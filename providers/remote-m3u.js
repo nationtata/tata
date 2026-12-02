@@ -127,7 +127,7 @@ function loaderFor(source) {
   if (!loaders.has(source)) {
     const url = configs[source].url;
     if (!safeVideoUrl(url)) return null;
-    loaders.set(source,remotePlaylistIndex(url,indexRemoteM3U,null,source));
+    loaders.set(source,remotePlaylistIndex(url,indexRemoteM3U,source));
   }
   return loaders.get(source);
 }
