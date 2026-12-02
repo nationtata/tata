@@ -28,13 +28,18 @@ const UPSTREAM_HOSTS = new Set(
    "dizipod.com player.dizipod.com diziyou.net storage.diziyou.one ksdpictures.site puhutv.com " +
    "www.trdiziizle.tv tvdiziler.tv yabancidizi.news animeprax.com diziwatch.org anizmplayer.com " +
    "animom.org hdplayersystem.com www.vidcache.net api.anizium.co anizium.co api.ani.zip kitsu.io graphql.anilist.co " +
-   "cdn.anizm.net asyaanimeleri.top rumble.com " +
+   "cdn.anizm.net asyaanimeleri.top rumble.com ydfvfdizipanel.ru enc-dec.app vidlink.pro " +
    "kool.ws andro.evrenesoglu255.click tv-trtspor1.medya.trt.com.tr tv-trtspor2.medya.trt.com.tr " +
    "tv-trt1.medya.trt.com.tr trkvz-live.ercdn.net 1hskrdto.rocketcdn.com tv8.daioncdn.net"
   ).split(/\s+/).filter(Boolean)
 );
 const contexts = new Map();
-const sourceMap = new Map(INITIAL_ROSTER.map(s => [s.id, s]));
+const EXTRA_ROSTER = [
+  { id: "sinewix", name: "SineWix", path: "providers/sinewix.js", enabled: true, types: ["movie","tv"] },
+  { id: "vidlink", name: "VidLink", path: "providers/vidlink.js", enabled: true, types: ["movie","tv","series"] },
+  { id: "vidmody", name: "VidMody", path: "providers/vidmody.js", enabled: true, types: ["movie","tv","series"] }
+];
+const sourceMap = new Map([...INITIAL_ROSTER, ...EXTRA_ROSTER].map(s => [s.id, s]));
 const requestContext = new AsyncLocalStorage();
 let updating = null;
 let currentManifestAt = 0;
