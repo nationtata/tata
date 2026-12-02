@@ -4,7 +4,8 @@
   "description": "TATA",
   "main": "addon.js",
   "scripts": {
-    "start": "node addon.js"
+    "start": "node addon.js",
+    "test:anthology": "node scripts/check-anthology.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

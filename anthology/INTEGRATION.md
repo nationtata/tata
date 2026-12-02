@@ -14,3 +14,6 @@ Rollback:
 The stream deadline defaults to 6000 ms and is configurable via ANTHOLOGY_SEARCH_MS.
 External provider/network availability is not guaranteed by static validation.
 License: see anthology/LICENSE. Stream redistribution rights are separate from code licensing.
+
+Original source code and compiled modules are included under anthology/src and anthology/providers.
+Integrity manifest: anthology/ORIGINAL_SHA.json. Smoke check: npm run test:anthology.
