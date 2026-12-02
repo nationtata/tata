@@ -15,6 +15,7 @@ const {
 const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
 const { getRemoteM3UStatus } = require("./providers/remote-m3u");
+const { getFullStatus } = require("./providers/full-local");
 const { getAnthologyTvStreams, getAnthologyStatus } = require("./providers/anthology-sources");
 const { getIzlelanStatus } = require("./providers/izlelan-sources");
 const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
@@ -250,7 +251,7 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
       if (subtitles.some(track => track.lang === "tr") && !/Altyazı: 🇹🇷/.test(result.description || "")) {
         result.description = [result.description,"Altyazı: 🇹🇷"].filter(Boolean).join(" • ");
       }
-      result.name = stream.izlelanSource || stream.anthologySource ? stream.name : stream.name === "YouTube" ? "YouTube" : stream.name === "Anthology" ? "Anthology" : "M3U";
+      result.name = stream.name === "FULL" ? "FULL" : stream.izlelanSource || stream.anthologySource ? stream.name : stream.name === "YouTube" ? "YouTube" : stream.name === "Anthology" ? "Anthology" : "M3U";
       delete result.anthologySource;
       delete result.izlelanSource;
       const resolution = [result.quality, result.description, result.title]
@@ -368,6 +369,7 @@ app.get("/health", (req, res) => {
     tmdb: !!process.env.TMDB_API_KEY,
     uptime: Math.floor(process.uptime()),
     remoteM3U: getRemoteM3UStatus(),
+    fullLocal: getFullStatus(),
     anthologySources: getAnthologyStatus(),
     izlelanSources: getIzlelanStatus()
 
