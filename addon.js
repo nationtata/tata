@@ -232,10 +232,14 @@ app.get("/film/manifest.json", (req, res) => {
 
 app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|series)/:id.json"], async (req, res) => {
   try {
-    const [m3uStreams, anthologyStreams] = await Promise.all([
+    const [m3uResult, anthologyResult] = await Promise.allSettled([
       getVodStreams(req.params.type, req.params.id),
       getAnthologyStreams(req.params.type, req.params.id)
     ]);
+    if (m3uResult.status === "rejected") console.error("[TATA M3U] search failed", m3uResult.reason);
+    if (anthologyResult.status === "rejected") console.error("[TATA Anthology] search failed", anthologyResult.reason);
+    const m3uStreams = m3uResult.status === "fulfilled" ? m3uResult.value : [];
+    const anthologyStreams = anthologyResult.status === "fulfilled" ? anthologyResult.value : [];
     const streams = [...m3uStreams, ...anthologyStreams];
     for (const stream of streams.filter(item => item.name === "Law")) {
       console.info("[Law API subtitle diagnostic]", JSON.stringify({
@@ -279,10 +283,14 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
 // remain unchanged. Subtitle entries retain their original URL and headers.
 app.get(["/subtitles/:type(movie|series)/:id.json", "/film/subtitles/:type(movie|series)/:id.json", "/subtitles/:type(movie|series)/:id/:extra.json", "/film/subtitles/:type(movie|series)/:id/:extra.json"], async (req, res) => {
   try {
-    const [m3uStreams, anthologyStreams] = await Promise.all([
+    const [m3uResult, anthologyResult] = await Promise.allSettled([
       getVodStreams(req.params.type, req.params.id),
       getAnthologyStreams(req.params.type, req.params.id)
     ]);
+    if (m3uResult.status === "rejected") console.error("[TATA M3U] search failed", m3uResult.reason);
+    if (anthologyResult.status === "rejected") console.error("[TATA Anthology] search failed", anthologyResult.reason);
+    const m3uStreams = m3uResult.status === "fulfilled" ? m3uResult.value : [];
+    const anthologyStreams = anthologyResult.status === "fulfilled" ? anthologyResult.value : [];
     const streams = [...m3uStreams, ...anthologyStreams];
     return res.json({ subtitles: sharedTracks(streams) });
   } catch (err) {

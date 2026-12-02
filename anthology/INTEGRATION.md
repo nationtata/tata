@@ -11,7 +11,11 @@ The legacy providers/M3U/ListM3u.js archive is preserved but not executed becaus
 Rollback:
   backup/v0.2.6 → 2d79dda9acdb883866de1969b087df8ee8426800
   feature/anthology-v0.2.7 → candidate only until verified
-The stream deadline defaults to 6000 ms and is configurable via ANTHOLOGY_SEARCH_MS.
+The initial Anthology response waits up to 25000 ms (ANTHOLOGY_WAIT_MS, max 28000) for all providers.
+Provider tasks continue beyond the first response up to ANTHOLOGY_PROVIDER_TIMEOUT_MS (default 90000 ms),
+and late results are cached for subsequent Nuvio requests to the same title.
+No adapter can guarantee upstream providers will respond, or that Nuvio will re-request after a timeout.
+Run `npm run test:anthology-aggregation` for deterministic fast/slow/failure behavior.
 External provider/network availability is not guaranteed by static validation.
 License: see anthology/LICENSE. Stream redistribution rights are separate from code licensing.
 

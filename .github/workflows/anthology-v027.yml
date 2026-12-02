@@ -18,3 +18,4 @@ jobs:
       - run: node --check addon.js
       - run: node --check providers/anthology-adapter.js
       - run: npm run test:anthology
+      - run: npm run test:anthology-aggregation
