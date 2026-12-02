@@ -14561,7 +14561,7 @@ async function search(type, request, publish, remove, progress) {
     for (const name of ["driveSeries", "netDizi", "netDizi2", "aksacliDizi", "tvDizi"]) {
       jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "series", details, request) });
     }
-    jobs.push({ name: "recDizi", lookup: () => getLocalM3UStreams("recDizi", "series", details, request) });
+    jobs.push({ name: "recDizi", lookup: () => getRemoteM3UStreams("recDizi", "series", details, request) });
   } else {
     jobs.push({ name: "film7", lookup: async () => {
       const local = getLocalM3UStreams("film7", "movie", details, request);
@@ -14574,7 +14574,7 @@ async function search(type, request, publish, remove, progress) {
     for (const name of ["jetfilm", "filmmodu", "ksunal", "driveFilms", "netFilm", "powerAlt"]) {
       jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "movie", details, request) });
     }
-    jobs.push({ name: "recFilm", lookup: () => getLocalM3UStreams("recFilm", "movie", details, request) });
+    jobs.push({ name: "recFilm", lookup: () => getRemoteM3UStreams("recFilm", "movie", details, request) });
   }
 
   progress.started(jobs.map(job => job.name));
