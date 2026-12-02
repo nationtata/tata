@@ -14556,13 +14556,15 @@ async function search(type, request, publish, remove, progress) {
   if (type === "series") {
     jobs.push({ name: "dizi1", lookup: () =>
       getMetvSeriesStreams(details, request.season, request.episode) });
-    jobs.push({ name: "driveSeries", lookup: () => getRemoteM3UStreams("driveSeries", "series", details, request) });
+    for (const name of ["driveSeries", "netDizi", "aksacliDizi"]) {
+      jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "series", details, request) });
+    }
   } else {
     jobs.push({ name: "film7", lookup: () =>
       getFilmPlaylistStreams("powerCinema", details, request.id) });
     jobs.push({ name: "film8", lookup: () =>
       getFilmPlaylistStreams("metvCinema", details, request.id) });
-    for (const name of ["jetfilm", "filmmodu", "ksunal", "driveFilms"]) {
+    for (const name of ["jetfilm", "filmmodu", "ksunal", "driveFilms", "netFilm"]) {
       jobs.push({ name, lookup: () => getRemoteM3UStreams(name, "movie", details, request) });
     }
   }

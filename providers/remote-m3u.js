@@ -10,7 +10,10 @@ const configs = {
   filmmodu: {
     url: "https://raw.githubusercontent.com/patr0nq/flmS/refs/heads/main/filmmodu_tum.m3u"
   },
-  ksunal: { url: "https://tinyurl.com/ksunal" },
+  ksunal: { url: "https://raw.githubusercontent.com/Adnan4161/ksunal/refs/heads/main/%40Kargo1975_Kemal_Sunal_txt.m3u" },
+  netFilm: { url: "https://raw.githubusercontent.com/Adnan4161/NetFilm/refs/heads/main/1.m3u" },
+  netDizi: { url: "https://raw.githubusercontent.com/Adnan4161/NetDizi/refs/heads/main/Net%20Dizi.m3u" },
+  aksacliDizi: { url: "https://raw.githubusercontent.com/Adnan4161/aksacli-stream-api-dizi/refs/heads/main/yayinlar.m3u" },
   driveSeries: { url: "https://drive.google.com/uc?export=download&id=1GVvE2e0bkeFBwtVEDjr01PCWMhSkQWmw" },
   driveFilms: { url: "https://drive.google.com/uc?export=download&id=1sRgSkbfTSDfPZHluLnanSynWeQA0ru7k" }
 };
@@ -45,6 +48,7 @@ function indexRemoteM3U(text) {
       const year = title.match(/\(((?:19|20)\d{2})\)/)?.[1] || "";
       const imdbId = [title,tvgId].join(" ").match(/\btt\d{5,12}\b/i)?.[0]?.toLowerCase();
       const seasonEpisode = title.match(/\bS(\d{1,3})\s*E(\d{1,4})\b/i) ||
+        title.match(/\bS(\d{1,3})\s*B(\d{1,4})\b/i) ||
         title.match(/\b(\d{1,3})\s*\.\s*S(?:ezon)?\b.*?\bBölüm\s*(\d{1,4})/iu) ||
         title.match(/\b(\d{1,3})x(\d{1,4})\b/i) ||
         title.match(/(\d{1,3})\s*\.?\s*sezon\s*(\d{1,4})\s*\.?\s*bölüm/iu);
@@ -56,7 +60,7 @@ function indexRemoteM3U(text) {
         .replace(/\s+\btt\d{5,12}\b/iu, "")
         .trim();
       const seriesTitle = seasonEpisode
-        ? cleaned.replace(/\bS\d{1,3}\s*E\d{1,4}\b.*/iu, "")
+        ? cleaned.replace(/\bS\d{1,3}\s*[EB]\d{1,4}\b.*/iu, "")
             .replace(/\s*[-–]?\s*\d{1,3}\s*\.\s*S(?:ezon)?\b.*?\bBölüm\s*\d{1,4}.*/iu, "")
             .replace(/\b\d{1,3}x\d{1,4}\b.*/iu, "")
             .replace(/\b\d{1,3}\s*\.?\s*sezon\s*\d{1,4}\s*\.?\s*bölüm.*/iu, "")
@@ -92,7 +96,7 @@ function indexRemoteM3U(text) {
     const direct = /\.(?:m3u8|mp4|mkv|m4v|ts)(?:$)/i.test(url.pathname) ||
       url.hostname === "pixeldrain.com" && /^\/api\/file\/[\w-]+\/?$/.test(url.pathname) ||
       url.hostname === "imgsapi.pro" ||
-      url.hostname === "ha.vixolity.com" && /^\/(?:vs|mm)\/tt\d+\/?$/i.test(url.pathname);
+      url.hostname === "ha.vixolity.com" && /^\/(?:vs|mm)\/tt\d+(?:\/s\d+\/e\d+)?\/?$/i.test(url.pathname);
     if (!direct) continue;
     row.url = url.href;
     row.subtitles = playlistSubtitles(row.subtitleLines, undefined, row.headers);
