@@ -1,4 +1,7 @@
 "use strict";
+const fs = require("fs");
+const path = require("path");
+const zlib = require("zlib");
 const { titleKey, remotePlaylistIndex } = require("./playlist");
 const { playlistSubtitles } = require("./m3u-subtitles");
 
@@ -20,6 +23,23 @@ const configs = {
   driveSeries: { url: "https://drive.google.com/uc?export=download&id=1GVvE2e0bkeFBwtVEDjr01PCWMhSkQWmw" },
   driveFilms: { url: "https://drive.google.com/uc?export=download&id=1sRgSkbfTSDfPZHluLnanSynWeQA0ru7k" }
 };
+// Search each uploaded TATA playlist before accessing the corresponding remote list.
+const localFiles = Object.freeze({
+  aksacliDizi: "Aksaçlı.m3u",
+  filmmodu: "FilmModu.m3u",
+  jetfilm: "JetFilm.m3u",
+  ksunal: "Kemal Sunal.m3u",
+  dizi1: "METV Dizi.m3u",
+  film8: "METV Film.m3u",
+  netDizi2: "NET Dizi 2.m3u",
+  netDizi: "NET Dizi.m3u",
+  netFilm: "NET Film.m3u",
+  film7: "Power.m3u",
+  recDizi: "Rec Dizi.m3u",
+  recFilm: "Rec Film.m3u",
+  tvDizi: "TV Dizi.m3u"
+});
+const localIndexes = new Map();
 const loaders = new Map();
 
 function safeVideoUrl(value) {
@@ -110,10 +130,14 @@ function indexRemoteM3U(text) {
       row.headers = { Referer: "https://ha.vixolity.com/", Origin: "https://ha.vixolity.com", ...row.headers };
       row.imdbId ||= url.pathname.match(/tt\d+/i)?.[0]?.toLowerCase();
     }
-    if (row.seriesKey && row.season && row.episode) {
-      const key = "episode:" + row.seriesKey + ":" + row.season + ":" + row.episode;
-      const list = index.get(key) || [];
-      list.push(row); index.set(key,list);
+    if (row.season && row.episode && (row.seriesKey || row.group)) {
+      const names = [row.seriesKey, titleKey(row.group)]
+        .filter(value => value && !/^(?:dizi|diziler|yabancidizi|yerlidizi|anime|filmler)$/.test(value));
+      for (const name of new Set(names)) {
+        const key = "episode:" + name + ":" + row.season + ":" + row.episode;
+        const list = index.get(key) || [];
+        list.push(row); index.set(key,list);
+      }
     } else {
       if (row.cleaned) {
         const key = "title:" + row.cleaned;
@@ -140,10 +164,42 @@ function loaderFor(source) {
   return loaders.get(source);
 }
 
-async function getRemoteM3UStreams(source, type, details, request) {
-  const loader = loaderFor(source);
-  if (!loader) return [];
-  const indexed = await loader();
+function localIndexFor(source) {
+  const file = localFiles[source];
+  if (!file) return null;
+  const root = path.join(__dirname, "..", "lists");
+  const candidates = [
+    path.join(root, "uploads", file),
+    path.join(root, file),
+    path.join(root, "uploads", file + ".gz"),
+    path.join(root, file + ".gz")
+  ];
+  const found = candidates.find(candidate => fs.existsSync(candidate));
+  if (!found) {
+    localIndexes.delete(source);
+    return null;
+  }
+  try {
+    const stat = fs.statSync(found);
+    const current = localIndexes.get(source);
+    if (current && current.path === found && current.size === stat.size && current.mtime === stat.mtimeMs)
+      return current.index;
+    if (stat.size > 35 * 1024 * 1024) throw Error("playlist exceeds 35 MB");
+    const buffer = fs.readFileSync(found);
+    const contents = found.endsWith(".gz") ? zlib.gunzipSync(buffer).toString("utf8") : buffer.toString("utf8");
+    if (!/^\\uFEFF?\\s*#EXTM3U/i.test(contents)) throw Error("invalid M3U header");
+    const index = indexRemoteM3U(contents);
+    localIndexes.set(source, { path: found, size: stat.size, mtime: stat.mtimeMs, index });
+    console.info("[TATA M3U local]", source, "keys:", index.size);
+    return index;
+  } catch (error) {
+    console.warn("[TATA M3U local]", source, error.message);
+    return null;
+  }
+}
+
+function matchIndex(index, type, details, request) {
+  if (!index || !details) return [];
   const names = [...new Set((type === "movie"
     ? [details.title,details.original_title,details.englishTitle]
     : [details.name,details.original_name,details.englishTitle])
@@ -171,6 +227,23 @@ async function getRemoteM3UStreams(source, type, details, request) {
   }));
 }
 
+function getLocalM3UStreams(source, type, details, request) {
+  return matchIndex(localIndexFor(source), type, details, request);
+}
+
+async function getRemoteM3UStreams(source, type, details, request) {
+  const local = getLocalM3UStreams(source, type, details, request);
+  if (local.length) return local;
+  const loader = loaderFor(source);
+  if (!loader) return [];
+  try {
+    return matchIndex(await loader(), type, details, request);
+  } catch (error) {
+    console.warn("[TATA M3U remote]", source, error.message);
+    return [];
+  }
+}
+
 // Warm indexes sequentially, without making playback depend on warm-up.
 setImmediate(async () => {
   for (const name of Object.keys(configs)) {
@@ -182,4 +255,4 @@ setImmediate(async () => {
   }
 });
 
-module.exports = { getRemoteM3UStreams, indexRemoteM3U };
+module.exports = { getRemoteM3UStreams, getLocalM3UStreams, indexRemoteM3U };
