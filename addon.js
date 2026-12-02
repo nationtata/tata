@@ -16,6 +16,7 @@ const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
 const { getRemoteM3UStatus } = require("./providers/remote-m3u");
 const { getAnthologyTvStreams, getAnthologyStatus } = require("./providers/anthology-sources");
+const { getIzlelanStatus } = require("./providers/izlelan-sources");
 const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
 const app = express();
@@ -249,8 +250,9 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
       if (subtitles.some(track => track.lang === "tr") && !/Altyazı: 🇹🇷/.test(result.description || "")) {
         result.description = [result.description,"Altyazı: 🇹🇷"].filter(Boolean).join(" • ");
       }
-      result.name = stream.anthologySource ? stream.name : stream.name === "YouTube" ? "YouTube" : stream.name === "Anthology" ? "Anthology" : "M3U";
+      result.name = stream.izlelanSource || stream.anthologySource ? stream.name : stream.name === "YouTube" ? "YouTube" : stream.name === "Anthology" ? "Anthology" : "M3U";
       delete result.anthologySource;
+      delete result.izlelanSource;
       const resolution = [result.quality, result.description, result.title]
         .map(value => String(value || "").match(/\b(?:480p|720p|1080p|4K)\b/i)?.[0])
         .find(Boolean);
@@ -366,7 +368,8 @@ app.get("/health", (req, res) => {
     tmdb: !!process.env.TMDB_API_KEY,
     uptime: Math.floor(process.uptime()),
     remoteM3U: getRemoteM3UStatus(),
-    anthologySources: getAnthologyStatus()
+    anthologySources: getAnthologyStatus(),
+    izlelanSources: getIzlelanStatus()
 
   });
 
