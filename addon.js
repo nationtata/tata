@@ -248,7 +248,7 @@ app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|serie
       if (subtitles.some(track => track.lang === "tr") && !/Altyazı: 🇹🇷/.test(result.description || "")) {
         result.description = [result.description,"Altyazı: 🇹🇷"].filter(Boolean).join(" • ");
       }
-      result.name = stream.name;
+      result.name = stream.name === "FULL" ? "M3U" : stream.name;
       const resolution = [result.quality, result.description, result.title]
         .map(value => String(value || "").match(/\b(?:480p|720p|1080p|4K)\b/i)?.[0])
         .find(Boolean);
