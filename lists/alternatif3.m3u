@@ -4,11 +4,6 @@
 
 
 https://css.d6e3ess4e065k2.help//hls/arda.m3u8
-#EXTINF:-1 tvg-name="BEIN SPORTS 1" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 1
-
-
-
-https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2Fvavoo-iptv%2Fplay%2F2729088606000000000000
 #EXTINF:-1 tvg-name="BEIN SPORTS 2" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 2
 
 
@@ -19,3 +14,18 @@ https://css.d6e3ess4e065k2.help//b2/tracks-v1a1/mono.m3u8
 
 
 https://css.d6e3ess4e065k2.help//b3/tracks-v1a1/mono.m3u8
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 1
+
+
+
+https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2Fvavoo-iptv%2Fplay%2F2729088606000000000000
+#EXTINF:-1 tvg-name="BEIN SPORTS 2" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 2
+
+
+
+https://ysahwcw3awufuoc.fu8oefd4v2dvlmaarur6crfp.com/sunshine/aOVrMGDAbifwP1qWxaVhL2IyM3TgQz1osCA2HqaqFTWhfOcxTPYbOF5WBx81b9NkdQzab5ez3KiDXIi90Jm7iIjlJ58jps_V4htorIpR5PV6uVkDgLBMA2em_jYzMSmBLTsZSo0pZTNjKOCzWWvkO3a6VpJUo_Pa7GpJMAnDS5Y3J20GXJZUlep2GVnVa6nvlny7jTZir2jul3mhk688hJzSuUOtdnE7q_GTHCtBEDgqm_hfvetfnt5AdhTbFBkEPvt4vfSIXGNMz4M9qQFs7vBZactNzutUx7fSoP4aWFOvMCkChecq6gWGf7FcNGOK/hls/index.m3u8
+#EXTINF:-1 tvg-name="BEIN SPORTS 3" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 3
+
+
+
+https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2Fvavoo-iptv%2Fplay%2F1700595801000000000000
