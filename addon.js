@@ -8,13 +8,12 @@ const { getNetwork } = require("./tmdb");
 
 const {
   getGroups,
-  getChannel,
-  loadM3U
+  getChannel
 } = require("./parse-m3u");
 
 const { getAlternatives } = require("./providers/tata");
 const { getVodStreams, getVodSubtitles } = require("./providers/vod");
-const { getFullStatus } = require("./providers/full-local");
+const { getFullStatus, startFullIndex } = require("./providers/full-local");
 const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
 const app = express();
@@ -34,7 +33,6 @@ app.use((req, res, next) => {
   next();
 });
 
-loadM3U();
 
 /* =========================================================
    HELPERS
@@ -379,6 +377,9 @@ app.get("/", (req, res) => {
 ========================================================= */
 
 const server = app.listen(PORT, "0.0.0.0", () => {
+
+  // Bind HTTP before starting the CPU-heavy local VOD index.
+  startFullIndex();
 
   console.log("");
   console.log("================================");

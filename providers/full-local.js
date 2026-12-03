@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
+const { Worker, isMainThread, parentPort } = require("node:worker_threads");
 const { playlistSubtitles } = require("./m3u-subtitles");
 const { titleKey } = require("./playlist");
 
@@ -186,7 +187,84 @@ function getFullStatus() {
   };
 }
 
-refreshLocalIndex();
-const timer = setInterval(refreshLocalIndex, 15 * 60 * 1000);
-timer.unref?.();
-module.exports = { getFullStreams, getFullStatus, refreshLocalIndex };
+// Keep the index and all synchronous gzip/playlist work inside one worker.
+// Do not clone the large Map into the HTTP process.
+if (!isMainThread) {
+  function refreshAndReport() {
+    const started = Date.now();
+    refreshLocalIndex();
+    parentPort.postMessage({ kind: "status", status: getFullStatus() });
+    console.info("[TATA FULL worker] refresh ms:", Date.now() - started);
+  }
+  parentPort.on("message", ({ id, type, details, request }) => {
+    try {
+      parentPort.postMessage({ kind: "result", id, streams: getFullStreams(type, details, request) });
+    } catch (error) {
+      parentPort.postMessage({ kind: "result", id, error: String(error.message || error) });
+    }
+  });
+  refreshAndReport();
+  const timer = setInterval(refreshAndReport, 15 * 60 * 1000);
+  timer.unref?.();
+} else {
+  let worker;
+  let sequence = 0;
+  let status = { ...getFullStatus(), error: "Index loading" };
+  const pending = new Map();
+
+  function startFullIndex() {
+    if (worker) return worker;
+    status = { ...getFullStatus(), error: "Index loading" };
+    const instance = new Worker(__filename);
+    worker = instance;
+    function failed(error) {
+      if (worker !== instance) return;
+      worker = undefined;
+      status = { ...getFullStatus(), error: String(error.message || error).slice(0, 180) };
+      for (const { reject, timer } of pending.values()) {
+        clearTimeout(timer);
+        reject(error);
+      }
+      pending.clear();
+      console.warn("[TATA FULL worker]", status.error);
+    }
+    instance.on("message", message => {
+      if (worker !== instance) return;
+      if (message.kind === "status") {
+        status = message.status;
+        return;
+      }
+      const job = pending.get(message.id);
+      if (!job) return;
+      pending.delete(message.id);
+      clearTimeout(job.timer);
+      if (message.error) job.reject(new Error(message.error));
+      else job.resolve(message.streams);
+    });
+    instance.on("error", failed);
+    instance.on("exit", code => failed(new Error("Index worker exited: " + code)));
+    return instance;
+  }
+
+  function lookup(type, details, request) {
+    return new Promise((resolve, reject) => {
+      const instance = startFullIndex();
+      const id = ++sequence;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error("Local index lookup timed out"));
+      }, 10000);
+      timer.unref?.();
+      pending.set(id, { resolve, reject, timer });
+      try {
+        instance.postMessage({ id, type, details, request });
+      } catch (error) {
+        clearTimeout(timer);
+        pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  module.exports = { getFullStreams: lookup, getFullStatus: () => status, startFullIndex };
+}
