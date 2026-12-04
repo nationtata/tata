@@ -160,6 +160,9 @@ async function runProvider(provider, lookup, type) {
 
 // Full-length uploads from the series' and producers' official YouTube channels.
 const youtubeSeries = [
+  {"title":"Haysiyet","year":"2026","ids":["tt44733941","332614"],"episodes":{"1:12":"TnwbRB9P0c4"}},
+  {"title":"Muhtemel Aşk","year":"2026","ids":["tt43351313","322499"],"episodes":{"1:24":"0Ff1P5MwOws"}},
+  {"title":"Güneşin Doğduğu Yer","year":"2026","ids":["tt43669648"],"episodes":{"1:11":"6vzoUb6dLDg"}},
   {
     "title": "Sevdiğim Sensin",
     "year": "2026",
@@ -7705,7 +7708,7 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:64": "_IizNWurI5w" } },
   { ids: ["321928", "tt43583640"], title: "Altı Üstü İstanbul", year: "2026",
     episodes: { "1:23": "MbFWjH897Ds" } },
   {
