@@ -161,6 +161,17 @@ async function runProvider(provider, lookup, type) {
 // Full-length uploads from the series' and producers' official YouTube channels.
 const youtubeSeries = [
   {
+    "title": "Sevdiğim Sensin",
+    "year": "2026",
+    "ids": [
+      "tt38987259",
+      "306215"
+    ],
+    "episodes": {
+      "2:12": "GQNs3LbPCUY"
+    }
+  },
+  {
     "title": "Kızılcık Şerbeti",
     "year": "2022",
     "ids": [
