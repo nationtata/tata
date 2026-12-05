@@ -328,7 +328,8 @@ const youtubeSeries = [
       "5:7": "HMXOh7j5uSU",
       "5:8": "ysUht2DFRE4",
       "5:9": "_sjqT7kpUZ0",
-      "5:10": "1mWYLdEe9Uc"
+      "5:10": "1mWYLdEe9Uc",
+      "5:11": "Inr5E3KN6P0"
     }
   },
   {
@@ -419,7 +420,8 @@ const youtubeSeries = [
       "2:5": "FZc_XS2ojWA",
       "2:6": "cjt0DVH89zs",
       "2:7": "RFUS5r7fEjI",
-      "2:8": "Stn_6TL76Co"
+      "2:8": "Stn_6TL76Co",
+      "2:10": "BWrnfktR5hM"
     }
   },
   {
@@ -7708,7 +7710,7 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8" } },
   { ids: ["321928", "tt43583640"], title: "Altı Üstü İstanbul", year: "2026",
     episodes: { "1:23": "MbFWjH897Ds" } },
   {
