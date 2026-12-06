@@ -160,6 +160,49 @@ async function runProvider(provider, lookup, type) {
 
 // Full-length uploads from the series' and producers' official YouTube channels.
 const youtubeSeries = [
+  {
+    "title": "Gönül Dağı",
+    "year": "2020",
+    "ids": [
+      "tt12872884",
+      "111685"
+    ],
+    "episodes": {
+      "7:14": "BIohoYmtZXg"
+    }
+  },
+  {
+    "title": "Güller ve Günahlar",
+    "year": "2025",
+    "ids": [
+      "tt38074086",
+      "300388"
+    ],
+    "episodes": {
+      "2:12": "aUMnZjiNXu4"
+    }
+  },
+  {
+    "title": "Başkalarının Hayatı",
+    "year": "2026",
+    "ids": [
+      "tt42888794",
+      "320296"
+    ],
+    "episodes": {
+      "1:10": "ozT4yqjosY4"
+    }
+  },
+  {
+    "title": "Asiye",
+    "year": "2026",
+    "ids": [
+      "tt51915580"
+    ],
+    "episodes": {
+      "1:7": "TtRKptikVYE"
+    }
+  },
   {"title":"Haysiyet","year":"2026","ids":["tt44733941","332614"],"episodes":{"1:12":"TnwbRB9P0c4"}},
   {"title":"Muhtemel Aşk","year":"2026","ids":["tt43351313","322499"],"episodes":{"1:24":"0Ff1P5MwOws"}},
   {"title":"Güneşin Doğduğu Yer","year":"2026","ids":["tt43669648"],"episodes":{"1:11":"6vzoUb6dLDg"}},
