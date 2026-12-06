@@ -121,6 +121,8 @@ function indexLocalM3U(text) {
 }
 
 
+// Maintenance switch for film/dizi only. Keep the playlist and TV sources intact.
+const FULL_M3U_ENABLED = false;
 const SOURCE_FILE = path.join(__dirname, "..", "lists", "film-dizi.m3u.gz");
 const MAX_GZIP_BYTES = 80 * 1024 * 1024;
 const MAX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024;
@@ -189,7 +191,13 @@ function getFullStatus() {
 
 // Keep the index and all synchronous gzip/playlist work inside one worker.
 // Do not clone the large Map into the HTTP process.
-if (!isMainThread) {
+if (!FULL_M3U_ENABLED) {
+  module.exports = {
+    getFullStreams: async () => [],
+    getFullStatus: () => ({ ...getFullStatus(), disabled: true, error: null }),
+    startFullIndex: () => undefined
+  };
+} else if (!isMainThread) {
   function refreshAndReport() {
     const started = Date.now();
     refreshLocalIndex();
