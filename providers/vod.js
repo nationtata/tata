@@ -7754,7 +7754,15 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8" } },
+  { ids: ["309328", "tt39222526"], title: "Yeraltı", year: "2026",
+    episodes: { "2:9": "OTzsrcSkbwk" } },
+  { ids: ["332679", "tt43723646"], title: "Sevdan Bir Ateş", year: "2026",
+    episodes: { "1:13": "3t3BHmUlJ80" } },
+  { ids: ["tt44632465"], title: "Anne Yarısı", year: "2026",
+    episodes: { "1:10": "IKMQHatzbeM" } },
+  { ids: ["330784", "tt43644041"], title: "Tuzlu Kahve", year: "2026",
+    episodes: { "1:13": "i4SQkJdruok" } },
   { ids: ["321928", "tt43583640"], title: "Altı Üstü İstanbul", year: "2026",
     episodes: { "1:23": "MbFWjH897Ds" } },
   {
