@@ -11,7 +11,7 @@ test("one HLS master, aligned video/audio and Turkish subtitles",()=>{
  const m=buildMaster(rows);
  assert.deepEqual(m.qualities,["1080p","720p"]); assert.deepEqual(m.audio,["tr","en"]); assert.equal(m.subtitles,1);
  assert.match(m.body,/TYPE=SUBTITLES/); assert.match(m.body,/AUDIO="audio"/);
- assert.equal(select(rows,base).length,1);
+ assert.deepEqual(select(rows,base).map(x=>x.quality),["1080p","720p"]);
 });
 test("no mixing different timelines or durations",()=>{
  assert.equal(buildMaster([measured(video(1080)),measured(audio("tr",{timelineId:"other"}))]),null);
@@ -65,4 +65,28 @@ test("Show TV canonical listing requires the exact slug",()=>{
  const {canonicalListing}=require("../providers/approved-adapters/anthology-official");
  assert.equal(canonicalListing('<a href="/dizi/tanitim/kizilcik-serbeti/2875">',"kizilcik-serbeti"),"/dizi/tanitim/kizilcik-serbeti/2875");
  assert.equal(canonicalListing('<a href="/dizi/tanitim/kizilcik-serbeti/2875">',"other"),null);
+});
+
+test("selects the highest three distinct verified quality tiers, not arrival order",()=>{
+ const rows=[video(360),video(480),video(720),video(1080),video(2160),audio("en"),audio("tr"),row("subtitle",{language:"tr"})].map(measured);
+ const streams=select(rows,base);
+ assert.deepEqual(streams.map(x=>x.quality),["4K","1080p","720p"]);
+ assert.ok(streams.every(x=>x.name==="TATA"&&x.description.includes("Türkçe / Orijinal")&&x.description.includes("Türkçe altyazı: 1")));
+ assert.equal(new Set(streams.map(x=>x.url)).size,3);
+});
+test("does not duplicate a quality or add unknown sources to ranked results",()=>{
+ const rows=[{kind:"native",url:base+"low.m3u8",quality:"480p"},{kind:"master",url:base+"high.m3u8",quality:"1080p",adaptive:true},{kind:"native",url:base+"duplicate.m3u8",quality:"1080p"},{kind:"native",url:base+"unknown.m3u8"}];
+ assert.deepEqual(select(rows,base).map(x=>x.quality),["1080p","480p"]);
+ assert.match(select(rows,base)[0].description,/otomatik/);
+});
+test("only aligned tracks are included in each fixed quality playlist",()=>{
+ const rows=[video(1080),audio("en"),audio("tr",{timelineId:"other"}),row("subtitle",{language:"tr",timelineId:"other"})].map(measured);
+ const results=select(rows,base);
+ assert.equal(results.length,1);assert.match(results[0].description,/Orijinal/);
+ assert.doesNotMatch(results[0].description,/Türkçe/);
+});
+test("master variants use actual dimensions, resolve relative URLs and follow quality order",()=>{
+ const {nativeVariants,tier}=require("../providers/unified-stream");
+ assert.equal(tier(1440,2560),null);
+ assert.deepEqual(nativeVariants("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=10,RESOLUTION=1280x720\nlow.m3u8\n#EXT-X-STREAM-INF:RESOLUTION=3840x2160,BANDWIDTH=20\nhigh.m3u8\n",base),[{quality:"4K",url:base+"high.m3u8"},{quality:"720p",url:base+"low.m3u8"}]);
 });
