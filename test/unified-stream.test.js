@@ -129,3 +129,20 @@ test("native result claims no guessed resolution and rejects access credentials"
  assert.equal(normalize({kind:"file",format:"avi",url:base+"x.avi"}),null);
  assert.equal(select([{kind:"file",format:"mp4",url:base+"x.mp4"}],base)[0].quality,undefined);
 });
+
+test("TATA native provider repository preserves all upstream entries and original script paths",()=>{
+ const m=require("../public/nuvio-sources/manifest.json");
+ const p=require("../public/nuvio-sources/provenance.json");
+ assert.equal(m.name,"TATA");
+ assert.equal(m.version,"0.2.9");
+ assert.equal(m.scrapers.length,71);
+ assert.equal(new Set(m.scrapers.map(x=>x.id)).size,71);
+ assert.ok(m.scrapers.every(x=>x.enabled===true));
+ assert.deepEqual(p.sources.map(x=>x.providerIds.length),[33,38]);
+ for(const source of p.sources)for(const id of source.providerIds){
+   const entry=m.scrapers.find(x=>x.id===id);
+   assert.ok(entry);
+   assert.equal(new URL(entry.filename).origin,new URL(source.manifest).origin);
+   assert.match(entry.filename,/\/providers\/[a-z0-9_-]+\.js$/i);
+ }
+});
