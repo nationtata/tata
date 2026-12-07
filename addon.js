@@ -18,6 +18,7 @@ const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
 const app = express();
 const PORT = process.env.PORT || 7000;
+require("./providers/unified-stream").mount(app);
 
 /* =========================================================
    MIDDLEWARE

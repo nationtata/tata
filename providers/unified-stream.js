@@ -1,0 +1,161 @@
+"use strict";
+const { randomUUID } = require("node:crypto");
+const { requestMedia, validateHls } = require("./stream-metadata");
+const TTL = 2 * 60 * 60 * 1000;
+const sessions = new Map();
+const validId = (type,id) => type === "movie" ? /^(?:tmdb:)?[1-9]\d{0,9}$|^tt\d{5,12}$/i.test(id) : type === "series" && /^(?:(?:tmdb:)?[1-9]\d{0,9}|tt\d{5,12}):\d{1,3}:[1-9]\d{0,3}$/i.test(id);
+function httpsUrl(value) {
+  try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password ? u.href : null; } catch { return null; }
+}
+function normalize(row) {
+  if (!row || !["video","audio","subtitle","master"].includes(row.kind)) return null;
+  const url = httpsUrl(row.url);
+  if (!url) return null;
+  const kind = row.kind;
+  if (kind === "master") return {kind,url};
+  if (!/^[a-zA-Z0-9._:-]{1,160}$/.test(row.timelineId || "")) return null;
+  const language = String(row.language || "").toLowerCase().split("-")[0];
+  const original = String(row.originalLanguage || "").toLowerCase().split("-")[0];
+  const bandwidth = Number(row.bandwidth);
+  const codec = String(row.codec || "");
+  if (kind === "video" && (!/^(?:avc1|avc3|hvc1|hev1|av01|vp09)\.[A-Za-z0-9.]+$/.test(codec) ||
+    !Number.isSafeInteger(row.width) || !Number.isSafeInteger(row.height) || row.width < 1 || row.height < 1 ||
+    !Number.isSafeInteger(bandwidth) || bandwidth < 1 || bandwidth > 1000000000 || row.videoOnly !== true)) return null;
+  if (kind === "audio" && (!/^[a-z]{2,3}$/.test(language) || !/^(?:mp4a\.[A-Za-z0-9.]+|ac-3|ec-3)$/.test(codec) ||
+    !Number.isSafeInteger(bandwidth) || bandwidth < 1 || bandwidth > 10000000 || (language !== "tr" && language !== original))) return null;
+  if (kind === "subtitle" && language !== "tr") return null;
+  return {kind,url,timelineId:row.timelineId,language,original,bandwidth,codec,width:row.width,height:row.height};
+}
+async function verify(row, deadline) {
+  const first = await requestMedia(row.url, {}, {deadline,maxBytes:262144});
+  if (first.status !== "valid") return null;
+  const body = first.buffer.toString("utf8");
+  if (!/^\s*#EXTM3U/.test(body)) return null;
+  if (row.kind === "master" && !/^#EXT-X-STREAM-INF:/m.test(body)) return null;
+  if (row.kind !== "master" && (!/^#EXT-X-ENDLIST\s*$/m.test(body) || /^#EXT-X-STREAM-INF:/m.test(body))) return null;
+  const duration = [...body.matchAll(/^#EXTINF:([\d.]+)/gm)].reduce((n,m)=>n+Number(m[1]),0);
+  if (row.kind !== "master" && (!Number.isFinite(duration) || duration <= 0)) return null;
+  const result = await validateHls(first,row.url,{},deadline);
+  if (result.status !== "valid") return null;
+  return {...row,duration,url:httpsUrl(first.finalUrl || row.url) || row.url};
+}
+function feedsFromEnv() {
+  // Explicit operator-controlled endpoints only. Never execute downloaded scraper JS.
+  try {
+    const list = JSON.parse(process.env.TATA_UNIFIED_FEEDS || "[]");
+    if (!Array.isArray(list)) return [];
+    return list.slice(0,16).filter(x=>["Anthology","Izlelan"].includes(x?.name) && httpsUrl(x?.url))
+      .map(x=>({name:x.name,url:httpsUrl(x.url)}));
+  } catch { return []; }
+}
+async function queryFeed(feed,type,id,signal) {
+  const u = new URL(feed.url);
+  u.searchParams.set("type",type); u.searchParams.set("id",id);
+  const response = await fetch(u,{signal,redirect:"error",headers:{accept:"application/json"}});
+  if (!response.ok || !response.body) return [];
+  const reader = response.body.getReader(), chunks = []; let total = 0;
+  try {
+    while (true) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 262144) { await reader.cancel(); return []; }
+      chunks.push(Buffer.from(value));
+    }
+  } finally { reader.releaseLock(); }
+  const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  return Array.isArray(data?.renditions) ? data.renditions : [];
+}
+function unique(rows,key) {
+  const found = new Map();
+  for (const row of rows) if (!found.has(key(row))) found.set(key(row),row);
+  return [...found.values()];
+}
+function buildMaster(rows) {
+  // timelineId is an explicit packager assertion of the same cut, PTS, and segment alignment.
+  // Equal duration alone is NOT proof of alignment.
+  const groups = new Map();
+  for (const row of rows.filter(x=>x.kind !== "master")) {
+    if (!groups.has(row.timelineId)) groups.set(row.timelineId,[]);
+    groups.get(row.timelineId).push(row);
+  }
+  const choices = [];
+  for (const group of groups.values()) {
+    const videos = group.filter(x=>x.kind === "video").sort((a,b)=>b.height-a.height || b.bandwidth-a.bandwidth);
+    for (const anchor of videos) {
+      const compatible = group.filter(x=>Math.abs(x.duration-anchor.duration)<=0.5 && x.original === anchor.original);
+      const v = unique(compatible.filter(x=>x.kind==="video" && x.codec.split(".")[0]===anchor.codec.split(".")[0]).sort((a,b)=>b.bandwidth-a.bandwidth),x=>x.width+"x"+x.height);
+      const a = unique(compatible.filter(x=>x.kind==="audio").sort((a,b)=>Number(b.language==="tr")-Number(a.language==="tr") || b.bandwidth-a.bandwidth),x=>x.language);
+      const s = unique(compatible.filter(x=>x.kind==="subtitle"),x=>x.url);
+      if (v.length && a.length) choices.push({v,a,s});
+    }
+  }
+  choices.sort((x,y)=>(y.a.length-x.a.length)||(y.v.length-x.v.length)||(Math.max(...y.v.map(v=>v.height))-Math.max(...x.v.map(v=>v.height)))||(y.s.length-x.s.length));
+  const best = choices[0];
+  if (!best) return null;
+  const {v,a,s} = best;
+  const quote = value => '"' + String(value).replace(/["\r\n]/g,encodeURIComponent) + '"';
+  const lines = ["#EXTM3U","#EXT-X-VERSION:6"];
+  a.forEach((x,i)=>lines.push("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME="+quote(x.language==="tr"?"Türkçe":"Orijinal ("+x.language+")")+",LANGUAGE="+quote(x.language)+",DEFAULT="+(i===0?"YES":"NO")+",AUTOSELECT=YES,URI="+quote(x.url)));
+  s.forEach((x,i)=>lines.push("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME="+quote("Türkçe "+(i+1))+",LANGUAGE=\"tr\",DEFAULT=NO,AUTOSELECT="+(i===0?"YES":"NO")+",FORCED=NO,URI="+quote(x.url)));
+  const maxAudio = Math.max(...a.map(x=>x.bandwidth));
+  v.sort((x,y)=>y.height-x.height).forEach(x=>{
+    const codecs = [...new Set([x.codec,...a.map(z=>z.codec)])].join(",");
+    lines.push("#EXT-X-STREAM-INF:BANDWIDTH="+(x.bandwidth+maxAudio)+",RESOLUTION="+x.width+"x"+x.height+",CODECS="+quote(codecs)+",AUDIO=\"audio\""+(s.length?",SUBTITLES=\"subs\"":""),x.url);
+  });
+  return {body:lines.join("\n")+"\n",qualities:v.map(x=>x.height+"p"),audio:a.map(x=>x.language),subtitles:s.length};
+}
+async function collect(type,id,{feeds=feedsFromEnv(),query=queryFeed,check=verify,budget=5000}={}) {
+  if (!validId(type,id)) return [];
+  const deadline=Date.now()+budget, controller=new AbortController();
+  const verified=[], seen=new Set(); let closed=false;
+  const tasks=feeds.map(async feed=>{
+    try {
+      const rows=await query(feed,type,id,controller.signal);
+      if (closed || !Array.isArray(rows)) return;
+      await Promise.allSettled(rows.slice(0,32).map(async raw=>{
+        const row=normalize(raw);
+        if (!row || closed || seen.size>=64) return;
+        const key=JSON.stringify(row);
+        if (seen.has(key)) return; seen.add(key);
+        const result=await check(row,deadline);
+        if (result && !closed && Date.now()<=deadline) verified.push(result);
+      }));
+    } catch {}
+  });
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,deadline-Date.now())));
+  closed=true; controller.abort();
+  // Don't wait for providers that ignore AbortSignal; their results cannot mutate the snapshot.
+  void Promise.allSettled(tasks);
+  return verified.slice();
+}
+function select(rows,base) {
+  const merged=buildMaster(rows);
+  if (merged) {
+    const now=Date.now();
+    for (const [key,session] of sessions) if (session.expires<=now) sessions.delete(key);
+    while (sessions.size>=128) sessions.delete(sessions.keys().next().value);
+    const key=randomUUID(); sessions.set(key,{...merged,expires:now+TTL});
+    const description=[merged.audio.length?"Ses: "+merged.audio.map(x=>x==="tr"?"Türkçe":"Orijinal").join(" / "):"",merged.subtitles?"Altyazı: Türkçe":"",merged.qualities.join(" / ")].filter(Boolean).join("\n");
+    return [{name:"TATA",url:new URL("/unified/session/"+key+".m3u8",base).href,description,behaviorHints:{filename:"tata.m3u8"}}];
+  }
+  const native=rows.find(x=>x.kind==="master");
+  return native ? [{name:"TATA",url:native.url,behaviorHints:{filename:"tata.m3u8"}}] : [];
+}
+function mount(app) {
+  app.get("/unified/stream/:type(movie|series)/:id.json",async(req,res)=>{
+    res.set("Cache-Control","no-store");
+    try {
+      const base=process.env.TATA_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
+      if (!base || !httpsUrl(base)) return res.status(503).json({streams:[]});
+      const rows=await collect(req.params.type,req.params.id);
+      return res.json({streams:select(rows,base)});
+    } catch {return res.json({streams:[]});}
+  });
+  app.get("/unified/session/:id.m3u8",(req,res)=>{
+    const session=sessions.get(req.params.id);
+    if (!session || session.expires<=Date.now()) return res.sendStatus(404);
+    res.set("Cache-Control","no-store").type("application/vnd.apple.mpegurl").send(session.body);
+  });
+}
+module.exports={mount,collect,normalize,buildMaster,select,validId};
