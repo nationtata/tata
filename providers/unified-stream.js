@@ -174,7 +174,7 @@ function mount(app) {
     } catch {return res.json({streams:[]});}
   });
   app.get("/unified/status",(req,res)=>{
-    const feeds=[...feedsFromEnv(),...approvedAdapters()];
+    const feeds=[...feedsFromEnv(),...approvedAdapters(),...(process.env.YOUTUBE_DATA_API_KEY?[{name:"TATA Official YouTube",curated:true}]:[])];
     res.set("Cache-Control","no-store").json({version:require("../package.json").version,configured:feeds.map(x=>x.name),ready:feeds.some(x=>!x.curated)||!!process.env.YOUTUBE_DATA_API_KEY,curatedYouTubeConfigured:!!process.env.YOUTUBE_DATA_API_KEY,searchMs:5000});
   });
   app.get("/unified/session/:id.m3u8",(req,res)=>{
