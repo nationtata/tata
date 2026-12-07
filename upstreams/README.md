@@ -1,0 +1,5 @@
+# TATA 0.2.9 — original providers, branch-only
+
+This additive change leaves every previous tracked file unchanged and is not deployed. Anthology's complete original GPL-licensed source repository is included as a pinned Git submodule at ebed015a1cdd5118b06783977271f891da91ada1; use git submodule update --init to obtain the exact original checkout including LICENSE and corresponding source. İzlelan's original published manifest is retained and its 38 JavaScript files are referenced at the publisher's original URLs; the remote code has not been copied, modified, or executed on the TATA server. The native Nuvio plugin manifest references all 71 original entries with unchanged IDs, names and metadata; Anthology URLs are pinned to the same commit. This is provider registration, not a claim of successful playback or integration with the existing unified engine. No cross-source aggregation, filtering or playback tests have been introduced. Use sources only with applicable authorization.
+
+Manifest: public/nuvio-sources/manifest.json

@@ -1,0 +1,3 @@
+[submodule "upstreams/anthology"]
+	path = upstreams/anthology
+	url = https://github.com/falsisdev/anthology.git
