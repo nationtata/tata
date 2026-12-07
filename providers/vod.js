@@ -14808,13 +14808,4 @@ async function getVodSubtitles(type, id) {
   );
 }
 
-async function getCuratedYouTube(type,id) {
-  const request=parseRequest(type,id);
-  if (!request) return [];
-  // Only existing curated mappings; do not invoke legacy playlist or scraper search.
-  const direct=getYouTubeStreams(type,request);
-  if(direct.length) return direct;
-  const details=await cachedTmdb(type,request.id,"tr-TR").catch(()=>null);
-  return details ? getYouTubeStreams(type,request,details) : [];
-}
-module.exports = { getVodStreams, getVodSubtitles, getCuratedYouTube };
+module.exports = { getVodStreams, getVodSubtitles };
