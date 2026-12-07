@@ -5,7 +5,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {Worker}=require("node:worker_threads");
 const ROOT=path.join(__dirname,"approved-adapters");
-function approvedAdapters(env=process.env.TATA_UNIFIED_ADAPTERS) {
+function approvedAdapters(env=process.env.TATA_UNIFIED_ADAPTERS ?? '[{"name":"Anthology","file":"anthology-official.js"}]') {
   try {
     const config=JSON.parse(env||"[]");
     if (!Array.isArray(config)) return [];
@@ -52,7 +52,7 @@ async function queryAdapter(feed,type,id,signal) {
     }
     const abort=()=>done([]);
     try {
-      worker=new Worker(path.join(__dirname,"unified-adapter-worker.js"),{workerData:{file:feed.local,query},resourceLimits:{maxOldGenerationSizeMb:64,maxYoungGenerationSizeMb:16}});
+      worker=new Worker(path.join(__dirname,"unified-adapter-worker.js"),{workerData:{file:feed.local,query},env:{TMDB_API_KEY:process.env.TMDB_API_KEY||""},resourceLimits:{maxOldGenerationSizeMb:64,maxYoungGenerationSizeMb:16}});
       worker.once("message",result=>done(normalizeNative(result)));
       worker.once("error",()=>done([]));worker.once("exit",()=>done([]));
       signal.addEventListener("abort",abort,{once:true});

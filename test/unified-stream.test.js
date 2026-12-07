@@ -43,3 +43,12 @@ test("reviewed adapter contract handles TMDB and season/episode, and avoids head
  assert.deepEqual(normalizeNative([{url:base+"native.m3u8"},{url:base+"secret.m3u8",headers:{Referer:"x"}},{url:base+"movie.mp4"}]),[{kind:"native",url:base+"native.m3u8"}]);
  assert.equal(select([{kind:"native",url:base+"native.m3u8"}],base).length,1);
 });
+
+test("official broadcaster adapter matches exact season and episode; rejects unrelated links",()=>{
+ const {slug,findEpisode,embeddedHls}=require("../providers/approved-adapters/anthology-official");
+ assert.equal(slug("Kızılcık Şerbeti"),"kizilcik-serbeti");
+ const html="/dizi/tum_bolumler/kizilcik-serbeti-sezon-2-bolum-4-izle/123 /dizi/tum_bolumler/kizilcik-serbeti-bolum-4-izle/456";
+ assert.equal(findEpisode(html,"kizilcik-serbeti",2,4),"/dizi/tum_bolumler/kizilcik-serbeti-sezon-2-bolum-4-izle/123");
+ assert.equal(findEpisode(html,"kizilcik-serbeti",3,4),null);
+ assert.deepEqual(embeddedHls("data-hope-video='"+JSON.stringify({media:{m3u8:[{src:"https://vmcdn.ciner.com.tr/sample.m3u8"},{src:"https://example.com/sample.m3u8"}]}})+"'"),["https://vmcdn.ciner.com.tr/sample.m3u8"]);
+});
