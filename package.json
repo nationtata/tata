@@ -1,10 +1,11 @@
 {
   "name": "tata",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "TATA",
   "main": "addon.js",
   "scripts": {
-    "start": "node addon.js"
+    "start": "node addon.js",
+    "test": "node --test test/unified-stream.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
