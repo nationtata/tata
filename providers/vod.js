@@ -161,6 +161,26 @@ async function runProvider(provider, lookup, type) {
 // Full-length uploads from the series' and producers' official YouTube channels.
 const youtubeSeries = [
   {
+    "title": "Seni Çok Özledim",
+    "year": "2005",
+    "ids": [
+      "tt0455278"
+    ],
+    "episodes": {
+      "1:1": "zJZMZpIwH3M"
+    }
+  },
+  {
+    "title": "Yuvam Yıkılmasın",
+    "year": "2003",
+    "ids": [
+      "tt7923858"
+    ],
+    "episodes": {
+      "1:1": "9AMv5iAChJA"
+    }
+  },
+  {
     "title": "Daha 17",
     "year": "2026",
     "ids": [
