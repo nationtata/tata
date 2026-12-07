@@ -3,6 +3,10 @@
 // Only public Show TV episode HTML and its directly embedded public HLS are used.
 // No private API keys, unofficial intermediaries, authentication or access overrides.
 const BASE="https://www.showtv.com.tr";
+function canonicalListing(html,show) {
+ if(!/^[a-z0-9-]+$/.test(show))return null;
+ return html.match(new RegExp("/dizi/tanitim/"+show+"/\\d+","i"))?.[0]||null;
+}
 function slug(value) {
   return String(value||"").toLocaleLowerCase("tr").replace(/ı/g,"i").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 }
@@ -48,7 +52,11 @@ async function getStreams(id,type,season,episode) {
     if(info?.original_language!=="tr"||!info.networks?.some(x=>/^\s*show\s*tv\s*$/i.test(x.name)))return [];
     const show=slug(info.original_name||info.name);
     if(!show)return [];
-    const listings=await Promise.allSettled(["/dizi/tanitim/","/kanal/dizi/tum_bolumler/"].map(async path=>(await get(BASE+path+show))?.text()));
+    // Current broadcaster pages require a canonical numeric show identifier.
+    const home=await get(BASE+"/");
+    const listing=canonicalListing((await home?.text())||"",show);
+    const paths=[...(listing?[listing]:[]),"/dizi/tanitim/"+show,"/kanal/dizi/tum_bolumler/"+show];
+    const listings=await Promise.allSettled(paths.map(async path=>(await get(BASE+path))?.text()));
     const path=listings.filter(x=>x.status==="fulfilled"&&typeof x.value==="string").map(x=>findEpisode(x.value,show,season,episode)).find(Boolean);
     if(!path)return [];
     const page=await get(BASE+path);
@@ -56,4 +64,4 @@ async function getStreams(id,type,season,episode) {
     return body?embeddedHls(body).map(url=>({url,format:"hls"})):[];
   }catch{return [];}
 }
-module.exports={getStreams,slug,findEpisode,embeddedHls};
+module.exports={getStreams,slug,findEpisode,embeddedHls,canonicalListing};

@@ -2,6 +2,7 @@
 const { randomUUID } = require("node:crypto");
 const { requestMedia, validateHls } = require("./stream-metadata");
 const { approvedAdapters, queryAdapter } = require("./unified-adapters");
+const {lookup:lookupCurated}=require("./unified-curated");
 const TTL = 6 * 60 * 60 * 1000;
 const sessions = new Map();
 const validId = (type,id) => type === "movie" ? /^(?:tmdb:)?[1-9]\d{0,9}$|^tt\d{5,12}$/i.test(id) : type === "series" && /^(?:(?:tmdb:)?[1-9]\d{0,9}|tt\d{5,12}):\d{1,3}:[1-9]\d{0,3}$/i.test(id);
@@ -9,7 +10,8 @@ function httpsUrl(value) {
   try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password ? u.href : null; } catch { return null; }
 }
 function normalize(row) {
-  if (!row || !["video","audio","subtitle","master","native"].includes(row.kind)) return null;
+  if (!row || !["video","audio","subtitle","master","native","youtube"].includes(row.kind)) return null;
+  if(row.kind==="youtube") return /^[A-Za-z0-9_-]{11}$/.test(row.ytId||"") ? {kind:"youtube",ytId:row.ytId} : null;
   const url = httpsUrl(row.url);
   if (!url) return null;
   const kind = row.kind;
@@ -28,6 +30,18 @@ function normalize(row) {
   return {kind,url,timelineId:row.timelineId,language,original,bandwidth,codec,width:row.width,height:row.height};
 }
 async function verify(row, deadline) {
+  if(row.kind==="youtube") {
+    // Curated official YouTube ID: check status via public official API when configured.
+    if(!process.env.YOUTUBE_DATA_API_KEY || deadline<=Date.now())return null;
+    try {
+      const u=new URL("https://www.googleapis.com/youtube/v3/videos");
+      u.search=new URLSearchParams({part:"status",id:row.ytId,key:process.env.YOUTUBE_DATA_API_KEY});
+      const r=await fetch(u,{signal:AbortSignal.timeout(Math.max(1,deadline-Date.now())),redirect:"error"});
+      if(!r.ok)return null;
+      const status=(await r.json()).items?.[0]?.status;
+      return status?.privacyStatus==="public"&&status.embeddable===true&&status.uploadStatus==="processed" ? row : null;
+    }catch{return null;}
+  }
   const first = await requestMedia(row.url, {}, {deadline,maxBytes:262144});
   if (first.status !== "valid") return null;
   const body = first.buffer.toString("utf8");
@@ -51,6 +65,7 @@ function feedsFromEnv() {
   } catch { return []; }
 }
 async function queryFeed(feed,type,id,signal) {
+  if (feed.curated) return lookupCurated(type,id,signal);
   if (feed.local) return queryAdapter(feed,type,id,signal);
   const u = new URL(feed.url);
   u.searchParams.set("type",type); u.searchParams.set("id",id);
@@ -78,7 +93,7 @@ function buildMaster(rows) {
   // timelineId is an explicit packager assertion of the same cut, PTS, and segment alignment.
   // Equal duration alone is NOT proof of alignment.
   const groups = new Map();
-  for (const row of rows.filter(x=>x.kind !== "master" && x.kind !== "native")) {
+  for (const row of rows.filter(x=>x.kind !== "master" && x.kind !== "native" && x.kind !== "youtube")) {
     if (!groups.has(row.timelineId)) groups.set(row.timelineId,[]);
     groups.get(row.timelineId).push(row);
   }
@@ -108,7 +123,7 @@ function buildMaster(rows) {
   });
   return {body:lines.join("\n")+"\n",qualities:v.map(x=>x.height+"p"),audio:a.map(x=>x.language),subtitles:s.length};
 }
-async function collect(type,id,{feeds=[...feedsFromEnv(),...approvedAdapters()],query=queryFeed,check=verify,budget=5000}={}) {
+async function collect(type,id,{feeds=[...feedsFromEnv(),...approvedAdapters(),{name:"TATA Official YouTube",curated:true}],query=queryFeed,check=verify,budget=5000}={}) {
   if (!validId(type,id)) return [];
   const deadline=Date.now()+budget, controller=new AbortController();
   const verified=[], seen=new Set(); let closed=false;
@@ -132,7 +147,7 @@ async function collect(type,id,{feeds=[...feedsFromEnv(),...approvedAdapters()],
   void Promise.allSettled(tasks);
   return verified.slice();
 }
-function select(rows,base) {
+function select(rows,base,{allowYouTube=false}={}) {
   const merged=buildMaster(rows);
   if (merged) {
     const now=Date.now();
@@ -143,21 +158,24 @@ function select(rows,base) {
     return [{name:"TATA",url:new URL("/unified/session/"+key+".m3u8",base).href,description,behaviorHints:{filename:"tata.m3u8"}}];
   }
   const native=rows.find(x=>x.kind==="master") || rows.find(x=>x.kind==="native");
-  return native ? [{name:"TATA",url:native.url,behaviorHints:{filename:"tata.m3u8"}}] : [];
+  if(native)return [{name:"TATA",url:native.url,behaviorHints:{filename:"tata.m3u8"}}];
+  const yt=allowYouTube && rows.find(x=>x.kind==="youtube");
+  return yt ? [{name:"TATA",ytId:yt.ytId,description:"Resmî YouTube"}] : [];
 }
 function mount(app) {
-  app.get("/unified/stream/:type(movie|series)/:id.json",async(req,res)=>{
+  app.get("/unified-addon/manifest.json",(req,res)=>res.set("Cache-Control","no-store").json({id:"org.tata.unified",version:require("../package.json").version,name:"TATA",description:"Unified HLS and official YouTube",resources:["stream"],types:["movie","series"],catalogs:[],idPrefixes:["tt","tmdb:"]}));
+  app.get(["/unified/stream/:type(movie|series)/:id.json","/unified-addon/stream/:type(movie|series)/:id.json"],async(req,res)=>{
     res.set("Cache-Control","no-store");
     try {
       const base=process.env.TATA_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
       if (!base || !httpsUrl(base)) return res.status(503).json({streams:[]});
       const rows=await collect(req.params.type,req.params.id);
-      return res.json({streams:select(rows,base)});
+      return res.json({streams:select(rows,base,{allowYouTube:req.path.startsWith("/unified-addon/")})});
     } catch {return res.json({streams:[]});}
   });
   app.get("/unified/status",(req,res)=>{
-    const feeds=[...feedsFromEnv(),...approvedAdapters()];
-    res.set("Cache-Control","no-store").json({version:require("../package.json").version,configured:feeds.map(x=>x.name),ready:feeds.length>0,searchMs:5000});
+    const feeds=[...feedsFromEnv(),...approvedAdapters(),...(process.env.YOUTUBE_DATA_API_KEY?[{name:"TATA Official YouTube",curated:true}]:[])];
+    res.set("Cache-Control","no-store").json({version:require("../package.json").version,configured:feeds.map(x=>x.name),ready:feeds.some(x=>!x.curated)||!!process.env.YOUTUBE_DATA_API_KEY,curatedYouTubeConfigured:!!process.env.YOUTUBE_DATA_API_KEY,searchMs:5000});
   });
   app.get("/unified/session/:id.m3u8",(req,res)=>{
     const session=sessions.get(req.params.id);

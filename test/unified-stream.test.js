@@ -52,3 +52,17 @@ test("official broadcaster adapter matches exact season and episode; rejects unr
  assert.equal(findEpisode(html,"kizilcik-serbeti",3,4),null);
  assert.deepEqual(embeddedHls("data-hope-video='"+JSON.stringify({media:{m3u8:[{src:"https://vmcdn.ciner.com.tr/sample.m3u8"},{src:"https://example.com/sample.m3u8"}]}})+"'"),["https://vmcdn.ciner.com.tr/sample.m3u8"]);
 });
+
+test("curated YouTube is a single official-ID fallback only for addon protocol",()=>{
+ const row=normalize({kind:"youtube",ytId:"X_yBRarj8lE"});
+ assert.deepEqual(row,{kind:"youtube",ytId:"X_yBRarj8lE"});
+ assert.equal(normalize({kind:"youtube",ytId:"invalid"}),null);
+ assert.deepEqual(select([row],base),[]);
+ assert.deepEqual(select([row],base,{allowYouTube:true}),[{name:"TATA",ytId:"X_yBRarj8lE",description:"Resmî YouTube"}]);
+ assert.equal(select([row,{kind:"native",url:base+"native.m3u8"}],base,{allowYouTube:true})[0].url,base+"native.m3u8");
+});
+test("Show TV canonical listing requires the exact slug",()=>{
+ const {canonicalListing}=require("../providers/approved-adapters/anthology-official");
+ assert.equal(canonicalListing('<a href="/dizi/tanitim/kizilcik-serbeti/2875">',"kizilcik-serbeti"),"/dizi/tanitim/kizilcik-serbeti/2875");
+ assert.equal(canonicalListing('<a href="/dizi/tanitim/kizilcik-serbeti/2875">',"other"),null);
+});
