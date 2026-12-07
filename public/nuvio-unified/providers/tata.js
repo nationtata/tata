@@ -21,14 +21,16 @@ async function getStreams(id, type, season, episode) {
     if (!response.ok) return [];
     const data = await response.json();
     if (!Array.isArray(data?.streams)) return [];
-    return data.streams.slice(0, 1).filter(stream => stream?.name === "TATA" &&
-      typeof stream.url === "string" && /^https?:\/\//i.test(stream.url)).map(stream => {
+    return data.streams.filter(stream => stream?.name === "TATA" &&
+      typeof stream.url === "string" && /^https?:\/\//i.test(stream.url)).slice(0, 3).map(stream => {
       const hints = stream.behaviorHints;
       const filename = hints?.filename ?? stream.url.split(/[?#]/, 1)[0];
       const format = filename.match(/\.(m3u8|mpd|mp4|mkv)$/i)?.[1]?.toLowerCase();
       return {
         name: "TATA",
         url: stream.url,
+        ...(stream.quality && { quality: stream.quality }),
+        ...(stream.description && { description: stream.description }),
         ...(format && { format }),
         ...(hints?.proxyHeaders?.request && { headers: hints.proxyHeaders.request }),
         ...(Array.isArray(stream.subtitles) && { subtitles: stream.subtitles })

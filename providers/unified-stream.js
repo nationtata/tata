@@ -29,6 +29,52 @@ function normalize(row) {
   if (kind === "subtitle" && language !== "tr") return null;
   return {kind,url,timelineId:row.timelineId,language,original,bandwidth,codec,width:row.width,height:row.height};
 }
+
+const QUALITY_ORDER=["4K","1080p","720p","480p","360p"];
+function tier(height,width) {
+  const h=Number(height),w=Number(width);
+  if(h===2160||w===3840)return "4K";
+  if(h===1080||w===1920)return "1080p";
+  if(h===720||w===1280)return "720p";
+  if(h===480||w===854||w===853)return "480p";
+  if(h===360||w===640)return "360p";
+  return null;
+}
+function nativeVariants(body,base) {
+  const result=[];
+  let resolution=null;
+  for(const raw of body.split(/\r?\n/)) {
+    const line=raw.trim();
+    if(line.startsWith("#EXT-X-STREAM-INF:")){
+      const m=line.match(/(?:^|,)RESOLUTION=(\d+)x(\d+)(?:,|$)/i) || line.match(/:RESOLUTION=(\d+)x(\d+)(?:,|$)/i);
+      resolution=m?tier(Number(m[2]),Number(m[1])):null;
+      continue;
+    }
+    if(!line||line.startsWith("#"))continue;
+    if(resolution) {
+      try { const url=httpsUrl(new URL(line,base).href);if(url)result.push({quality:resolution,url}); } catch {}
+    }
+    resolution=null;
+  }
+  return QUALITY_ORDER.flatMap(q=>result.filter(x=>x.quality===q).slice(0,1));
+}
+async function checkNative(row,first,body,deadline) {
+  const variants=nativeVariants(body,first.finalUrl||row.url);
+  if(variants.length) {
+    const checks=await Promise.allSettled(variants.map(async variant=>{
+      const child=await requestMedia(variant.url,{}, {deadline,maxBytes:262144});
+      if(child.status!=="valid")return null;
+      const verified=await validateHls(child,variant.url,{},deadline);
+      return verified.status==="valid"?variant.quality:null;
+    }));
+    const qualities=checks.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
+    if(qualities.length)return {...row,quality:qualities[0],adaptive:true,url:httpsUrl(first.finalUrl||row.url)||row.url};
+  }
+  // Unclassified or single native HLS: do not invent a resolution.
+  const checked=await validateHls(first,row.url,{},deadline);
+  return checked.status==="valid"?{...row,adaptive:/^#EXT-X-STREAM-INF:/m.test(body),url:httpsUrl(first.finalUrl||row.url)||row.url}:null;
+}
+
 async function verify(row, deadline) {
   if(row.kind==="youtube") {
     // Curated official YouTube ID: check status via public official API when configured.
@@ -51,6 +97,7 @@ async function verify(row, deadline) {
   const duration = [...body.matchAll(/^#EXTINF:([\d.]+)/gm)].reduce((n,m)=>n+Number(m[1]),0);
   if (row.kind !== "master" && row.kind !== "native" && (!Number.isFinite(duration) || duration <= 0)) return null;
   if (row.kind === "native" && !/^#EXT-X-STREAM-INF:/m.test(body) && !/^#EXT-X-ENDLIST\s*$/m.test(body)) return null;
+  if(row.kind==="master"||row.kind==="native")return checkNative(row,first,body,deadline);
   const result = await validateHls(first,row.url,{},deadline);
   if (result.status !== "valid") return null;
   return {...row,duration,url:httpsUrl(first.finalUrl || row.url) || row.url};
@@ -89,7 +136,7 @@ function unique(rows,key) {
   for (const row of rows) if (!found.has(key(row))) found.set(key(row),row);
   return [...found.values()];
 }
-function buildMaster(rows) {
+function buildMaster(rows,{singleVideo=false}={}) {
   // timelineId is an explicit packager assertion of the same cut, PTS, and segment alignment.
   // Equal duration alone is NOT proof of alignment.
   const groups = new Map();
@@ -102,8 +149,8 @@ function buildMaster(rows) {
     const videos = group.filter(x=>x.kind === "video").sort((a,b)=>b.height-a.height || b.bandwidth-a.bandwidth);
     for (const anchor of videos) {
       const compatible = group.filter(x=>Math.abs(x.duration-anchor.duration)<=0.5 && x.original === anchor.original);
-      const v = unique(compatible.filter(x=>x.kind==="video" && x.codec.split(".")[0]===anchor.codec.split(".")[0]).sort((a,b)=>b.bandwidth-a.bandwidth),x=>x.width+"x"+x.height);
-      const a = unique(compatible.filter(x=>x.kind==="audio").sort((a,b)=>Number(b.language==="tr")-Number(a.language==="tr") || b.bandwidth-a.bandwidth),x=>x.language);
+      const v = unique(compatible.filter(x=>x.kind==="video" && x.codec.split(".")[0]===anchor.codec.split(".")[0]).sort((a,b)=>b.height-a.height||b.bandwidth-a.bandwidth),x=>x.width+"x"+x.height).slice(0,singleVideo?1:Infinity);
+      const a = unique(compatible.filter(x=>x.kind==="audio").sort((a,b)=>Number(b.language==="tr")-Number(a.language==="tr") || b.bandwidth-a.bandwidth),x=>x.language+"|"+x.url);
       const s = unique(compatible.filter(x=>x.kind==="subtitle"),x=>x.url);
       if (v.length && a.length) choices.push({v,a,s});
     }
@@ -114,7 +161,8 @@ function buildMaster(rows) {
   const {v,a,s} = best;
   const quote = value => '"' + String(value).replace(/["\r\n]/g,encodeURIComponent) + '"';
   const lines = ["#EXTM3U","#EXT-X-VERSION:6"];
-  a.forEach((x,i)=>lines.push("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME="+quote(x.language==="tr"?"Türkçe":"Orijinal ("+x.language+")")+",LANGUAGE="+quote(x.language)+",DEFAULT="+(i===0?"YES":"NO")+",AUTOSELECT=YES,URI="+quote(x.url)));
+  const audioCounts=new Map();
+  a.forEach((x,i)=>{const n=(audioCounts.get(x.language)||0)+1;audioCounts.set(x.language,n);const label=(x.language==="tr"?"Türkçe":"Orijinal ("+x.language+")")+(n>1?" "+n:"");lines.push("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME="+quote(label)+",LANGUAGE="+quote(x.language)+",DEFAULT="+(i===0?"YES":"NO")+",AUTOSELECT="+(n===1?"YES":"NO")+",URI="+quote(x.url));});
   s.forEach((x,i)=>lines.push("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME="+quote("Türkçe "+(i+1))+",LANGUAGE=\"tr\",DEFAULT=NO,AUTOSELECT="+(i===0?"YES":"NO")+",FORCED=NO,URI="+quote(x.url)));
   const maxAudio = Math.max(...a.map(x=>x.bandwidth));
   v.sort((x,y)=>y.height-x.height).forEach(x=>{
@@ -148,22 +196,34 @@ async function collect(type,id,{feeds=[...feedsFromEnv(),...approvedAdapters(),{
   return verified.slice();
 }
 function select(rows,base,{allowYouTube=false}={}) {
-  const merged=buildMaster(rows);
-  if (merged) {
-    const now=Date.now();
-    for (const [key,session] of sessions) if (session.expires<=now) sessions.delete(key);
-    while (sessions.size>=128) sessions.delete(sessions.keys().next().value);
-    const key=randomUUID(); sessions.set(key,{...merged,expires:now+TTL});
-    const description=[merged.audio.length?"Ses: "+merged.audio.map(x=>x==="tr"?"Türkçe":"Orijinal").join(" / "):"",merged.subtitles?"Altyazı: Türkçe":"",merged.qualities.join(" / ")].filter(Boolean).join("\n");
-    return [{name:"TATA",url:new URL("/unified/session/"+key+".m3u8",base).href,description,behaviorHints:{filename:"tata.m3u8"}}];
+  const natives=unique(rows.filter(x=>x.kind==="master"||x.kind==="native"),x=>x.url);
+  const result=[];
+  const now=Date.now();
+  for(const [key,session] of sessions)if(session.expires<=now)sessions.delete(key);
+  for(const quality of QUALITY_ORDER) {
+    if(result.length===3)break;
+    const eligible=rows.filter(x=>x.kind!=="video"||tier(x.height,x.width)===quality);
+    const merged=buildMaster(eligible,{singleVideo:true});
+    if(merged) {
+      while(sessions.size>=128)sessions.delete(sessions.keys().next().value);
+      const key=randomUUID();sessions.set(key,{...merged,expires:now+TTL});
+      const languages=[...new Set(merged.audio.map(x=>x==="tr"?"Türkçe":"Orijinal"))];
+      const description=[quality,languages.length?"Ses: "+languages.join(" / "):"",merged.subtitles?"Türkçe altyazı: "+merged.subtitles:""].filter(Boolean).join("\n");
+      result.push({name:"TATA",url:new URL("/unified/session/"+key+".m3u8",base).href,description,quality,behaviorHints:{filename:"tata.m3u8"}});
+      continue;
+    }
+    const native=natives.find(x=>x.quality===quality);
+    if(native)result.push({name:"TATA",url:native.url,quality,description:native.adaptive?"Doğrulanan: "+quality+" (otomatik çözünürlük)":quality,behaviorHints:{filename:"tata.m3u8"}});
   }
-  const native=rows.find(x=>x.kind==="master") || rows.find(x=>x.kind==="native");
+  if(result.length)return result;
+  // Do not pad ranked results with unknown-quality or duplicate sources.
+  const native=natives[0];
   if(native)return [{name:"TATA",url:native.url,behaviorHints:{filename:"tata.m3u8"}}];
-  const yt=allowYouTube && rows.find(x=>x.kind==="youtube");
-  return yt ? [{name:"TATA",ytId:yt.ytId,description:"Resmî YouTube"}] : [];
+  const yt=allowYouTube&&rows.find(x=>x.kind==="youtube");
+  return yt?[{name:"TATA",ytId:yt.ytId,description:"Resmî YouTube"}]:[];
 }
 function mount(app) {
-  app.get("/unified-addon/manifest.json",(req,res)=>res.set("Cache-Control","no-store").json({id:"org.tata.unified",version:require("../package.json").version,name:"TATA",description:"Unified HLS and official YouTube",resources:["stream"],types:["movie","series"],catalogs:[],idPrefixes:["tt","tmdb:"]}));
+  app.get("/unified-addon/manifest.json",(req,res)=>res.set("Cache-Control","no-store").json({id:"org.tata.unified",version:require("../package.json").version,name:"TATA",description:"Up to three verified quality tiers; compatible HLS tracks and official YouTube fallback",resources:["stream"],types:["movie","series"],catalogs:[],idPrefixes:["tt","tmdb:"]}));
   app.get(["/unified/stream/:type(movie|series)/:id.json","/unified-addon/stream/:type(movie|series)/:id.json"],async(req,res)=>{
     res.set("Cache-Control","no-store");
     try {
@@ -175,7 +235,7 @@ function mount(app) {
   });
   app.get("/unified/status",(req,res)=>{
     const feeds=[...feedsFromEnv(),...approvedAdapters(),...(process.env.YOUTUBE_DATA_API_KEY?[{name:"TATA Official YouTube",curated:true}]:[])];
-    res.set("Cache-Control","no-store").json({version:require("../package.json").version,configured:feeds.map(x=>x.name),ready:feeds.some(x=>!x.curated)||!!process.env.YOUTUBE_DATA_API_KEY,curatedYouTubeConfigured:!!process.env.YOUTUBE_DATA_API_KEY,searchMs:5000});
+    res.set("Cache-Control","no-store").json({version:require("../package.json").version,configured:feeds.map(x=>x.name),ready:feeds.some(x=>!x.curated)||!!process.env.YOUTUBE_DATA_API_KEY,curatedYouTubeConfigured:!!process.env.YOUTUBE_DATA_API_KEY,searchMs:5000,maxResults:3,qualityOrder:QUALITY_ORDER});
   });
   app.get("/unified/session/:id.m3u8",(req,res)=>{
     const session=sessions.get(req.params.id);
@@ -183,4 +243,4 @@ function mount(app) {
     res.set("Cache-Control","no-store").type("application/vnd.apple.mpegurl").send(session.body);
   });
 }
-module.exports={mount,collect,normalize,buildMaster,select,validId};
+module.exports={mount,collect,normalize,buildMaster,select,validId,tier,nativeVariants};
