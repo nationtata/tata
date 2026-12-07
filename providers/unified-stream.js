@@ -1,6 +1,6 @@
 "use strict";
 const { randomUUID } = require("node:crypto");
-const { requestMedia, validateHls } = require("./stream-metadata");
+const { requestMedia, validateHls, inspect } = require("./stream-metadata");
 const { approvedAdapters, queryAdapter } = require("./unified-adapters");
 const {lookup:lookupCurated}=require("./unified-curated");
 const {lookup:lookupOpenFilm}=require("./unified-open-film");
@@ -11,12 +11,21 @@ function httpsUrl(value) {
   try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password ? u.href : null; } catch { return null; }
 }
 function normalize(row) {
-  if (!row || !["video","audio","subtitle","master","native","youtube"].includes(row.kind)) return null;
+  if (!row || !["video","audio","subtitle","master","native","youtube","file"].includes(row.kind)) return null;
   if(row.kind==="youtube") return /^[A-Za-z0-9_-]{11}$/.test(row.ytId||"") ? {kind:"youtube",ytId:row.ytId} : null;
   const url = httpsUrl(row.url);
   if (!url) return null;
   const kind = row.kind;
-  if (kind === "master" || kind === "native") return {kind,url};
+  if (kind === "master" || kind === "native" || kind === "file") {
+    const headers=row.headers||{};
+    if(Object.entries(headers).some(([k,v])=>!/^(accept|user-agent)$/i.test(k)||typeof v!=="string"||/[\r\n]/.test(v)||v.length>512))return null;
+    const extra=Object.keys(headers).length?{headers}:{};
+    if(kind==="file"){
+      if(!["mp4","mkv"].includes(row.format))return null;
+      return {kind,url,format:row.format,...extra};
+    }
+    return {kind,url,...extra};
+  }
   if (!/^[a-zA-Z0-9._:-]{1,160}$/.test(row.timelineId || "")) return null;
   const language = String(row.language || "").toLowerCase().split("-")[0];
   const original = String(row.originalLanguage || "").toLowerCase().split("-")[0];
@@ -69,9 +78,9 @@ async function checkNative(row,first,body,deadline) {
   const variants=nativeVariants(body,first.finalUrl||row.url);
   if(variants.length) {
     const checks=await Promise.allSettled(variants.map(async variant=>{
-      const child=await requestMedia(variant.url,{}, {deadline,maxBytes:262144});
+      const child=await requestMedia(variant.url,row.headers||{}, {deadline,maxBytes:262144});
       if(child.status!=="valid")return null;
-      const verified=await validateHls(child,variant.url,{},deadline);
+      const verified=await validateHls(child,variant.url,row.headers||{},deadline);
       return verified.status==="valid"?{...variant,url:httpsUrl(child.finalUrl||variant.url)||variant.url}:null;
     }));
     const qualities=checks.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
@@ -81,7 +90,7 @@ async function checkNative(row,first,body,deadline) {
     }
   }
   // Unclassified or single native HLS: do not invent a resolution.
-  const checked=await validateHls(first,row.url,{},deadline);
+  const checked=await validateHls(first,row.url,row.headers||{},deadline);
   return checked.status==="valid"?{...row,adaptive:/^#EXT-X-STREAM-INF:/m.test(body),url:httpsUrl(first.finalUrl||row.url)||row.url}:null;
 }
 
@@ -98,7 +107,13 @@ async function verify(row, deadline) {
       return status?.privacyStatus==="public"&&status.embeddable===true&&status.uploadStatus==="processed" ? row : null;
     }catch{return null;}
   }
-  const first = await requestMedia(row.url, {}, {deadline,maxBytes:262144});
+  if(row.kind==="file"){
+    const data=await inspect({url:row.url,format:row.format,headers:row.headers||{}},deadline);
+    // A successful HTTP response by itself is not proof of valid video.
+    if(data.status!=="valid"||!data.videoCodec||!data.width||!data.height)return null;
+    return {...row,quality:tier(data.height,data.width)||undefined,audio:data.audio||[],subs:data.subs||[]};
+  }
+  const first = await requestMedia(row.url, row.headers||{}, {deadline,maxBytes:262144});
   if (first.status !== "valid") return null;
   const body = first.buffer.toString("utf8");
   if (!/^\s*#EXTM3U/.test(body)) return null;
@@ -151,7 +166,7 @@ function buildMaster(rows,{singleVideo=false}={}) {
   // timelineId is an explicit packager assertion of the same cut, PTS, and segment alignment.
   // Equal duration alone is NOT proof of alignment.
   const groups = new Map();
-  for (const row of rows.filter(x=>x.kind !== "master" && x.kind !== "native" && x.kind !== "youtube")) {
+  for (const row of rows.filter(x=>x.kind !== "master" && x.kind !== "native" && x.kind !== "youtube" && x.kind !== "file")) {
     if (!groups.has(row.timelineId)) groups.set(row.timelineId,[]);
     groups.get(row.timelineId).push(row);
   }
@@ -206,8 +221,14 @@ async function collect(type,id,{feeds=[...feedsFromEnv(),...approvedAdapters(),{
   void Promise.allSettled(tasks);
   return verified.slice();
 }
+function nativeResult(row) {
+  const quality=row.quality;
+  const description=[quality?(row.adaptive?"Doğrulanan: "+quality+" (otomatik çözünürlük)":quality):"",row.audio?.length?"Ses: "+row.audio.join(" / "):"",row.subs?.includes("tr")?"Altyazı: Türkçe":""].filter(Boolean).join("\n");
+  return {name:"TATA",url:row.url,...(quality?{quality}:{}),...(description?{description}:{}),
+    behaviorHints:{filename:"tata."+(row.format||"m3u8"),...(row.headers&&Object.keys(row.headers).length?{proxyHeaders:{request:row.headers}}:{})}};
+}
 function select(rows,base,{allowYouTube=false}={}) {
-  const natives=unique(rows.filter(x=>x.kind==="master"||x.kind==="native"),x=>x.url);
+  const natives=unique(rows.filter(x=>x.kind==="master"||x.kind==="native"||x.kind==="file"),x=>x.url);
   const result=[];
   const now=Date.now();
   for(const [key,session] of sessions)if(session.expires<=now)sessions.delete(key);
@@ -224,12 +245,12 @@ function select(rows,base,{allowYouTube=false}={}) {
       continue;
     }
     const native=natives.find(x=>x.quality===quality);
-    if(native)result.push({name:"TATA",url:native.url,quality,description:native.adaptive?"Doğrulanan: "+quality+" (otomatik çözünürlük)":quality,behaviorHints:{filename:"tata.m3u8"}});
+    if(native)result.push(nativeResult(native));
   }
   if(result.length)return result;
   // Do not pad ranked results with unknown-quality or duplicate sources.
   const native=natives[0];
-  if(native)return [{name:"TATA",url:native.url,behaviorHints:{filename:"tata.m3u8"}}];
+  if(native)return [nativeResult(native)];
   const yt=allowYouTube&&rows.find(x=>x.kind==="youtube");
   return yt?[{name:"TATA",ytId:yt.ytId,externalUrl:"https://www.youtube.com/watch?v="+yt.ytId,description:"Resmî YouTube (harici oynatma)"}]:[];
 }

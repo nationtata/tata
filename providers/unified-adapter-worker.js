@@ -1,3 +1,3 @@
 "use strict";
 const {parentPort,workerData}=require("node:worker_threads");
-(async()=>{try{const {file,query}=workerData;const mod=require(file);if(typeof mod.getStreams!=="function")return parentPort.postMessage([]);const result=await mod.getStreams(query.id,query.type,query.season,query.episode);parentPort.postMessage(result);}catch{parentPort.postMessage([]);}})();
+(async()=>{try{const {file,query,signature}=workerData;const mod=require(file);if(typeof mod.getStreams!=="function")return parentPort.postMessage([]);const result=await (signature==="object"?mod.getStreams({id:query.id,tmdbId:/^\d+$/.test(query.id)?query.id:undefined,imdbId:/^tt/i.test(query.id)?query.id:undefined,type:query.type,mediaType:query.type,season:query.season,episode:query.episode}):mod.getStreams(query.id,query.type,query.season,query.episode));parentPort.postMessage(result);}catch{parentPort.postMessage([]);}})();

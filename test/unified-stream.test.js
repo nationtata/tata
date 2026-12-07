@@ -35,12 +35,12 @@ test("native master fallback, and no fake stream when none verified",()=>{
  assert.deepEqual(select([{kind:"master",url:base+"native.m3u8"}],base).map(x=>x.url),[base+"native.m3u8"]);
 });
 
-test("reviewed adapter contract handles TMDB and season/episode, and avoids header-bound media",()=>{
+test("reviewed adapter contract handles TMDB and season/episode, and accepts direct media without credential headers",()=>{
  const {parseId,normalizeNative,approvedAdapters}=require("../providers/unified-adapters");
  assert.deepEqual(parseId("series","tmdb:123:2:4"),{id:"123",type:"tv",season:2,episode:4});
  assert.equal(parseId("movie","tmdb:123:2:4"),null);
  assert.equal(approvedAdapters('[{"name":"Anthology","file":"../x.js"}]').length,0);
- assert.deepEqual(normalizeNative([{url:base+"native.m3u8"},{url:base+"secret.m3u8",headers:{Referer:"x"}},{url:base+"movie.mp4"}]),[{kind:"native",url:base+"native.m3u8"}]);
+ assert.deepEqual(normalizeNative([{url:base+"native.m3u8"},{url:base+"secret.m3u8",headers:{Referer:"x"}},{url:base+"movie.mp4"}]),[{kind:"native",url:base+"native.m3u8"},{kind:"file",url:base+"movie.mp4",format:"mp4"}]);
  assert.equal(select([{kind:"native",url:base+"native.m3u8"}],base).length,1);
 });
 
@@ -109,4 +109,23 @@ test("collection accepts multiple independently verified variants from a native 
  query:async()=>[{kind:"master",url:base+"master.m3u8"}],
  check:async()=>[{kind:"native",url:base+"1080.m3u8",quality:"1080p"},{kind:"native",url:base+"720.m3u8",quality:"720p"}]});
  assert.deepEqual(select(result,base).map(x=>x.quality),["1080p","720p"]);
+});
+
+test("authorized direct MP4 and MKV results retain format and rank by verified quality",()=>{
+ const {normalizeNative}=require("../providers/unified-adapters");
+ const raw=normalizeNative([{url:base+"movie.mp4",headers:{Accept:"video/mp4"}},{url:base+"movie.mkv"},{url:base+"denied.mp4",headers:{Authorization:"secret"}}]);
+ assert.equal(raw.length,2);
+ assert.deepEqual(raw.map(x=>normalize(x).format),["mp4","mkv"]);
+ const rows=raw.map((x,i)=>({...normalize(x),quality:i?"720p":"1080p",audio:["en","tr"],subs:["tr"]}));
+ const selected=select(rows,base);
+ assert.deepEqual(selected.map(x=>x.quality),["1080p","720p"]);
+ assert.equal(selected[0].behaviorHints.filename,"tata.mp4");
+ assert.equal(selected[1].behaviorHints.filename,"tata.mkv");
+ assert.deepEqual(selected[0].behaviorHints.proxyHeaders.request,{Accept:"video/mp4"});
+ assert.match(selected[0].description,/Altyazı: Türkçe/);
+});
+test("native result claims no guessed resolution and rejects access credentials",()=>{
+ assert.equal(normalize({kind:"file",format:"mp4",url:base+"x.mp4",headers:{Cookie:"secret"}}),null);
+ assert.equal(normalize({kind:"file",format:"avi",url:base+"x.avi"}),null);
+ assert.equal(select([{kind:"file",format:"mp4",url:base+"x.mp4"}],base)[0].quality,undefined);
 });
