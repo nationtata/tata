@@ -58,7 +58,7 @@ test("curated YouTube is a single official-ID fallback only for addon protocol",
  assert.deepEqual(row,{kind:"youtube",ytId:"X_yBRarj8lE"});
  assert.equal(normalize({kind:"youtube",ytId:"invalid"}),null);
  assert.deepEqual(select([row],base),[]);
- assert.deepEqual(select([row],base,{allowYouTube:true}),[{name:"TATA",ytId:"X_yBRarj8lE",description:"Resmî YouTube"}]);
+ assert.deepEqual(select([row],base,{allowYouTube:true}),[{name:"TATA",ytId:"X_yBRarj8lE",externalUrl:"https://www.youtube.com/watch?v=X_yBRarj8lE",description:"Resmî YouTube (harici oynatma)"}]);
  assert.equal(select([row,{kind:"native",url:base+"native.m3u8"}],base,{allowYouTube:true})[0].url,base+"native.m3u8");
 });
 test("Show TV canonical listing requires the exact slug",()=>{
@@ -89,4 +89,24 @@ test("master variants use actual dimensions, resolve relative URLs and follow qu
  const {nativeVariants,tier}=require("../providers/unified-stream");
  assert.equal(tier(1440,2560),null);
  assert.deepEqual(nativeVariants("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=10,RESOLUTION=1280x720\nlow.m3u8\n#EXT-X-STREAM-INF:RESOLUTION=3840x2160,BANDWIDTH=20\nhigh.m3u8\n",base),[{quality:"4K",url:base+"high.m3u8"},{quality:"720p",url:base+"low.m3u8"}]);
+});
+
+test("open film is mapped exclusively to its own exact IMDb and TMDB IDs",()=>{
+ const {lookup}=require("../providers/unified-open-film");
+ assert.equal(lookup("movie","tt1254207").length,1);
+ assert.equal(lookup("movie","tmdb:10378").length,1);
+ assert.deepEqual(lookup("movie","tt15398776"),[]);
+ assert.deepEqual(lookup("series","tt1254207"),[]);
+});
+test("only native masters without linked tracks or special state may split into independent URLs",()=>{
+ const {canSplitNative}=require("../providers/unified-stream");
+ assert.equal(canSplitNative("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=10,RESOLUTION=1280x720\nv.m3u8"),true);
+ assert.equal(canSplitNative('#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="a.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=10,AUDIO="a"\nv.m3u8'),false);
+ assert.equal(canSplitNative('#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=AES-128,URI="key"\n'),false);
+});
+test("collection accepts multiple independently verified variants from a native master",async()=>{
+ const result=await collect("movie","tt1254207",{feeds:[{name:"Open Film"}],budget:50,
+ query:async()=>[{kind:"master",url:base+"master.m3u8"}],
+ check:async()=>[{kind:"native",url:base+"1080.m3u8",quality:"1080p"},{kind:"native",url:base+"720.m3u8",quality:"720p"}]});
+ assert.deepEqual(select(result,base).map(x=>x.quality),["1080p","720p"]);
 });

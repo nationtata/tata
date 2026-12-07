@@ -3,6 +3,7 @@ const { randomUUID } = require("node:crypto");
 const { requestMedia, validateHls } = require("./stream-metadata");
 const { approvedAdapters, queryAdapter } = require("./unified-adapters");
 const {lookup:lookupCurated}=require("./unified-curated");
+const {lookup:lookupOpenFilm}=require("./unified-open-film");
 const TTL = 6 * 60 * 60 * 1000;
 const sessions = new Map();
 const validId = (type,id) => type === "movie" ? /^(?:tmdb:)?[1-9]\d{0,9}$|^tt\d{5,12}$/i.test(id) : type === "series" && /^(?:(?:tmdb:)?[1-9]\d{0,9}|tt\d{5,12}):\d{1,3}:[1-9]\d{0,3}$/i.test(id);
@@ -58,6 +59,12 @@ function nativeVariants(body,base) {
   }
   return QUALITY_ORDER.flatMap(q=>result.filter(x=>x.quality===q).slice(0,1));
 }
+function canSplitNative(body) {
+  // A direct variant is only safe if the master declares no separate
+  // rendition groups, session keys, variable substitution or steering.
+  return !/^#EXT-X-(?:MEDIA:|SESSION-KEY:|DEFINE:|CONTENT-STEERING:|SESSION-DATA:)/mi.test(body)
+      && !/(?:^|,)(?:AUDIO|SUBTITLES|VIDEO|CLOSED-CAPTIONS)=(?!"?NONE(?:,|$))/mi.test(body);
+}
 async function checkNative(row,first,body,deadline) {
   const variants=nativeVariants(body,first.finalUrl||row.url);
   if(variants.length) {
@@ -65,10 +72,13 @@ async function checkNative(row,first,body,deadline) {
       const child=await requestMedia(variant.url,{}, {deadline,maxBytes:262144});
       if(child.status!=="valid")return null;
       const verified=await validateHls(child,variant.url,{},deadline);
-      return verified.status==="valid"?variant.quality:null;
+      return verified.status==="valid"?{...variant,url:httpsUrl(child.finalUrl||variant.url)||variant.url}:null;
     }));
     const qualities=checks.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
-    if(qualities.length)return {...row,quality:qualities[0],adaptive:true,url:httpsUrl(first.finalUrl||row.url)||row.url};
+    if(qualities.length){
+      if(canSplitNative(body))return qualities.map(x=>({...row,kind:"native",quality:x.quality,adaptive:false,url:x.url}));
+      return {...row,quality:qualities[0].quality,adaptive:true,url:httpsUrl(first.finalUrl||row.url)||row.url};
+    }
   }
   // Unclassified or single native HLS: do not invent a resolution.
   const checked=await validateHls(first,row.url,{},deadline);
@@ -112,6 +122,7 @@ function feedsFromEnv() {
   } catch { return []; }
 }
 async function queryFeed(feed,type,id,signal) {
+  if (feed.openFilm) return lookupOpenFilm(type,id);
   if (feed.curated) return lookupCurated(type,id,signal);
   if (feed.local) return queryAdapter(feed,type,id,signal);
   const u = new URL(feed.url);
@@ -171,7 +182,7 @@ function buildMaster(rows,{singleVideo=false}={}) {
   });
   return {body:lines.join("\n")+"\n",qualities:v.map(x=>x.height+"p"),audio:a.map(x=>x.language),subtitles:s.length};
 }
-async function collect(type,id,{feeds=[...feedsFromEnv(),...approvedAdapters(),{name:"TATA Official YouTube",curated:true}],query=queryFeed,check=verify,budget=5000}={}) {
+async function collect(type,id,{feeds=[...feedsFromEnv(),...approvedAdapters(),{name:"TATA Official YouTube",curated:true},{name:"TATA Open Film",openFilm:true}],query=queryFeed,check=verify,budget=5000}={}) {
   if (!validId(type,id)) return [];
   const deadline=Date.now()+budget, controller=new AbortController();
   const verified=[], seen=new Set(); let closed=false;
@@ -185,7 +196,7 @@ async function collect(type,id,{feeds=[...feedsFromEnv(),...approvedAdapters(),{
         const key=JSON.stringify(row);
         if (seen.has(key)) return; seen.add(key);
         const result=await check(row,deadline);
-        if (result && !closed && Date.now()<=deadline) verified.push(result);
+        if (result && !closed && Date.now()<=deadline) verified.push(...(Array.isArray(result)?result:[result]));
       }));
     } catch {}
   });
@@ -220,7 +231,7 @@ function select(rows,base,{allowYouTube=false}={}) {
   const native=natives[0];
   if(native)return [{name:"TATA",url:native.url,behaviorHints:{filename:"tata.m3u8"}}];
   const yt=allowYouTube&&rows.find(x=>x.kind==="youtube");
-  return yt?[{name:"TATA",ytId:yt.ytId,description:"Resmî YouTube"}]:[];
+  return yt?[{name:"TATA",ytId:yt.ytId,externalUrl:"https://www.youtube.com/watch?v="+yt.ytId,description:"Resmî YouTube (harici oynatma)"}]:[];
 }
 function mount(app) {
   app.get("/unified-addon/manifest.json",(req,res)=>res.set("Cache-Control","no-store").json({id:"org.tata.unified",version:require("../package.json").version,name:"TATA",description:"Up to three verified quality tiers; compatible HLS tracks and official YouTube fallback",resources:["stream"],types:["movie","series"],catalogs:[],idPrefixes:["tt","tmdb:"]}));
@@ -234,7 +245,7 @@ function mount(app) {
     } catch {return res.json({streams:[]});}
   });
   app.get("/unified/status",(req,res)=>{
-    const feeds=[...feedsFromEnv(),...approvedAdapters(),...(process.env.YOUTUBE_DATA_API_KEY?[{name:"TATA Official YouTube",curated:true}]:[])];
+    const feeds=[...feedsFromEnv(),...approvedAdapters(),...(process.env.YOUTUBE_DATA_API_KEY?[{name:"TATA Official YouTube",curated:true}]:[]),{name:"TATA Open Film",openFilm:true}];
     res.set("Cache-Control","no-store").json({version:require("../package.json").version,configured:feeds.map(x=>x.name),ready:feeds.some(x=>!x.curated)||!!process.env.YOUTUBE_DATA_API_KEY,curatedYouTubeConfigured:!!process.env.YOUTUBE_DATA_API_KEY,searchMs:5000,maxResults:3,qualityOrder:QUALITY_ORDER});
   });
   app.get("/unified/session/:id.m3u8",(req,res)=>{
@@ -243,4 +254,4 @@ function mount(app) {
     res.set("Cache-Control","no-store").type("application/vnd.apple.mpegurl").send(session.body);
   });
 }
-module.exports={mount,collect,normalize,buildMaster,select,validId,tier,nativeVariants};
+module.exports={mount,collect,normalize,buildMaster,select,validId,tier,nativeVariants,canSplitNative};
