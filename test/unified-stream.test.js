@@ -34,3 +34,12 @@ test("native master fallback, and no fake stream when none verified",()=>{
  assert.equal(select([],base).length,0);
  assert.deepEqual(select([{kind:"master",url:base+"native.m3u8"}],base).map(x=>x.url),[base+"native.m3u8"]);
 });
+
+test("reviewed adapter contract handles TMDB and season/episode, and avoids header-bound media",()=>{
+ const {parseId,normalizeNative,approvedAdapters}=require("../providers/unified-adapters");
+ assert.deepEqual(parseId("series","tmdb:123:2:4"),{id:"123",type:"tv",season:2,episode:4});
+ assert.equal(parseId("movie","tmdb:123:2:4"),null);
+ assert.equal(approvedAdapters('[{"name":"Anthology","file":"../x.js"}]').length,0);
+ assert.deepEqual(normalizeNative([{url:base+"native.m3u8"},{url:base+"secret.m3u8",headers:{Referer:"x"}},{url:base+"movie.mp4"}]),[{kind:"native",url:base+"native.m3u8"}]);
+ assert.equal(select([{kind:"native",url:base+"native.m3u8"}],base).length,1);
+});

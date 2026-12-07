@@ -1,18 +1,19 @@
 "use strict";
 const { randomUUID } = require("node:crypto");
 const { requestMedia, validateHls } = require("./stream-metadata");
-const TTL = 2 * 60 * 60 * 1000;
+const { approvedAdapters, queryAdapter } = require("./unified-adapters");
+const TTL = 6 * 60 * 60 * 1000;
 const sessions = new Map();
 const validId = (type,id) => type === "movie" ? /^(?:tmdb:)?[1-9]\d{0,9}$|^tt\d{5,12}$/i.test(id) : type === "series" && /^(?:(?:tmdb:)?[1-9]\d{0,9}|tt\d{5,12}):\d{1,3}:[1-9]\d{0,3}$/i.test(id);
 function httpsUrl(value) {
   try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password ? u.href : null; } catch { return null; }
 }
 function normalize(row) {
-  if (!row || !["video","audio","subtitle","master"].includes(row.kind)) return null;
+  if (!row || !["video","audio","subtitle","master","native"].includes(row.kind)) return null;
   const url = httpsUrl(row.url);
   if (!url) return null;
   const kind = row.kind;
-  if (kind === "master") return {kind,url};
+  if (kind === "master" || kind === "native") return {kind,url};
   if (!/^[a-zA-Z0-9._:-]{1,160}$/.test(row.timelineId || "")) return null;
   const language = String(row.language || "").toLowerCase().split("-")[0];
   const original = String(row.originalLanguage || "").toLowerCase().split("-")[0];
@@ -32,9 +33,10 @@ async function verify(row, deadline) {
   const body = first.buffer.toString("utf8");
   if (!/^\s*#EXTM3U/.test(body)) return null;
   if (row.kind === "master" && !/^#EXT-X-STREAM-INF:/m.test(body)) return null;
-  if (row.kind !== "master" && (!/^#EXT-X-ENDLIST\s*$/m.test(body) || /^#EXT-X-STREAM-INF:/m.test(body))) return null;
+  if (row.kind !== "master" && row.kind !== "native" && (!/^#EXT-X-ENDLIST\s*$/m.test(body) || /^#EXT-X-STREAM-INF:/m.test(body))) return null;
   const duration = [...body.matchAll(/^#EXTINF:([\d.]+)/gm)].reduce((n,m)=>n+Number(m[1]),0);
-  if (row.kind !== "master" && (!Number.isFinite(duration) || duration <= 0)) return null;
+  if (row.kind !== "master" && row.kind !== "native" && (!Number.isFinite(duration) || duration <= 0)) return null;
+  if (row.kind === "native" && !/^#EXT-X-STREAM-INF:/m.test(body) && !/^#EXT-X-ENDLIST\s*$/m.test(body)) return null;
   const result = await validateHls(first,row.url,{},deadline);
   if (result.status !== "valid") return null;
   return {...row,duration,url:httpsUrl(first.finalUrl || row.url) || row.url};
@@ -49,6 +51,7 @@ function feedsFromEnv() {
   } catch { return []; }
 }
 async function queryFeed(feed,type,id,signal) {
+  if (feed.local) return queryAdapter(feed,type,id,signal);
   const u = new URL(feed.url);
   u.searchParams.set("type",type); u.searchParams.set("id",id);
   const response = await fetch(u,{signal,redirect:"error",headers:{accept:"application/json"}});
@@ -75,7 +78,7 @@ function buildMaster(rows) {
   // timelineId is an explicit packager assertion of the same cut, PTS, and segment alignment.
   // Equal duration alone is NOT proof of alignment.
   const groups = new Map();
-  for (const row of rows.filter(x=>x.kind !== "master")) {
+  for (const row of rows.filter(x=>x.kind !== "master" && x.kind !== "native")) {
     if (!groups.has(row.timelineId)) groups.set(row.timelineId,[]);
     groups.get(row.timelineId).push(row);
   }
@@ -105,7 +108,7 @@ function buildMaster(rows) {
   });
   return {body:lines.join("\n")+"\n",qualities:v.map(x=>x.height+"p"),audio:a.map(x=>x.language),subtitles:s.length};
 }
-async function collect(type,id,{feeds=feedsFromEnv(),query=queryFeed,check=verify,budget=5000}={}) {
+async function collect(type,id,{feeds=[...feedsFromEnv(),...approvedAdapters()],query=queryFeed,check=verify,budget=5000}={}) {
   if (!validId(type,id)) return [];
   const deadline=Date.now()+budget, controller=new AbortController();
   const verified=[], seen=new Set(); let closed=false;
@@ -139,7 +142,7 @@ function select(rows,base) {
     const description=[merged.audio.length?"Ses: "+merged.audio.map(x=>x==="tr"?"Türkçe":"Orijinal").join(" / "):"",merged.subtitles?"Altyazı: Türkçe":"",merged.qualities.join(" / ")].filter(Boolean).join("\n");
     return [{name:"TATA",url:new URL("/unified/session/"+key+".m3u8",base).href,description,behaviorHints:{filename:"tata.m3u8"}}];
   }
-  const native=rows.find(x=>x.kind==="master");
+  const native=rows.find(x=>x.kind==="master") || rows.find(x=>x.kind==="native");
   return native ? [{name:"TATA",url:native.url,behaviorHints:{filename:"tata.m3u8"}}] : [];
 }
 function mount(app) {
@@ -151,6 +154,10 @@ function mount(app) {
       const rows=await collect(req.params.type,req.params.id);
       return res.json({streams:select(rows,base)});
     } catch {return res.json({streams:[]});}
+  });
+  app.get("/unified/status",(req,res)=>{
+    const feeds=[...feedsFromEnv(),...approvedAdapters()];
+    res.set("Cache-Control","no-store").json({version:require("../package.json").version,configured:feeds.map(x=>x.name),ready:feeds.length>0,searchMs:5000});
   });
   app.get("/unified/session/:id.m3u8",(req,res)=>{
     const session=sessions.get(req.params.id);
