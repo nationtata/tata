@@ -12,9 +12,7 @@ const {
 } = require("./parse-m3u");
 
 const { getAlternatives } = require("./providers/tata");
-const { getVodStreams, getVodSubtitles } = require("./providers/vod");
-const { getFullStatus, startFullIndex } = require("./providers/full-local");
-const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
+const { getVodStreams } = require("./providers/vod");
 
 const app = express();
 const PORT = process.env.PORT || 7000;
@@ -106,10 +104,9 @@ app.get("/manifest.json", (req, res) => {
     resources: [
       { name: "catalog", types: ["tv"] },
       { name: "meta", types: ["tv"], idPrefixes: ["tv-"] },
-      { name: "stream", types: ["tv", "movie", "series"], idPrefixes: ["tv-", "tmdb:", "tt"] },
-      { name: "subtitles", types: ["movie", "series"], idPrefixes: ["tmdb:", "tt"] }
+      { name: "stream", types: ["tv", "series"], idPrefixes: ["tv-", "tmdb:", "tt"] }
     ],
-    types: ["tv", "movie", "series"],
+    types: ["tv", "series"],
 
     catalogs: [
       { type: "tv", id: "ulusal", name: "Ulusal" },
@@ -215,73 +212,13 @@ app.get("/meta/tv/:id.json", async (req, res) => {
 ========================================================= */
 
 app.get("/film/manifest.json", (req, res) => {
-  res.json({
-    id: "tata.film",
-    version,
-    name: "TATA",
-    description: "TATA",
-    logo: new URL("/tata-badge.png", process.env.RENDER_EXTERNAL_URL || absolute(req, "/")).href,
-    resources: ["stream", "subtitles"],
-    types: ["movie", "series"],
-    catalogs: []
-  });
+  res.json({ id: "tata.film", version, name: "TATA", description: "TATA", resources: ["stream"], types: ["series"], catalogs: [] });
 });
-
 app.get(["/stream/:type(movie|series)/:id.json", "/film/stream/:type(movie|series)/:id.json"], async (req, res) => {
-  try {
-    const streams = await getVodStreams(req.params.type, req.params.id);
-    for (const stream of streams.filter(item => item.name === "Law")) {
-      console.info("[Law API subtitle diagnostic]", JSON.stringify({
-        subtitles: (Array.isArray(stream.subtitles) ? stream.subtitles : []).map(sub => ({
-          lang: String(sub?.lang || "").slice(0,40),
-          hasId: sub?.id != null,
-          absoluteHttp: typeof sub?.url === "string" && /^https?:\/\//i.test(sub.url),
-          hasHeaders: !!sub?.headers
-        }))
-      }));
-    }
-    const subtitles = sharedTracks(streams);
-    return res.json({ streams: streams.map(stream => {
-      const result = { ...stream, ...(subtitles.length ? { subtitles } : {}) };
-      if (subtitles.some(track => track.lang === "tr") && !/Altyazı: 🇹🇷/.test(result.description || "")) {
-        result.description = [result.description,"Altyazı: 🇹🇷"].filter(Boolean).join(" • ");
-      }
-      result.name = stream.name === "FULL" ? "M3U" : stream.name;
-      const resolution = [result.quality, result.description, result.title]
-        .map(value => String(value || "").match(/\b(?:480p|720p|1080p|4K)\b/i)?.[0])
-        .find(Boolean);
-      const metadata = [result.description, result.quality, result.title].filter(value => typeof value === "string").join("\n");
-      const audio = metadata.match(/Ses:\s*(?:\p{Regional_Indicator}{2})(?:\s*\/\s*\p{Regional_Indicator}{2})*/u)?.[0];
-      const subtitle = metadata.match(/Altyazı:\s*(?:\p{Regional_Indicator}{2})(?:\s*\/\s*\p{Regional_Indicator}{2})*/u)?.[0];
-      delete result.description;
-      delete result.quality;
-      delete result.title;
-      const quality = resolution && (resolution.toLowerCase() === "4k" ? "4K" : resolution.toLowerCase());
-      const description = [[audio, subtitle].filter(Boolean).join(" • "), quality].filter(Boolean).join("\n");
-      if (description) result.description = description;
-      if (quality) result.quality = description;
-      return result;
-    }) });
-  } catch (err) {
-    console.error("[VOD STREAM ERROR]", err.message);
-    return res.json({ streams: [] });
-  }
+  try { res.json({ streams: await getVodStreams(req.params.type, req.params.id) }); }
+  catch { res.json({ streams: [] }); }
 });
-
-// Separate Stremio subtitle resource. The existing stream response and TV routes
-// remain unchanged. Subtitle entries retain their original URL and headers.
-app.get(["/subtitles/:type(movie|series)/:id.json", "/film/subtitles/:type(movie|series)/:id.json", "/subtitles/:type(movie|series)/:id/:extra.json", "/film/subtitles/:type(movie|series)/:id/:extra.json"], async (req, res) => {
-  try {
-    const streams = await getVodStreams(req.params.type, req.params.id);
-    return res.json({ subtitles: sharedTracks(streams) });
-  } catch (err) {
-    console.error("[VOD SUBTITLES ERROR]", err.message);
-    return res.json({ subtitles: [] });
-  }
-});
-
-// Only opaque subtitle IDs produced by a Law stream are accepted.
-app.get("/subtitle-proxy/:id.vtt", serveSubtitle);
+app.get(["/subtitles/:type(movie|series)/:id.json", "/film/subtitles/:type(movie|series)/:id.json", "/subtitles/:type(movie|series)/:id/:extra.json", "/film/subtitles/:type(movie|series)/:id/:extra.json"], (req, res) => res.json({ subtitles: [] }));
 
 app.get("/stream/tv/:id.json", async (req, res) => {
 
@@ -355,8 +292,7 @@ app.get("/health", (req, res) => {
     version,
     port: PORT,
     tmdb: !!process.env.TMDB_API_KEY,
-    uptime: Math.floor(process.uptime()),
-    fullLocal: getFullStatus()
+    uptime: Math.floor(process.uptime())
 
   });
 
@@ -378,8 +314,6 @@ app.get("/", (req, res) => {
 
 const server = app.listen(PORT, "0.0.0.0", () => {
 
-  // Bind HTTP before starting the CPU-heavy local VOD index.
-  startFullIndex();
 
   console.log("");
   console.log("================================");
@@ -393,7 +327,7 @@ const server = app.listen(PORT, "0.0.0.0", () => {
         : "Missing API Key"
     }`
   );
-  console.log("Providers  : Multi-Source Active");
+  console.log("Providers  : Live TV + YouTube series");
   console.log("================================");
   console.log("");
 
