@@ -1,4 +1,4 @@
-const streamBase = "https://tata-d692.onrender.com/unified/stream/";
+const streamBase = "__TATA_UNIFIED_BASE__";
 
 async function getStreams(id, type, season, episode) {
   const input = id && typeof id === "object" ? id : { tmdbId: id, mediaType: type, season, episode };

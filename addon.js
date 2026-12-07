@@ -18,13 +18,21 @@ const { sharedTracks, serveSubtitle } = require("./providers/subtitle-proxy");
 
 const app = express();
 const PORT = process.env.PORT || 7000;
-require("./providers/unified-stream").mount(app);
 
 /* =========================================================
    MIDDLEWARE
 ========================================================= */
 
 app.use(cors());
+require("./providers/unified-stream").mount(app);
+app.get("/nuvio-unified/providers/tata.js", (req, res) => {
+  try {
+    const base = new URL(process.env.TATA_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL);
+    if (base.protocol !== "https:" || base.username || base.password) return res.sendStatus(503);
+    const source = fs.readFileSync(path.join(__dirname, "public/nuvio-unified/providers/tata.js"), "utf8");
+    res.set("Cache-Control", "no-store").type("application/javascript").send(source.replace('"__TATA_UNIFIED_BASE__"', JSON.stringify(new URL("/unified/stream/", base).href)));
+  } catch { res.sendStatus(503); }
+});
 app.use(express.static(path.join(__dirname, "public")));
 
 app.use((req, res, next) => {

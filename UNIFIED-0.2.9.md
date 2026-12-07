@@ -1,6 +1,6 @@
 # TATA 0.2.9 — Unified HLS (preview)
 
-This is a preview; do not deploy over 0.2.8 until provider permissions, feed contracts and Nuvio playback are verified. Existing TV, curated YouTube, and legacy VOD routes are unchanged. The new Nuvio-only manifest is at /nuvio-unified/manifest.json.
+This is a preview; do not deploy over 0.2.8 until provider permissions, feed contracts and Nuvio playback are verified. Existing TV, curated YouTube, and legacy VOD routes are unchanged. The new Nuvio-only manifest is at /nuvio-unified/manifest.json on a separately deployed preview server. Its JavaScript is served dynamically with TATA_PUBLIC_URL injected; do not install it from a static raw GitHub URL.
 
 Set TATA_PUBLIC_URL to the public HTTPS server origin. Configure TATA_UNIFIED_FEEDS as a JSON array of operator-approved HTTPS adapter endpoints, named Anthology or Izlelan. No third-party scraper script is downloaded or executed. These endpoints have not been supplied or verified. Only content you have permission to access and redistribute may be used.
 
