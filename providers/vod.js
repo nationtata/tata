@@ -161,6 +161,48 @@ async function runProvider(provider, lookup, type) {
 // Full-length uploads from the series' and producers' official YouTube channels.
 const youtubeSeries = [
   {
+    "title": "Daha 17",
+    "year": "2026",
+    "ids": [
+      "tt42764103",
+      "317883"
+    ],
+    "episodes": {
+      "1:28": "Rg389LUTphY"
+    }
+  },
+  {
+    "title": "Kod Adı: Kırlangıç",
+    "year": "2023",
+    "ids": [
+      "tt30025590",
+      "238522"
+    ],
+    "episodes": {
+      "4:11": "w_HeIrEidm0"
+    }
+  },
+  {
+    "title": "Evlilik Güzeldir",
+    "year": "2026",
+    "ids": [
+      "tt43651553"
+    ],
+    "episodes": {
+      "1:12": "FexUS6mWCTU"
+    }
+  },
+  {
+    "title": "Susuz Yaz",
+    "year": "2026",
+    "ids": [
+      "tt45737169"
+    ],
+    "episodes": {
+      "1:1": "Q9XFToIvQww"
+    }
+  },
+  {
     "title": "Gönül Dağı",
     "year": "2020",
     "ids": [
@@ -200,7 +242,8 @@ const youtubeSeries = [
       "tt51915580"
     ],
     "episodes": {
-      "1:7": "TtRKptikVYE"
+      "1:7": "TtRKptikVYE",
+      "1:8": "wKocKDZdTw0"
     }
   },
   {"title":"Haysiyet","year":"2026","ids":["tt44733941","332614"],"episodes":{"1:12":"TnwbRB9P0c4"}},
@@ -4876,7 +4919,8 @@ const youtubeSeries = [
       "7:8": "kigK03vtRZk",
       "7:9": "pDfrVOidc0o",
       "7:10": "qbj9gaAVicY",
-      "7:11": "A3MBwhhNbwU"
+      "7:11": "A3MBwhhNbwU",
+      "7:12": "JK7rbCrlXAA"
     }
   },
   {
@@ -7764,7 +7808,7 @@ const youtubeSeries = [
   { ids: ["330784", "tt43644041"], title: "Tuzlu Kahve", year: "2026",
     episodes: { "1:13": "i4SQkJdruok" } },
   { ids: ["321928", "tt43583640"], title: "Altı Üstü İstanbul", year: "2026",
-    episodes: { "1:23": "MbFWjH897Ds" } },
+    episodes: { "1:21": "03894x8RGH0", "1:23": "MbFWjH897Ds" } },
   {
     ids: ["274556","tt34063491"],
     title: "Uzak Şehir",
