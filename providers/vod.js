@@ -1,5 +1,13 @@
 const youtubeSeries = [
   {
+    "title": "Menekşe",
+    "year": "2026",
+    "ids": ["342184", "tt51088429"],
+    "episodes": {
+      "1:1": "r6A7pWKWBdM"
+    }
+  },
+  {
     "title": "Seni Çok Özledim",
     "year": "2005",
     "ids": [
@@ -48,7 +56,8 @@ const youtubeSeries = [
       "tt43651553"
     ],
     "episodes": {
-      "1:12": "FexUS6mWCTU"
+      "1:12": "FexUS6mWCTU",
+      "1:13": "HWabK42QbY0"
     }
   },
   {
@@ -317,7 +326,8 @@ const youtubeSeries = [
       "2:35": "P9_1hA6t9V0",
       "2:36": "VMm2dtaSCIw",
       "2:37": "0edsVtG1wHA",
-      "2:38": "5QITOVpPrSg"
+      "2:38": "5QITOVpPrSg",
+      "2:40": "YpX6iITzWKA"
     }
   },
   {
@@ -7657,7 +7667,7 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE" } },
   { ids: ["309328", "tt39222526"], title: "Yeraltı", year: "2026",
     episodes: { "2:9": "OTzsrcSkbwk" } },
   { ids: ["332679", "tt43723646"], title: "Sevdan Bir Ateş", year: "2026",
@@ -7667,7 +7677,7 @@ const youtubeSeries = [
   { ids: ["330784", "tt43644041"], title: "Tuzlu Kahve", year: "2026",
     episodes: { "1:13": "i4SQkJdruok" } },
   { ids: ["321928", "tt43583640"], title: "Altı Üstü İstanbul", year: "2026",
-    episodes: { "1:21": "03894x8RGH0", "1:23": "MbFWjH897Ds" } },
+    episodes: { "1:21": "03894x8RGH0", "1:23": "MbFWjH897Ds", "1:24": "HwTHD61Bd6M" } },
   {
     ids: ["274556","tt34063491"],
     title: "Uzak Şehir",
@@ -7748,6 +7758,7 @@ const youtubeSeries = [
       "3:10": "ZiLidv3tehw",
       "3:11": "VX-ouUFkz5M",
       "3:12": "rAoxwYJVuGs",
+      "3:13": "KSlLKIlg2h0",
     },
   },
   {
