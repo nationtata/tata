@@ -4,7 +4,8 @@ const youtubeSeries = [
     "year": "2026",
     "ids": ["342184", "tt51088429"],
     "episodes": {
-      "1:1": "r6A7pWKWBdM"
+      "1:1": "r6A7pWKWBdM",
+      "1:2": "zsn4Geff874"
     }
   },
   {
@@ -67,7 +68,8 @@ const youtubeSeries = [
       "tt45737169"
     ],
     "episodes": {
-      "1:1": "Q9XFToIvQww"
+      "1:1": "Q9XFToIvQww",
+      "1:2": "Wi_1PAShnEQ"
     }
   },
   {
@@ -5200,7 +5202,8 @@ const youtubeSeries = [
       "4:7": "G3pXjEPt0xE",
       "4:8": "pmR5be7tIR4",
       "4:9": "htIGhEPUVsA",
-      "4:10": "Mj7iKnHjadk"
+      "4:10": "Mj7iKnHjadk",
+      "4:11": "HG3VxPX5F1k"
     }
   },
   {
@@ -7667,7 +7670,7 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0" } },
   { ids: ["309328", "tt39222526"], title: "Yeraltı", year: "2026",
     episodes: { "2:9": "OTzsrcSkbwk" } },
   { ids: ["332679", "tt43723646"], title: "Sevdan Bir Ateş", year: "2026",
