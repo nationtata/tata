@@ -1,11 +1,20 @@
 const youtubeSeries = [
   {
+    "title": "Güneşi Beklerken",
+    "year": "2013",
+    "ids": ["61963", "tt3052000"],
+    "episodes": {
+      "1:2": "PXcf1_hffPI"
+    }
+  },
+  {
     "title": "Menekşe",
     "year": "2026",
     "ids": ["342184", "tt51088429"],
     "episodes": {
       "1:1": "r6A7pWKWBdM",
-      "1:2": "zsn4Geff874"
+      "1:2": "zsn4Geff874",
+      "1:3": "mHD_hyxoj5k"
     }
   },
   {
@@ -7670,11 +7679,11 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0", "4:68": "KPX_wUN7_UU" } },
   { ids: ["309328", "tt39222526"], title: "Yeraltı", year: "2026",
     episodes: { "2:9": "OTzsrcSkbwk" } },
   { ids: ["332679", "tt43723646"], title: "Sevdan Bir Ateş", year: "2026",
-    episodes: { "1:13": "3t3BHmUlJ80" } },
+    episodes: { "1:13": "3t3BHmUlJ80", "1:14": "bLeNZ_TEn20" } },
   { ids: ["tt44632465"], title: "Anne Yarısı", year: "2026",
     episodes: { "1:10": "IKMQHatzbeM" } },
   { ids: ["330784", "tt43644041"], title: "Tuzlu Kahve", year: "2026",
