@@ -4,7 +4,8 @@ const youtubeSeries = [
     "year": "2013",
     "ids": ["61963", "tt3052000"],
     "episodes": {
-      "1:2": "PXcf1_hffPI"
+      "1:2": "PXcf1_hffPI",
+      "1:3": "m9iE86kkseY"
     }
   },
   {
@@ -14,7 +15,8 @@ const youtubeSeries = [
     "episodes": {
       "1:1": "r6A7pWKWBdM",
       "1:2": "zsn4Geff874",
-      "1:3": "mHD_hyxoj5k"
+      "1:3": "mHD_hyxoj5k",
+      "1:4": "JdH8It3D7DY"
     }
   },
   {
@@ -125,9 +127,9 @@ const youtubeSeries = [
       "1:8": "wKocKDZdTw0"
     }
   },
-  {"title":"Haysiyet","year":"2026","ids":["tt44733941","332614"],"episodes":{"1:12":"TnwbRB9P0c4"}},
-  {"title":"Muhtemel Aşk","year":"2026","ids":["tt43351313","322499"],"episodes":{"1:24":"0Ff1P5MwOws"}},
-  {"title":"Güneşin Doğduğu Yer","year":"2026","ids":["tt43669648"],"episodes":{"1:11":"6vzoUb6dLDg"}},
+  {"title":"Haysiyet","year":"2026","ids":["tt44733941","332614"],"episodes":{"1:12":"TnwbRB9P0c4","1:13":"76WdZ2VOsCc"}},
+  {"title":"Muhtemel Aşk","year":"2026","ids":["tt43351313","322499"],"episodes":{"1:24":"0Ff1P5MwOws","1:25":"HfupqtF-6qc"}},
+  {"title":"Güneşin Doğduğu Yer","year":"2026","ids":["tt43669648"],"episodes":{"1:11":"6vzoUb6dLDg","1:12":"MskTNfRJe3Y"}},
   {
     "title": "Sevdiğim Sensin",
     "year": "2026",
