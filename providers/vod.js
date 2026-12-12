@@ -5,7 +5,8 @@ const youtubeSeries = [
     "ids": ["61963", "tt3052000"],
     "episodes": {
       "1:2": "PXcf1_hffPI",
-      "1:3": "m9iE86kkseY"
+      "1:3": "m9iE86kkseY",
+      "1:4": "aOcBW4K_5VE"
     }
   },
   {
@@ -16,7 +17,8 @@ const youtubeSeries = [
       "1:1": "r6A7pWKWBdM",
       "1:2": "zsn4Geff874",
       "1:3": "mHD_hyxoj5k",
-      "1:4": "JdH8It3D7DY"
+      "1:4": "JdH8It3D7DY",
+      "1:5": "OdoUklLjN5U"
     }
   },
   {
@@ -296,7 +298,8 @@ const youtubeSeries = [
       "5:8": "ysUht2DFRE4",
       "5:9": "_sjqT7kpUZ0",
       "5:10": "1mWYLdEe9Uc",
-      "5:11": "Inr5E3KN6P0"
+      "5:11": "Inr5E3KN6P0",
+      "5:12": "0L-QDRBZuio"
     }
   },
   {
@@ -340,7 +343,8 @@ const youtubeSeries = [
       "2:36": "VMm2dtaSCIw",
       "2:37": "0edsVtG1wHA",
       "2:38": "5QITOVpPrSg",
-      "2:40": "YpX6iITzWKA"
+      "2:40": "YpX6iITzWKA",
+      "2:41": "lFn3tGf6l98"
     }
   },
   {
@@ -389,7 +393,8 @@ const youtubeSeries = [
       "2:6": "cjt0DVH89zs",
       "2:7": "RFUS5r7fEjI",
       "2:8": "Stn_6TL76Co",
-      "2:10": "BWrnfktR5hM"
+      "2:10": "BWrnfktR5hM",
+      "2:11": "z1wPIG8FwNc"
     }
   },
   {
@@ -7681,7 +7686,7 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0", "4:68": "KPX_wUN7_UU" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0", "4:68": "KPX_wUN7_UU", "4:69": "Ak6-ug7gi1c" } },
   { ids: ["309328", "tt39222526"], title: "Yeraltı", year: "2026",
     episodes: { "2:9": "OTzsrcSkbwk" } },
   { ids: ["332679", "tt43723646"], title: "Sevdan Bir Ateş", year: "2026",
