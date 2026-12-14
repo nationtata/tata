@@ -6,7 +6,8 @@ const youtubeSeries = [
     "episodes": {
       "1:2": "PXcf1_hffPI",
       "1:3": "m9iE86kkseY",
-      "1:4": "aOcBW4K_5VE"
+      "1:4": "aOcBW4K_5VE",
+      "1:5": "ahJe8QWbNZI"
     }
   },
   {
@@ -60,7 +61,8 @@ const youtubeSeries = [
       "238522"
     ],
     "episodes": {
-      "4:11": "w_HeIrEidm0"
+      "4:11": "w_HeIrEidm0",
+      "4:12": "ZtFDrMr6Ku8"
     }
   },
   {
@@ -130,7 +132,8 @@ const youtubeSeries = [
     "episodes": {
       "1:7": "TtRKptikVYE",
       "1:8": "wKocKDZdTw0",
-      "1:9": "lx7VgQ7pedg"
+      "1:9": "lx7VgQ7pedg",
+      "1:10": "1T0IgHA7HZY"
     }
   },
   {"title":"Haysiyet","year":"2026","ids":["tt44733941","332614"],"episodes":{"1:12":"TnwbRB9P0c4","1:13":"76WdZ2VOsCc"}},
@@ -4811,7 +4814,8 @@ const youtubeSeries = [
       "7:9": "pDfrVOidc0o",
       "7:10": "qbj9gaAVicY",
       "7:11": "A3MBwhhNbwU",
-      "7:12": "JK7rbCrlXAA"
+      "7:12": "JK7rbCrlXAA",
+      "7:13": "-A39E77tcC8"
     }
   },
   {
