@@ -1,5 +1,25 @@
 const youtubeSeries = [
   {
+    "title": "Nehir",
+    "year": "2005",
+    "ids": [
+      "tt0488693"
+    ],
+    "episodes": {
+      "1:2": "_LiobAaojCM"
+    }
+  },
+  {
+    "title": "İki Arada",
+    "year": "2002",
+    "ids": [
+      "tt0448292"
+    ],
+    "episodes": {
+      "1:5": "sntdm-St5SI"
+    }
+  },
+  {
     "title": "Güneşi Beklerken",
     "year": "2013",
     "ids": ["61963", "tt3052000"],
