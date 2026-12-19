@@ -1,5 +1,27 @@
 const youtubeSeries = [
   {
+    "title": "Kanıt",
+    "year": "2010",
+    "ids": [
+      "65625",
+      "tt2151208"
+    ],
+    "episodes": {
+      "2:28": "yMaxVoeGP2Q"
+    }
+  },
+  {
+    "title": "Taş Kağıt Makas",
+    "year": "2024",
+    "ids": [
+      "246701",
+      "tt31064918"
+    ],
+    "episodes": {
+      "1:1": "LSa1JgxpnTA"
+    }
+  },
+  {
     "title": "Güneşli Günler",
     "year": "2026",
     "ids": [
@@ -67,7 +89,8 @@ const youtubeSeries = [
       "1:6": "q2duYpT6ybY",
       "1:7": "prkXyCPZsqU",
       "1:8": "2uqW0it43dM",
-      "1:9": "xQDnInPOP_8"
+      "1:9": "xQDnInPOP_8",
+      "1:10": "hAaGi__aVQU"
     }
   },
   {
@@ -356,7 +379,8 @@ const youtubeSeries = [
       "5:9": "_sjqT7kpUZ0",
       "5:10": "1mWYLdEe9Uc",
       "5:11": "Inr5E3KN6P0",
-      "5:12": "0L-QDRBZuio"
+      "5:12": "0L-QDRBZuio",
+      "5:13": "DuIwMUwcl6A"
     }
   },
   {
@@ -402,7 +426,8 @@ const youtubeSeries = [
       "2:38": "5QITOVpPrSg",
       "2:40": "YpX6iITzWKA",
       "2:41": "lFn3tGf6l98",
-      "2:42": "cQjG2Wdt4No"
+      "2:42": "cQjG2Wdt4No",
+      "2:43": "3wdDex2biDw"
     }
   },
   {
@@ -452,7 +477,8 @@ const youtubeSeries = [
       "2:7": "RFUS5r7fEjI",
       "2:8": "Stn_6TL76Co",
       "2:10": "BWrnfktR5hM",
-      "2:11": "z1wPIG8FwNc"
+      "2:11": "z1wPIG8FwNc",
+      "2:12": "9wnJ8eldmCY"
     }
   },
   {
@@ -7746,7 +7772,7 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0", "4:68": "KPX_wUN7_UU", "4:69": "Ak6-ug7gi1c", "4:70": "vg4W0maoxZo", "4:71": "XO5aJr0_4LI", "4:72": "S1A4L_1Tc_Y", "4:73": "Z88-tBrbnHM" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0", "4:68": "KPX_wUN7_UU", "4:69": "Ak6-ug7gi1c", "4:70": "vg4W0maoxZo", "4:71": "XO5aJr0_4LI", "4:72": "S1A4L_1Tc_Y", "4:73": "Z88-tBrbnHM", "4:74": "wV2oOa06Hsw" } },
   { ids: ["309328", "tt39222526"], title: "Yeraltı", year: "2026",
     episodes: { "2:9": "OTzsrcSkbwk" } },
   { ids: ["332679", "tt43723646"], title: "Sevdan Bir Ateş", year: "2026",
