@@ -58,7 +58,7 @@ https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/a2tv/a2tv.m3u8
 
 
 
-https://kanal7-live.daioncdn.net/kanal7/kanal7_1080p.m3u8
+https://kanal7.daioncdn.net/kanal7/kanal7.m3u8?app=f99587ad-1637-494d-8255-da35b09d17a1&ce=3
 #EXTINF:-1 tvg-name="360" group-title="Ulusal",360
 
 
@@ -178,12 +178,12 @@ https://vs-hls-push-ww-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_news_ch
 
 
 
-https://trt.daioncdn.net/trtspor/master_1440p.m3u8?platform=trtspor&sid=8qzig5xw8m8y&app=9b65474e-8197-4899-aabb-321fcf6dd9eb&ce=2
+https://trt.daioncdn.net/trtspor/master.m3u8?app=web
 #EXTINF:-1 tvg-name="TRT SPOR YILDIZ" group-title="Spor",TRT SPOR YILDIZ
 
 
 
-https://trt.daioncdn.net/trtspor-yildiz/master_1440p.m3u8?platform=trtspor&sid=8qzil64j27rz&app=6d14425d-4281-477b-8b74-49c40e4aa8b8&ce=2
+https://trt.daioncdn.net/trtspor-yildiz/master.m3u8?app=web
 #EXTINF:-1 tvg-name="A SPOR" group-title="Spor",A SPOR
 
 
