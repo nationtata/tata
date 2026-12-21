@@ -36,6 +36,50 @@ app.use((req, res, next) => {
    HELPERS
 ========================================================= */
 
+// Only resolve URLs published by these two public broadcaster pages.
+const OFFICIAL_LIVE = {
+  "https://www.showtv.com.tr/canli-yayin": {
+    host: "ciner.daioncdn.net", path: "/showtv/showtv.m3u8",
+    fallback: "WxeHEn5N1vk"
+  },
+  "https://www.nowtv.com.tr/canli-yayin": {
+    host: "nowtv.daioncdn.net", path: "/nowtv/nowtv.m3u8"
+  }
+};
+
+function extractOfficialLive(page, html, now = Date.now()) {
+  const config = OFFICIAL_LIVE[page];
+  if (!config) return null;
+  const normalized = html.replace(/&amp;/g, "&").replace(/\\u0026/g, "&").replace(/\\\//g, "/");
+  const candidates = page.includes("showtv.com.tr")
+    ? [...normalized.matchAll(/\bvar\s+STREAM\s*=\s*['"]([^'"]+)['"]/g)].map(m => m[1])
+    : [...normalized.matchAll(/https:\/\/nowtv\.daioncdn\.net\/nowtv\/nowtv\.m3u8[^'"\s<>\\]*/g)].map(m => m[0]);
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate);
+      if (url.protocol !== "https:" || url.host !== config.host || url.pathname !== config.path || url.username || url.password) continue;
+      const expiry = url.searchParams.get("e");
+      if (expiry && (!/^\d+$/.test(expiry) || Number(expiry) * 1000 <= now + 60000)) continue;
+      return url.href;
+    } catch {}
+  }
+  return null;
+}
+
+async function getOfficialLive(page) {
+  const config = OFFICIAL_LIVE[page];
+  if (!config) return null;
+  try {
+    const response = await fetch(page, {
+      redirect: "error",
+      signal: AbortSignal.timeout(4000),
+      headers: { accept: "text/html" }
+    });
+    if (!response.ok) return null;
+    return extractOfficialLive(page, await response.text());
+  } catch { return null; }
+}
+
 function uniqueStreamLinks(streams) {
   const { mergeStreams } = require("./providers/stream-metadata");
   const positions = new Map();
@@ -234,15 +278,21 @@ app.get("/stream/tv/:id.json", async (req, res) => {
     const alternatives = getAlternatives(id);
     // Main-list official YouTube broadcasts use the client's native YouTube player.
     // Keep HLS links and all alternative sources in their existing format.
-    const streams = alternatives.map(alt => {
+    const streams = await Promise.all(alternatives.map(async alt => {
+      const official = alt.name === "Ana" && OFFICIAL_LIVE[alt.url];
+      if (official) {
+        const url = await getOfficialLive(alt.url);
+        if (url) return { name: alt.name, url };
+        return official.fallback ? { name: alt.name, ytId: official.fallback } : null;
+      }
       const youtube = alt.name === "Ana" && typeof alt.url === "string"
         ? alt.url.match(/^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/)
         : null;
       return youtube
         ? { name: alt.name, ytId: youtube[1] }
         : { name: alt.name, url: alt.url };
-    });
-    return res.json({ streams: uniqueStreamLinks(streams) });
+    }));
+    return res.json({ streams: uniqueStreamLinks(streams.filter(Boolean)) });
 
   } catch (err) {
 
