@@ -78,12 +78,12 @@ https://ciner.daioncdn.net/haberturktv/haberturktv.m3u8?app=c98ab0b0-50cc-495b-b
 
 
 
-https://www.youtube.com/watch?v=6N8_r2uwLEc
+https://www.cnnturk.com/canli-yayin
 #EXTINF:-1 tvg-name="A HABER" group-title="Haber",A HABER
 
 
 
-https://trkvz-live.ercdn.net/ahaberhd/ahaberhd.m3u8
+https://trkvz.daioncdn.net/ahaber/ahaber.m3u8?app=web
 #EXTINF:-1 tvg-name="HABER GLOBAL" group-title="Haber",HABER GLOBAL
 
 
@@ -143,22 +143,22 @@ https://tv-trtturk.medya.trt.com.tr/master.m3u8
 
 
 
-https://www.youtube.com/watch?v=aZ3ycSbSYBA
+https://cnbc-e-live.ercdn.net/cnbce/cnbce_low.m3u8
 #EXTINF:-1 tvg-name="BLOOMBERG HT" group-title="Haber",BLOOMBERG HT
 
 
 
-https://www.youtube.com/watch?v=j7B_zsL11Pw
+https://www.bloomberght.com/tv
 #EXTINF:-1 tvg-name="EKOTÜRK" group-title="Haber",EKOTÜRK
 
 
 
-https://www.youtube.com/watch?v=_wRlCrYsZrs
+https://cdn.ekoturk.net/hls/master.m3u8
 #EXTINF:-1 tvg-name="A PARA" group-title="Haber",A PARA
 
 
 
-https://www.youtube.com/watch?v=e4aknqwzqPw
+https://trkvz.daioncdn.net/apara/apara.m3u8?app=web
 #EXTINF:-1 tvg-name="A NEWS" group-title="Haber",A NEWS
 
 
