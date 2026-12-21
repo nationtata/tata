@@ -1,280 +1,280 @@
 #EXTM3U
-#EXTINF:-1 tvg-name="ATV" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838305.png" group-title="Ulusal",ATV
+#EXTINF:-1 tvg-name="ATV" group-title="Ulusal",ATV
 
 
 
 -
-#EXTINF:-1 tvg-name="STAR" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838418.png" group-title="Ulusal",STAR
+#EXTINF:-1 tvg-name="STAR" group-title="Ulusal",STAR
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6893/index.m3u8
-#EXTINF:-1 tvg-name="SHOW" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801839061.png" group-title="Ulusal",SHOW
+#EXTINF:-1 tvg-name="SHOW" group-title="Ulusal",SHOW
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/2307/index.m3u8
-#EXTINF:-1 tvg-name="KANAL D" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838833.png" group-title="Ulusal",KANAL D
+#EXTINF:-1 tvg-name="KANAL D" group-title="Ulusal",KANAL D
 
 
 
 https://demiroren.daioncdn.net/kanald/kanald.m3u8?app=kanald_web
-#EXTINF:-1 tvg-name="NOW" tvg-logo="https://itv224226.tmp.tivibu.com.tr:6430/images/poster/20250801838440.png" group-title="Ulusal",NOW
+#EXTINF:-1 tvg-name="NOW" group-title="Ulusal",NOW
 
 
 
 -
-#EXTINF:-1 tvg-name="TV8" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801839104.png" group-title="Ulusal",TV8
+#EXTINF:-1 tvg-name="TV8" group-title="Ulusal",TV8
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6896/index.m3u8
-#EXTINF:-1 tvg-name="TV8.5" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801839204.png" group-title="Ulusal",TV8.5
+#EXTINF:-1 tvg-name="TV8.5" group-title="Ulusal",TV8.5
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6898/index.m3u8
-#EXTINF:-1 tvg-name="BEYAZ" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838801.png" group-title="Ulusal",BEYAZ
+#EXTINF:-1 tvg-name="BEYAZ" group-title="Ulusal",BEYAZ
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/2310/index.m3u8
-#EXTINF:-1 tvg-name="TV2" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20260101999689.png" group-title="Ulusal",TV2
+#EXTINF:-1 tvg-name="TV2" group-title="Ulusal",TV2
 
 
 
 https://demiroren.daioncdn.net/teve2/teve2_1080p.m3u8?&sid=8svdngfsxrcv&app=6aab838a-437e-4a1b-bbd0-e30f79cdbbbd&ce=3
-#EXTINF:-1 tvg-name="TLC" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801839056.png" group-title="Ulusal",TLC
+#EXTINF:-1 tvg-name="TLC" group-title="Ulusal",TLC
 
 
 
 -
-#EXTINF:-1 tvg-name="A2" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801837289.png" group-title="Ulusal",A2
+#EXTINF:-1 tvg-name="A2" group-title="Ulusal",A2
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6908/index.m3u8
-#EXTINF:-1 tvg-name="KANAL 7" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838695.png" group-title="Ulusal",KANAL 7
+#EXTINF:-1 tvg-name="KANAL 7" group-title="Ulusal",KANAL 7
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6903/index.m3u8
-#EXTINF:-1 tvg-name="360" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838188.png" group-title="Ulusal",360
+#EXTINF:-1 tvg-name="360" group-title="Ulusal",360
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/2320/index.m3u8
-#EXTINF:-1 tvg-name="TRT HABER" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801837609.png" group-title="Haber",TRT HABER
+#EXTINF:-1 tvg-name="TRT HABER" group-title="Haber",TRT HABER
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6921/index.m3u8
-#EXTINF:-1 tvg-name="HABERTÜRK" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838714.png" group-title="Haber",HABERTÜRK
+#EXTINF:-1 tvg-name="HABERTÜRK" group-title="Haber",HABERTÜRK
 
 
 
 https://tv.ensonhaber.com/haberturk/haberturk.m3u8
-#EXTINF:-1 tvg-name="CNN TÜRK" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838363.png" group-title="Haber",CNN TÜRK
+#EXTINF:-1 tvg-name="CNN TÜRK" group-title="Haber",CNN TÜRK
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6926/index.m3u8
-#EXTINF:-1 tvg-name="A HABER" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838612.png" group-title="Haber",A HABER
+#EXTINF:-1 tvg-name="A HABER" group-title="Haber",A HABER
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6923/index.m3u8
-#EXTINF:-1 tvg-name="HABER GLOBAL" tvg-logo="https://itv224226.tmp.tivibu.com.tr:6430/images/poster/20250801838040.png" group-title="Haber",HABER GLOBAL
+#EXTINF:-1 tvg-name="HABER GLOBAL" group-title="Haber",HABER GLOBAL
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6928/index.m3u8
-#EXTINF:-1 tvg-name="NTV" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838399.png" group-title="Haber",NTV
+#EXTINF:-1 tvg-name="NTV" group-title="Haber",NTV
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6924/index.m3u8
-#EXTINF:-1 tvg-name="TGRT HABER" tvg-logo="https://itv224226.tmp.tivibu.com.tr:6430/images/poster/20250801839201.png" group-title="Haber",TGRT HABER
+#EXTINF:-1 tvg-name="TGRT HABER" group-title="Haber",TGRT HABER
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6932/index.m3u8
-#EXTINF:-1 tvg-name="ÜLKE" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801839331.png" group-title="Haber",ÜLKE
+#EXTINF:-1 tvg-name="ÜLKE" group-title="Haber",ÜLKE
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6934/index.m3u8
-#EXTINF:-1 tvg-name="24" tvg-logo="https://itv224226.tmp.tivibu.com.tr:6430/images/poster/20250801838386.png" group-title="Haber",24
+#EXTINF:-1 tvg-name="24" group-title="Haber",24
 
 
 
 -
-#EXTINF:-1 tvg-name="TVNET" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801839096.png" group-title="Haber",TVNET
+#EXTINF:-1 tvg-name="TVNET" group-title="Haber",TVNET
 
 
 
 -
-#EXTINF:-1 tvg-name="HALK" tvg-logo="https://itv224226.tmp.tivibu.com.tr:6430/images/poster/20250801838585.png" group-title="Haber",HALK
+#EXTINF:-1 tvg-name="HALK" group-title="Haber",HALK
 
 
 
 -
-#EXTINF:-1 tvg-name="SZC" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250809846143.png" group-title="Haber",SZC
+#EXTINF:-1 tvg-name="SZC" group-title="Haber",SZC
 
 
 
 http://82.70.45.131/Uyan.php?ID=Sozcu TV
-#EXTINF:-1 tvg-name="KRT" tvg-logo="https://media.licdn.com/dms/image/v2/D4D22AQEW5TJZltwq_g/feedshare-image-high-res/feedshare-image-high-res/0/1708069310312?e=2147483647&v=beta&t=k1wpU_vqgstSWnliu5KKQO4P7_Knv0wI0ht3nrAov2s" group-title="Haber",KRT
+#EXTINF:-1 tvg-name="KRT" group-title="Haber",KRT
 
 
 
 -
-#EXTINF:-1 tvg-name="ULUSAL KANAL" tvg-logo="https://s.ulusal.com.tr/assets/web/images/logo.png" group-title="Haber",ULUSAL KANAL
+#EXTINF:-1 tvg-name="ULUSAL KANAL" group-title="Haber",ULUSAL KANAL
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/6931/index.m3u8
-#EXTINF:-1 tvg-name="BENGÜTÜRK" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838732.png" group-title="Haber",BENGÜTÜRK
+#EXTINF:-1 tvg-name="BENGÜTÜRK" group-title="Haber",BENGÜTÜRK
 
 
 
 -
-#EXTINF:-1 tvg-name="TÜRKHABER" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250809846223.png" group-title="Haber",TÜRKHABER
+#EXTINF:-1 tvg-name="TÜRKHABER" group-title="Haber",TÜRKHABER
 
 
 
 https://edge1.socialsmart.tv/turkhaber/bant1/playlist.m3u8
-#EXTINF:-1 tvg-name="TRT TÜRK" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838728.png" group-title="Haber",TRT TÜRK
+#EXTINF:-1 tvg-name="TRT TÜRK" group-title="Haber",TRT TÜRK
 
 
 
 https://tv-trtturk.medya.trt.com.tr/master_1440.m3u8
-#EXTINF:-1 tvg-name="CNBC-e" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20260323095389.png" group-title="Haber",CNBC-e
+#EXTINF:-1 tvg-name="CNBC-e" group-title="Haber",CNBC-e
 
 
 
 -
-#EXTINF:-1 tvg-name="BLOOMBERG HT" tvg-logo="https://itv224226.tmp.tivibu.com.tr:6430/images/poster/20250801837595.png" group-title="Haber",BLOOMBERG HT
+#EXTINF:-1 tvg-name="BLOOMBERG HT" group-title="Haber",BLOOMBERG HT
 
 
 
 -
-#EXTINF:-1 tvg-name="EKOTÜRK" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838250.png" group-title="Haber",EKOTÜRK
+#EXTINF:-1 tvg-name="EKOTÜRK" group-title="Haber",EKOTÜRK
 
 
 
 -
-#EXTINF:-1 tvg-name="A PARA" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838741.png" group-title="Haber",A PARA
+#EXTINF:-1 tvg-name="A PARA" group-title="Haber",A PARA
 
 
 
 http://c3921155.edmonst.net/iptv/AVNFCNQBEC9VQU/6909/index.m3u8
-#EXTINF:-1 tvg-name="A NEWS" tvg-logo="https://itv224226.tmp.tivibu.com.tr:6430/images/poster/20250801838138.png" group-title="Haber",A NEWS
+#EXTINF:-1 tvg-name="A NEWS" group-title="Haber",A NEWS
 
 
 
 -
-#EXTINF:-1 tvg-name="TRT WORLD" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801839162.png" group-title="Haber",TRT WORLD
+#EXTINF:-1 tvg-name="TRT WORLD" group-title="Haber",TRT WORLD
 
 
 
 https://tv-trtworld.medya.trt.com.tr/master_1440.m3u8
-#EXTINF:-1 tvg-name="BBC NEWS" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801839162.png" group-title="Haber",BBC NEWS
+#EXTINF:-1 tvg-name="BBC NEWS" group-title="Haber",BBC NEWS
 
 
 
 -
-#EXTINF:-1 tvg-name="TRT SPOR" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801839291.png" group-title="Spor",TRT SPOR
+#EXTINF:-1 tvg-name="TRT SPOR" group-title="Spor",TRT SPOR
 
 
 
 https://tv-trtspor1.medya.trt.com.tr/master_1440.m3u8
-#EXTINF:-1 tvg-name="TRT SPOR YILDIZ" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838619.png" group-title="Spor",TRT SPOR YILDIZ
+#EXTINF:-1 tvg-name="TRT SPOR YILDIZ" group-title="Spor",TRT SPOR YILDIZ
 
 
 
 -
-#EXTINF:-1 tvg-name="A SPOR" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838287.png" group-title="Spor",A SPOR
+#EXTINF:-1 tvg-name="A SPOR" group-title="Spor",A SPOR
 
 
 
 https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/aspor/aspor_1080p.m3u8
-#EXTINF:-1 tvg-name="HT SPOR" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838378.png" group-title="Spor",HT SPOR
+#EXTINF:-1 tvg-name="HT SPOR" group-title="Spor",HT SPOR
 
 
 
 -
-#EXTINF:-1 tvg-name="BEIN SPORTS HABER" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sports-haber-tr.png" group-title="Spor",BEIN SPORTS HABER
+#EXTINF:-1 tvg-name="BEIN SPORTS HABER" group-title="Spor",BEIN SPORTS HABER
 
 
 
 -
-#EXTINF:-1 tvg-name="BEIN SPORTS 1" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 1
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
 
 
 
 -
-#EXTINF:-1 tvg-name="BEIN SPORTS 2" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 2
+#EXTINF:-1 tvg-name="BEIN SPORTS 2" group-title="Spor",BEIN SPORTS 2
 
 
 
 -
-#EXTINF:-1 tvg-name="BEIN SPORTS 3" tvg-logo="https://raw.githubusercontent.com/GitLatte/m3ueditor/refs/heads/site/images/kanal-gorselleri/turkiye/bein-sport-1-hd.png" group-title="Spor",BEIN SPORTS 3
+#EXTINF:-1 tvg-name="BEIN SPORTS 3" group-title="Spor",BEIN SPORTS 3
 
 
 
 -
-#EXTINF:-1 tvg-name="S SPORT" tvg-logo="https://ssport.tv/assets/images/icons/logo.svg" group-title="Spor",S SPORT
+#EXTINF:-1 tvg-name="S SPORT" group-title="Spor",S SPORT
 
 
 
 -
-#EXTINF:-1 tvg-name="S SPORT 2" tvg-logo="https://r2.thesportsdb.com/images/media/channel/logo/nrrvxp1643201048.png" group-title="Spor",S SPORT 2
+#EXTINF:-1 tvg-name="S SPORT 2" group-title="Spor",S SPORT 2
 
 
 
 -
-#EXTINF:-1 tvg-name="TİVİBU SPOR 1" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801839221.png" group-title="Spor",TİVİBU SPOR 1
+#EXTINF:-1 tvg-name="TİVİBU SPOR 1" group-title="Spor",TİVİBU SPOR 1
 
 
 
 http://me.mdmfista.com:80/play/live.php?mac=00:1A:79:F5:CE:CF&stream=722&extension=ts&play_token=z6SDuvheVv
-#EXTINF:-1 tvg-name="TİVİBU SPOR 2" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801839221.png" group-title="Spor",TİVİBU SPOR 2
+#EXTINF:-1 tvg-name="TİVİBU SPOR 2" group-title="Spor",TİVİBU SPOR 2
 
 
 
 -
-#EXTINF:-1 tvg-name="EUROSPORT 1" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838605.png" group-title="Spor",EUROSPORT 1
+#EXTINF:-1 tvg-name="EUROSPORT 1" group-title="Spor",EUROSPORT 1
 
 
 
 -
-#EXTINF:-1 tvg-name="EUROSPORT 2" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801837058.png" group-title="Spor",EUROSPORT 2
+#EXTINF:-1 tvg-name="EUROSPORT 2" group-title="Spor",EUROSPORT 2
 
 
 
 https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2Fvavoo-iptv%2Fplay%2F2237464219000000000000
-#EXTINF:-1 tvg-name="TRT BELGESEL" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250328726039.png" group-title="Belgesel",TRT BELGESEL
+#EXTINF:-1 tvg-name="TRT BELGESEL" group-title="Belgesel",TRT BELGESEL
 
 
 
 https://tv-trtbelgesel.medya.trt.com.tr/master_1440.m3u8
-#EXTINF:-1 tvg-name="TRT 2" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801839153.png" group-title="Belgesel",TRT 2
+#EXTINF:-1 tvg-name="TRT 2" group-title="Belgesel",TRT 2
 
 
 
 https://tv-trt2.medya.trt.com.tr/master_1440.m3u8
-#EXTINF:-1 tvg-name="TRT AVAZ" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838660.png" group-title="Belgesel",TRT AVAZ
+#EXTINF:-1 tvg-name="TRT AVAZ" group-title="Belgesel",TRT AVAZ
 
 
 
 -
-#EXTINF:-1 tvg-name="YABAN" tvg-logo="https://epg.iptvx.one/picons/yaban-tr.png" group-title="Belgesel",YABAN
+#EXTINF:-1 tvg-name="YABAN" group-title="Belgesel",YABAN
 
 
 
 -
-#EXTINF:-1 tvg-name="NATIONAL GEOGRAPHIC" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838068.png" group-title="Belgesel",NATIONAL GEOGRAPHIC
+#EXTINF:-1 tvg-name="NATIONAL GEOGRAPHIC" group-title="Belgesel",NATIONAL GEOGRAPHIC
 
 
 
@@ -284,52 +284,52 @@ https://tv-trt2.medya.trt.com.tr/master_1440.m3u8
 
 
 -
-#EXTINF:-1 tvg-name="BBC EARTH" tvg-logo="https://itv224186.tmp.tivibu.com.tr:6430/images/poster/20250801838637.png" group-title="Belgesel",BBC EARTH
+#EXTINF:-1 tvg-name="BBC EARTH" group-title="Belgesel",BBC EARTH
 
 
 
 -
-#EXTINF:-1 tvg-name="LOVE NATURE" tvg-logo="https://naturetimetv.com/wp-content/uploads/2023/05/NatureTime_white_Primary.png" group-title="Belgesel",LOVE NATURE
+#EXTINF:-1 tvg-name="LOVE NATURE" group-title="Belgesel",LOVE NATURE
 
 
 
 -
-#EXTINF:-1 tvg-name="NATURE TIME" tvg-logo="https://naturetimetv.com/wp-content/uploads/2023/05/NatureTime_white_Primary.png" group-title="Belgesel",NATURE TIME
+#EXTINF:-1 tvg-name="NATURE TIME" group-title="Belgesel",NATURE TIME
 
 
 
 -
-#EXTINF:-1 tvg-name="DISCOVERY CHANNEL" tvg-logo="https://viasathistory.eu/wp-content/themes/viasat-world/logos/viasat-history.png" group-title="Belgesel",DISCOVERY CHANNEL
+#EXTINF:-1 tvg-name="DISCOVERY CHANNEL" group-title="Belgesel",DISCOVERY CHANNEL
 
 
 
 -
-#EXTINF:-1 tvg-name="DMAX" tvg-logo="https://viasathistory.eu/wp-content/themes/viasat-world/logos/viasat-history.png" group-title="Belgesel",DMAX
+#EXTINF:-1 tvg-name="DMAX" group-title="Belgesel",DMAX
 
 
 
 http://sewv654wfcsdwfi87fwvgbngh.siauliairsavlt.pw/iptv/DEZWG4KWUAEXFK/2300/index.m3u8
-#EXTINF:-1 tvg-name="TRT ÇOCUK" tvg-logo="https://itv224226.tmp.tivibu.com.tr:6430/images/poster/20250801838766.png" group-title="Çocuk",TRT ÇOCUK
+#EXTINF:-1 tvg-name="TRT ÇOCUK" group-title="Çocuk",TRT ÇOCUK
 
 
 
 https://tv-trtcocuk.medya.trt.com.tr/master_1440.m3u8
-#EXTINF:-1 tvg-name="CARTOON NETWORK" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801837565.png" group-title="Çocuk",CARTOON NETWORK
+#EXTINF:-1 tvg-name="CARTOON NETWORK" group-title="Çocuk",CARTOON NETWORK
 
 
 
 -
-#EXTINF:-1 tvg-name="NICKELODEON" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801837565.png" group-title="Çocuk",NICKELODEON
+#EXTINF:-1 tvg-name="NICKELODEON" group-title="Çocuk",NICKELODEON
 
 
 
 -
-#EXTINF:-1 tvg-name="MİNİKA GO" tvg-logo="https://itv224234.tmp.tivibu.com.tr:6430/images/poster/20250801838843.png" group-title="Çocuk",MİNİKA GO
+#EXTINF:-1 tvg-name="MİNİKA GO" group-title="Çocuk",MİNİKA GO
 
 
 
 -
-#EXTINF:-1 tvg-name="MİNİKA ÇOCUK" tvg-logo="https://itv224226.tmp.tivibu.com.tr:6430/images/poster/20250809846211.png" group-title="Çocuk",MİNİKA ÇOCUK
+#EXTINF:-1 tvg-name="MİNİKA ÇOCUK" group-title="Çocuk",MİNİKA ÇOCUK
 
 
 
