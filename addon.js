@@ -44,7 +44,22 @@ const OFFICIAL_LIVE = {
   },
   "https://www.nowtv.com.tr/canli-yayin": {
     host: "nowtv.daioncdn.net", path: "/nowtv/nowtv.m3u8"
+  },
+  "https://www.cnnturk.com/canli-yayin": {
+    host: "live.duhnet.tv", path: "//S2/HLS_LIVE/cnnturknp/playlist.m3u8",
+    signedRequired: true, fallback: "6N8_r2uwLEc"
+  },
+  "https://www.bloomberght.com/tv": {
+    host: "ciner.daioncdn.net", path: "/bloomberght/bloomberght.m3u8",
+    signedRequired: true, fallback: "j7B_zsL11Pw",
+    script: true
   }
+};
+
+const OFFICIAL_DIRECT_FALLBACKS = {
+  "https://cnbc-e-live.ercdn.net/cnbce/cnbce_low.m3u8": { ytId: "aZ3ycSbSYBA", name: "YouTube (Yedek)" },
+  "https://trkvz.daioncdn.net/apara/apara.m3u8?app=web": { ytId: "e4aknqwzqPw", name: "YouTube (Yedek)" },
+  "https://trkvz.daioncdn.net/ahaber/ahaber.m3u8?app=web": { url: "https://trkvz-live.ercdn.net/ahaberhd/ahaberhd.m3u8", name: "M3U8 (Yedek)" }
 };
 
 function extractOfficialLive(page, html, now = Date.now()) {
@@ -53,12 +68,13 @@ function extractOfficialLive(page, html, now = Date.now()) {
   const normalized = html.replace(/&amp;/g, "&").replace(/\\u0026/g, "&").replace(/\\\//g, "/");
   const candidates = page.includes("showtv.com.tr")
     ? [...normalized.matchAll(/\bvar\s+STREAM\s*=\s*['"]([^'"]+)['"]/g)].map(m => m[1])
-    : [...normalized.matchAll(/https:\/\/nowtv\.daioncdn\.net\/nowtv\/nowtv\.m3u8[^'"\s<>\\]*/g)].map(m => m[0]);
+    : [...normalized.matchAll(/https:\/\/[^'"\s<>\\]+?\.m3u8(?:\?[^'"\s<>\\]*)?/g)].map(m => m[0]);
   for (const candidate of candidates) {
     try {
       const url = new URL(candidate);
       if (url.protocol !== "https:" || url.host !== config.host || url.pathname !== config.path || url.username || url.password) continue;
-      const expiry = url.searchParams.get("e");
+      const expiry = url.searchParams.get("e") || url.searchParams.get("ex");
+      if (config.signedRequired && (!expiry || !url.searchParams.get("st"))) continue;
       if (expiry && (!/^\d+$/.test(expiry) || Number(expiry) * 1000 <= now + 60000)) continue;
       return url.href;
     } catch {}
@@ -70,13 +86,19 @@ async function getOfficialLive(page) {
   const config = OFFICIAL_LIVE[page];
   if (!config) return null;
   try {
+    const signal = AbortSignal.timeout(4000);
     const response = await fetch(page, {
-      redirect: "error",
-      signal: AbortSignal.timeout(4000),
-      headers: { accept: "text/html" }
+      redirect: "error", signal, headers: { accept: "text/html" }
     });
     if (!response.ok) return null;
-    return extractOfficialLive(page, await response.text());
+    const html = await response.text();
+    const live = extractOfficialLive(page, html);
+    if (live || !config.script) return live;
+    // Bloomberg HT publishes the live player configuration in this public script.
+    const script = html.match(/https:\/\/www\.bloomberght\.com\/build\/common\/live-stream\.js\?v=\d+/)?.[0];
+    if (!script) return null;
+    const result = await fetch(script, { redirect: "error", signal });
+    return result.ok ? extractOfficialLive(page, await result.text()) : null;
   } catch { return null; }
 }
 
@@ -282,17 +304,19 @@ app.get("/stream/tv/:id.json", async (req, res) => {
       const official = alt.name === "Ana" && OFFICIAL_LIVE[alt.url];
       if (official) {
         const url = await getOfficialLive(alt.url);
-        if (url) return { name: alt.name, url };
-        return official.fallback ? { name: alt.name, ytId: official.fallback } : null;
+        const primary = url ? [{ name: alt.name, url }] : [];
+        if (official.fallback) primary.push({ name: url ? "YouTube (Yedek)" : alt.name, ytId: official.fallback });
+        return primary;
       }
       const youtube = alt.name === "Ana" && typeof alt.url === "string"
         ? alt.url.match(/^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/)
         : null;
-      return youtube
-        ? { name: alt.name, ytId: youtube[1] }
-        : { name: alt.name, url: alt.url };
+      const primary = [youtube ? { name: alt.name, ytId: youtube[1] } : { name: alt.name, url: alt.url }];
+      const backup = alt.name === "Ana" && OFFICIAL_DIRECT_FALLBACKS[alt.url];
+      if (backup) primary.push(backup);
+      return primary;
     }));
-    return res.json({ streams: uniqueStreamLinks(streams.filter(Boolean)) });
+    return res.json({ streams: uniqueStreamLinks(streams.flat()) });
 
   } catch (err) {
 
