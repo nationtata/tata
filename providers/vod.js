@@ -1,5 +1,15 @@
 const youtubeSeries = [
   {
+    "title": "Beklenen Mehdi",
+    "year": "2026",
+    "ids": [
+      "tt38907851"
+    ],
+    "episodes": {
+      "1:1": "RKMdoctssyY"
+    }
+  },
+  {
     "title": "Uçurum",
     "year": "2012",
     "ids": [
@@ -18,7 +28,9 @@ const youtubeSeries = [
       "tt2151208"
     ],
     "episodes": {
-      "2:28": "yMaxVoeGP2Q"
+      "2:28": "yMaxVoeGP2Q",
+      "2:29": "KeREJick_I4",
+      "2:30": "-J1ehlWP8hk"
     }
   },
   {
@@ -30,7 +42,8 @@ const youtubeSeries = [
     ],
     "episodes": {
       "1:1": "LSa1JgxpnTA",
-      "1:2": "dcQBF29KDtw"
+      "1:2": "dcQBF29KDtw",
+      "1:3": "QUNynS02xMM"
     }
   },
   {
@@ -145,7 +158,8 @@ const youtubeSeries = [
     ],
     "episodes": {
       "4:11": "w_HeIrEidm0",
-      "4:12": "ZtFDrMr6Ku8"
+      "4:12": "ZtFDrMr6Ku8",
+      "4:13": "cK_GPXa10mQ"
     }
   },
   {
@@ -221,7 +235,8 @@ const youtubeSeries = [
       "1:8": "wKocKDZdTw0",
       "1:9": "lx7VgQ7pedg",
       "1:10": "1T0IgHA7HZY",
-      "1:11": "v-Jl17yyshg"
+      "1:11": "v-Jl17yyshg",
+      "1:12": "3kTEZjBF0AM"
     }
   },
   {"title":"Haysiyet","year":"2026","ids":["tt44733941","332614"],"episodes":{"1:12":"TnwbRB9P0c4","1:13":"76WdZ2VOsCc"}},
@@ -4907,7 +4922,8 @@ const youtubeSeries = [
       "7:10": "qbj9gaAVicY",
       "7:11": "A3MBwhhNbwU",
       "7:12": "JK7rbCrlXAA",
-      "7:13": "-A39E77tcC8"
+      "7:13": "-A39E77tcC8",
+      "7:14": "a1AwuPJkQhY"
     }
   },
   {
@@ -7795,7 +7811,7 @@ const youtubeSeries = [
   { ids: ["tt44632465"], title: "Anne Yarısı", year: "2026",
     episodes: { "1:10": "IKMQHatzbeM" } },
   { ids: ["330784", "tt43644041"], title: "Tuzlu Kahve", year: "2026",
-    episodes: { "1:13": "i4SQkJdruok" } },
+    episodes: { "1:13": "i4SQkJdruok", "1:15": "wi6Agxq0eLo" } },
   { ids: ["321928", "tt43583640"], title: "Altı Üstü İstanbul", year: "2026",
     episodes: { "1:21": "03894x8RGH0", "1:23": "MbFWjH897Ds", "1:24": "HwTHD61Bd6M", "1:25": "tfuOvI3uyE0" } },
   {
