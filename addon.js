@@ -232,7 +232,16 @@ app.get("/stream/tv/:id.json", async (req, res) => {
   try {
 
     const alternatives = getAlternatives(id);
-    const streams = alternatives.map(alt => ({ name: alt.name, url: alt.url }));
+    // Main-list official YouTube broadcasts use the client's native YouTube player.
+    // Keep HLS links and all alternative sources in their existing format.
+    const streams = alternatives.map(alt => {
+      const youtube = alt.name === "Ana" && typeof alt.url === "string"
+        ? alt.url.match(/^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/)
+        : null;
+      return youtube
+        ? { name: alt.name, ytId: youtube[1] }
+        : { name: alt.name, url: alt.url };
+    });
     return res.json({ streams: uniqueStreamLinks(streams) });
 
   } catch (err) {
