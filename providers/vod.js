@@ -1305,6 +1305,10 @@ const youtubeSeries = [
       "tt39013436"
     ],
     "episodes": {
+      "2:1": "ezi1dKyRxGU",
+      "2:2": "F42LBJNP8v8",
+      "2:3": "jen2YdrNpF4",
+      "2:4": "gi_3LWeGmqo",
       "2:5": "G63FqBBWNLc",
       "2:6": "IYPr7ctLPbw",
       "2:7": "-Yj9tVKLZgI",
@@ -1339,6 +1343,7 @@ const youtubeSeries = [
       "2:36": "VMm2dtaSCIw",
       "2:37": "0edsVtG1wHA",
       "2:38": "5QITOVpPrSg",
+      "2:39": "wTMTQR7CaYs",
       "2:40": "YpX6iITzWKA",
       "2:41": "lFn3tGf6l98",
       "2:42": "cQjG2Wdt4No",
