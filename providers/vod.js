@@ -43,7 +43,8 @@ const youtubeSeries = [
     "episodes": {
       "1:1": "LSa1JgxpnTA",
       "1:2": "dcQBF29KDtw",
-      "1:3": "QUNynS02xMM"
+      "1:3": "QUNynS02xMM",
+      "1:4": "MmGc6l6-_sQ"
     }
   },
   {
@@ -115,7 +116,8 @@ const youtubeSeries = [
       "1:7": "prkXyCPZsqU",
       "1:8": "2uqW0it43dM",
       "1:9": "xQDnInPOP_8",
-      "1:10": "hAaGi__aVQU"
+      "1:10": "hAaGi__aVQU",
+      "1:11": "Iisbce6mi-Q"
     }
   },
   {
@@ -171,7 +173,8 @@ const youtubeSeries = [
     "episodes": {
       "1:12": "FexUS6mWCTU",
       "1:13": "HWabK42QbY0",
-      "1:14": "NbndzuHLKKU"
+      "1:14": "NbndzuHLKKU",
+      "1:15": "VDuBvuN4YN8"
     }
   },
   {
@@ -7803,7 +7806,7 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0", "4:68": "KPX_wUN7_UU", "4:69": "Ak6-ug7gi1c", "4:70": "vg4W0maoxZo", "4:71": "XO5aJr0_4LI", "4:72": "S1A4L_1Tc_Y", "4:73": "Z88-tBrbnHM", "4:74": "wV2oOa06Hsw" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0", "4:68": "KPX_wUN7_UU", "4:69": "Ak6-ug7gi1c", "4:70": "vg4W0maoxZo", "4:71": "XO5aJr0_4LI", "4:72": "S1A4L_1Tc_Y", "4:73": "Z88-tBrbnHM", "4:74": "wV2oOa06Hsw", "4:75": "W_Zdn63q76M" } },
   { ids: ["309328", "tt39222526"], title: "Yeraltı", year: "2026",
     episodes: { "2:9": "OTzsrcSkbwk" } },
   { ids: ["332679", "tt43723646"], title: "Sevdan Bir Ateş", year: "2026",
@@ -7813,7 +7816,7 @@ const youtubeSeries = [
   { ids: ["330784", "tt43644041"], title: "Tuzlu Kahve", year: "2026",
     episodes: { "1:13": "i4SQkJdruok", "1:15": "wi6Agxq0eLo" } },
   { ids: ["321928", "tt43583640"], title: "Altı Üstü İstanbul", year: "2026",
-    episodes: { "1:21": "03894x8RGH0", "1:23": "MbFWjH897Ds", "1:24": "HwTHD61Bd6M", "1:25": "tfuOvI3uyE0" } },
+    episodes: { "1:21": "03894x8RGH0", "1:23": "MbFWjH897Ds", "1:24": "HwTHD61Bd6M", "1:25": "tfuOvI3uyE0", "1:26": "oDsIJXycNbc" } },
   {
     ids: ["274556","tt34063491"],
     title: "Uzak Şehir",
@@ -7896,6 +7899,7 @@ const youtubeSeries = [
       "3:12": "rAoxwYJVuGs",
       "3:13": "KSlLKIlg2h0",
       "3:14": "bi4Gd8Zboww",
+      "3:15": "6WgKgRBlfsQ",
     },
   },
   {
