@@ -12,6 +12,7 @@ const {
 } = require("./parse-m3u");
 
 const { getAlternatives } = require("./providers/tata");
+const { resolveOfficialLive } = require("./providers/official-live");
 const { getVodStreams } = require("./providers/vod");
 
 const app = express();
@@ -316,7 +317,17 @@ app.get("/stream/tv/:id.json", async (req, res) => {
       if (backup) primary.push(backup);
       return primary;
     }));
-    return res.json({ streams: uniqueStreamLinks(streams.flat()) });
+    const current = await resolveOfficialLive(id);
+    const existing = streams.flat();
+    // Resolve an officially published URL at channel-open time. Retain existing
+    // sources when the broadcaster is unavailable or does not publish a usable URL.
+    if (current) {
+      const rest = existing.filter(stream => stream.url !== current).map(stream =>
+        stream.name === "Ana" ? { ...stream, name: "Ana (Yedek)" } : stream
+      );
+      return res.json({ streams: uniqueStreamLinks([{ name: "Ana", url: current }, ...rest]) });
+    }
+    return res.json({ streams: uniqueStreamLinks(existing) });
 
   } catch (err) {
 
