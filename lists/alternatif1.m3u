@@ -119,16 +119,6 @@ https://tv.ensonhaber.com/haberturk/haberturk.m3u8
 
 
 -
-#EXTINF:-1 tvg-name="SZC" group-title="Haber",SZC
-
-
-
-http://82.70.45.131/Uyan.php?ID=Sozcu TV
-#EXTINF:-1 tvg-name="KRT" group-title="Haber",KRT
-
-
-
--
 #EXTINF:-1 tvg-name="ULUSAL KANAL" group-title="Haber",ULUSAL KANAL
 
 
@@ -139,11 +129,6 @@ http://82.70.45.131/Uyan.php?ID=Sozcu TV
 
 
 -
-#EXTINF:-1 tvg-name="TÜRKHABER" group-title="Haber",TÜRKHABER
-
-
-
-https://edge1.socialsmart.tv/turkhaber/bant1/playlist.m3u8
 #EXTINF:-1 tvg-name="TRT TÜRK" group-title="Haber",TRT TÜRK
 
 
