@@ -323,7 +323,7 @@ app.get("/stream/tv/:id.json", async (req, res) => {
     // sources when the broadcaster is unavailable or does not publish a usable URL.
     if (current) {
       const rest = existing.filter(stream => stream.url !== current).map(stream =>
-        stream.name === "Ana" ? { ...stream, name: "Ana (Yedek)" } : stream
+        stream.name === "Ana" ? { ...stream, name: "Alternatif" } : stream
       );
       return res.json({ streams: uniqueStreamLinks([{ name: "Ana", url: current }, ...rest]) });
     }
