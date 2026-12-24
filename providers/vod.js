@@ -1,5 +1,16 @@
 const youtubeSeries = [
   {
+    "title": "Çırak",
+    "year": "2024",
+    "ids": [
+      "278272",
+      "tt33255423"
+    ],
+    "episodes": {
+      "2:1": "JZ9Hhe1wdag"
+    }
+  },
+  {
     "title": "Yaralı Kuşlar",
     "year": "2019",
     "ids": [
@@ -884,7 +895,8 @@ const youtubeSeries = [
       "1:2": "dcQBF29KDtw",
       "1:3": "QUNynS02xMM",
       "1:4": "MmGc6l6-_sQ",
-      "1:5": "SCp28KWIggE"
+      "1:5": "SCp28KWIggE",
+      "1:6": "8svvSCdm1MQ"
     }
   },
   {
@@ -958,7 +970,8 @@ const youtubeSeries = [
       "1:9": "xQDnInPOP_8",
       "1:10": "hAaGi__aVQU",
       "1:11": "Iisbce6mi-Q",
-      "1:12": "0aAx-1EKtJw"
+      "1:12": "0aAx-1EKtJw",
+      "1:13": "R0BNUVH2wPM"
     }
   },
   {
@@ -8697,7 +8710,7 @@ const youtubeSeries = [
     }
   },
   { ids: ["245841", "tt31042239"], title: "Gelin", year: "2024",
-    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0", "4:68": "KPX_wUN7_UU", "4:69": "Ak6-ug7gi1c", "4:70": "vg4W0maoxZo", "4:71": "XO5aJr0_4LI", "4:72": "S1A4L_1Tc_Y", "4:73": "Z88-tBrbnHM", "4:74": "wV2oOa06Hsw", "4:75": "W_Zdn63q76M", "4:76": "b7G1Zk2lf2E" } },
+    episodes: { "4:61": "OdNA-xlMlys", "4:62": "7OFCVlLSZRI", "4:63": "NCfLIaiIJ_0", "4:64": "_IizNWurI5w", "4:65": "7qBV2-IxZc8", "4:66": "bHuQRhb5MNE", "4:67": "jimpZMjCYu0", "4:68": "KPX_wUN7_UU", "4:69": "Ak6-ug7gi1c", "4:70": "vg4W0maoxZo", "4:71": "XO5aJr0_4LI", "4:72": "S1A4L_1Tc_Y", "4:73": "Z88-tBrbnHM", "4:74": "wV2oOa06Hsw", "4:75": "W_Zdn63q76M", "4:76": "b7G1Zk2lf2E", "4:77": "gMZThoo2BP4" } },
   {
     "ids": [
       "309328",
@@ -8736,7 +8749,7 @@ const youtubeSeries = [
     }
   },
   { ids: ["332679", "tt43723646"], title: "Sevdan Bir Ateş", year: "2026",
-    episodes: { "1:13": "3t3BHmUlJ80", "1:14": "bLeNZ_TEn20", "1:15": "F_Q5KnTg_9o" } },
+    episodes: { "1:13": "3t3BHmUlJ80", "1:14": "bLeNZ_TEn20", "1:15": "F_Q5KnTg_9o", "1:16": "tEtymCp86Z0" } },
   { ids: ["tt44632465"], title: "Anne Yarısı", year: "2026",
     episodes: { "1:10": "IKMQHatzbeM" } },
   { ids: ["330784", "tt43644041"], title: "Tuzlu Kahve", year: "2026",
