@@ -73,6 +73,16 @@ jobs:
                       response=tab.goto(page,wait_until="domcontentloaded",timeout=20000)
                       if response and response.status>=400: return [],f"HTTP {response.status}"
                       tab.wait_for_timeout(5000)
+                      # Use only a normal, visible public player control; no login, consent-gate or region changes.
+                      if not seen:
+                          for frame in tab.frames:
+                              try:
+                                  control=frame.get_by_role("button",name=re.compile(r"^(?:play(?: video)?|oynat|yayını başlat|canlı yayını başlat)$",re.I)).first
+                                  if control.is_visible():
+                                      control.click(timeout=1500)
+                                      tab.wait_for_timeout(5000)
+                                      break
+                              except Exception: pass
                       body=tab.content()
                       seen.extend(re.findall(r'https://[^\s\x22\x27<>\\]+?\.m3u8(?:\?[^\s\x22\x27<>\\]*)?',html.unescape(body).replace("\\/","/").replace("\\u0026","&")))
                       browser.close()
@@ -145,7 +155,9 @@ jobs:
                   elif oldpath.rsplit("/",1)[0]!=newpath.rsplit("/",1)[0]: continue
                   q=urllib.parse.parse_qs(urllib.parse.urlsplit(u).query)
                   if any(k in q for k in ("token","st","sig","signature")) and not (q.get("e") or q.get("ex")):
-                      result["candidate"]="temporary URL without verifiable expiration"; continue
+                      try: result["candidate"]=test_hls(u,HOSTS[name])+"; temporary URL without verifiable expiration; not saved"
+                      except Exception as e: result["candidate"]=type(e).__name__+": "+str(e)[:100]
+                      continue
                   try:
                       result["candidate"]=test_hls(u,HOSTS[name])
                       result["decision"]="update verified public manifest"
