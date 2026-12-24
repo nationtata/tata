@@ -1,0 +1,134 @@
+name: TATA live TV audit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 1 * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/live-tv-audit.yml']
+permissions:
+  contents: write
+concurrency:
+  group: tata-live-tv-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check all 53 public sources and validate media
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures, html, json, re, time, urllib.request, urllib.parse, pathlib, os, subprocess
+          SOURCES = json.loads("[[\"TRT 1\",\"https://www.tabii.com/tr/watch/live/trt1?trackId=150002\"],[\"SHOW\",\"https://www.showtv.com.tr/canli-yayin\"],[\"BEYAZ\",\"https://m.beyaztv.com.tr/canli-yayin\"],[\"TLC\",\"https://www.tlctv.com.tr/canli-izle\"],[\"ATV\",\"https://www.atv.com.tr/canli-yayin\"],[\"NOW\",\"https://www.nowtv.com.tr/canli-yayin\"],[\"STAR\",\"https://www.startv.com.tr/canli-yayin\"],[\"KANAL D\",\"https://www.kanald.com.tr/canli-yayin\"],[\"TV8\",\"https://www.tv8.com.tr/canli-yayin\"],[\"TV8.5\",\"https://img.tv8bucuk.com/tv8-5-canli-yayin\"],[\"TV2\",\"https://www.tv2.com.tr/canli-yayin\"],[\"A2\",\"https://www.atv.com.tr/a2tv/canli-yayin\"],[\"KANAL 7\",\"https://www.kanal7.com/canli-izle\"],[\"360\",\"https://www.tv360.com.tr/canli-yayin\"],[\"TRT HABER\",\"https://www.trthaber.com/canli-yayin-izle.html\"],[\"HABERTÜRK\",\"https://www.haberturk.com/canliyayin\"],[\"CNN TÜRK\",\"https://www.cnnturk.com/canli-yayin/\"],[\"A HABER\",\"https://www.ahaber.com.tr/video/canli-yayin\"],[\"HABER GLOBAL\",\"https://haberglobal.com/canli-yayin\"],[\"TV 100\",\"https://www.tv100.com/canli-yayin\"],[\"NTV\",\"https://www.ntv.com.tr/canli-yayin/ntv\"],[\"TGRT HABER\",\"https://www.tgrthaber.com/canli\"],[\"ÜLKE\",\"https://www.ulketv.com/ulke-tv-canli-yayin\"],[\"24\",\"https://www.yirmidort.tv/televizyon/canli-yayin/\"],[\"TVNET\",\"https://www.tvnet.com.tr/canli-yayin\"],[\"HALK\",\"https://halktv.com.tr/canli-yayin\"],[\"ULUSAL KANAL\",\"https://www.ulusal.com.tr/ulusal-kanal-canli-izle\"],[\"BENGÜTÜRK\",\"https://www.benguturk.com/canli-yayin\"],[\"TRT TÜRK\",\"https://www.trtturk.com.tr/canli-izle\"],[\"CNBC-e\",\"https://www.cnbce.com/canli-yayin\"],[\"BLOOMBERG HT\",\"https://www.bloomberght.com/tv\"],[\"EKOTÜRK\",\"https://www.ekoturk.com/canli-yayin\"],[\"A PARA\",\"https://www.apara.com.tr/canli-yayin\"],[\"A NEWS\",\"https://www.anews.com.tr/webtv/live-broadcast\"],[\"TRT WORLD\",\"https://www.trtworld.com/\"],[\"BBC NEWS\",\"https://tigraplay.com/tr/channels/bbcnews-uk-edition-32e14e8b9d22b87ecaf27309--191711e6acd9\"],[\"TRT SPOR\",\"https://www.trtspor.com.tr/canli-yayin-izle/trt-spor\"],[\"TRT SPOR YILDIZ\",\"https://www.trtspor.com.tr/trtspor2\"],[\"A SPOR\",\"https://www.aspor.com.tr/video/canli-yayin\"],[\"HT SPOR\",\"https://www.htspor.com/canli-yayin\"],[\"BEIN SPORTS HABER\",\"https://www.youtube.com/channel/UCPe9vNjHF1kEExT5kHwc7aw/live\"],[\"TRT BELGESEL\",\"https://www.trtbelgesel.com.tr/canli-yayin\"],[\"BBC EARTH\",\"https://tigraplay.com/tr/channels/bbcearth-uk-edition-2e81d0f564b09771fac0fd4f--be5fd2d1d424\"],[\"LOVE NATURE\",\"https://tigraplay.com/tr/channels/lovenature-ca--e58f7ee62e01\"],[\"NATURE TIME\",\"https://www.youtube.com/@NatureTimeT%C3%BCrk%C3%A7ede/streams\"],[\"TRT 2\",\"https://www.tabii.com/watch/live/trt2?trackId=150007\"],[\"TRT AVAZ\",\"https://www.trtavaz.com.tr/canli-izle\"],[\"YABAN TV\",\"https://www.yabantv.com/broadcast\"],[\"DMAX\",\"https://www.dmax.com.tr/canli-izle\"],[\"TRT ÇOCUK\",\"https://www.trtcocuk.net.tr/canli-yayin\"],[\"MİNİKA GO\",\"https://www.minikago.com.tr/webtv/canli-yayin\"],[\"MİNİKA ÇOCUK\",\"https://www.minikacocuk.com.tr/webtv/canli-yayin\"],[\"CARTOON NETWORK\",\"https://canlitv.date/cartoon-network\"]]")
+          HOSTS = json.loads("{\"24\":[\"kanal24-live.lg.mncdn.com\"],\"360\":[\"360tv-live.lg.mncdn.com\"],\"TRT 1\":[\"tv-trt1.medya.trt.com.tr\"],\"ATV\":[\"trkvz.daioncdn.net\"],\"STAR\":[\"dogus.daioncdn.net\"],\"SHOW\":[\"ciner.daioncdn.net\",\"ciner-erstreamer-live.ercdn.net\"],\"KANAL D\":[\"kdlive.duhnet.tv\"],\"NOW\":[\"nowtv-live-ad.ercdn.net\",\"nowtv.daioncdn.net\"],\"TV8\":[\"tv8.daioncdn.net\"],\"TV8.5\":[\"tv8.daioncdn.net\"],\"BEYAZ\":[\"beyaztv-live.daioncdn.net\",\"beyaztv.daioncdn.net\"],\"TV2\":[\"demiroren.daioncdn.net\"],\"A2\":[\"rnttwmjcin.turknet.ercdn.net\"],\"KANAL 7\":[\"kanal7.daioncdn.net\"],\"TRT HABER\":[\"tv-trthaber.medya.trt.com.tr\"],\"HABERTÜRK\":[\"ciner.daioncdn.net\"],\"A HABER\":[\"trkvz-live.ercdn.net\",\"trkvz.daioncdn.net\"],\"TGRT HABER\":[\"canli.tgrthaber.com\"],\"TVNET\":[\"tvnet-live.lg.mncdn.com\"],\"HALK\":[\"halktv.daioncdn.net\"],\"TRT TÜRK\":[\"tv-trtturk.medya.trt.com.tr\"],\"EKOTÜRK\":[\"cdn.ekoturk.net\"],\"TRT WORLD\":[\"tv-trtworld.medya.trt.com.tr\"],\"TRT SPOR\":[\"trt.daioncdn.net\"],\"TRT SPOR YILDIZ\":[\"trt.daioncdn.net\"],\"A SPOR\":[\"rnttwmjcin.turknet.ercdn.net\"],\"HT SPOR\":[\"ciner.daioncdn.net\"],\"TRT BELGESEL\":[\"tv-trtbelgesel.medya.trt.com.tr\"],\"TRT 2\":[\"tv-trt2.medya.trt.com.tr\"],\"TRT AVAZ\":[\"tv-trtavaz.medya.trt.com.tr\"],\"DMAX\":[\"dogus.daioncdn.net\"],\"TRT ÇOCUK\":[\"tv-trtcocuk.medya.trt.com.tr\"],\"MİNİKA GO\":[\"trkvz.daioncdn.net\"],\"MİNİKA ÇOCUK\":[\"trkvz.daioncdn.net\"],\"TLC\":[\"dogus.daioncdn.net\"],\"A PARA\":[\"trkvz.daioncdn.net\"]}")
+          THIRD = {"BBC NEWS","BBC EARTH","LOVE NATURE","CARTOON NETWORK"}
+          YOUTUBE_ONLY = {"NATURE TIME","BEIN SPORTS HABER"}
+          TEMP = {"ATV","NOW","SHOW","BEYAZ","TLC","DMAX","MİNİKA GO","MİNİKA ÇOCUK"}
+          def fetch(url, limit=2500000):
+              req=urllib.request.Request(url,headers={"User-Agent":"TATA public live catalog audit/1.0"})
+              with urllib.request.urlopen(req,timeout=12) as r:
+                  return r.status,r.geturl(),r.read(limit)
+          def test_hls(url, allowed):
+              for depth in range(4):
+                  if urllib.parse.urlsplit(url).hostname not in allowed: raise ValueError("unapproved HLS host")
+                  status, final, data=fetch(url,1000000)
+                  if urllib.parse.urlsplit(final).hostname not in allowed: raise ValueError("unapproved redirect")
+                  m=data.decode("utf-8",errors="replace")
+                  if not m.lstrip().startswith("#EXTM3U"): raise ValueError("not HLS")
+                  if re.search(r"#EXT-X-(?:SESSION-)?KEY:[^\n]*METHOD=(?!NONE(?:,|$))",m,re.I) or "#EXT-X-ENDLIST" in m: raise ValueError("encrypted or not live")
+                  uris=[urllib.parse.urljoin(final,x.strip()) for x in m.splitlines() if x.strip() and not x.startswith("#")]
+                  if not uris: raise ValueError("empty manifest")
+                  if "#EXT-X-STREAM-INF" in m: url=uris[0]; continue
+                  seg=uris[-1]
+                  if urllib.parse.urlsplit(seg).hostname not in allowed: raise ValueError("unapproved segment host")
+                  ss,sf,b=fetch(seg,8192)
+                  if urllib.parse.urlsplit(sf).hostname not in allowed or not b or not (b[0]==71 or b[4:8] in (b"moof",b"styp",b"ftyp",b"mdat")): raise ValueError("segment not verified")
+                  return f"manifest {status}, segment {ss}, {len(b)} bytes"
+              raise ValueError("nested manifest limit")
+          def safe_url(u,name):
+              q=urllib.parse.urlsplit(u)
+              if q.scheme not in ("http","https") or q.username or q.password or q.hostname not in HOSTS.get(name,[]) or not q.path.endswith(".m3u8"): return False
+              params=urllib.parse.parse_qs(q.query)
+              if "ip" in params: return False
+              expiry=(params.get("e") or params.get("ex") or [None])[0]
+              if expiry and (not expiry.isdigit() or int(expiry)<=time.time()+120): return False
+              if params and not set(params).issubset({"app","ce","gdpr"}) and name not in TEMP: return False
+              if "st" in params and not expiry: return False
+              return True
+          def audit(item):
+              name,page=item; key="YABAN" if name=="YABAN TV" else name
+              current=entries.get(key,"")
+              result={"channel":name,"page":"not tested","current":"unverified","decision":"keep"}
+              try:
+                  st,final,data=fetch(page); result["page"]=f"HTTP {st}"
+                  body=html.unescape(data.decode("utf-8",errors="replace")).replace("\\/","/").replace("\\u0026","&")
+              except Exception as e: result["page"]=type(e).__name__+": "+str(e)[:100]; body=""
+              if name in THIRD or name=="YABAN TV": result["current"]="third-party authorization/source not independently established";return result,None
+              if "youtube.com/" in current:
+                  try:
+                      st,final,data=fetch(current); t=data.decode(errors="replace")
+                      result["current"]=f"YouTube page HTTP {st}; live and Turkey availability require independent verification"
+                      if re.search(r'"isLiveNow"\s*:\s*true',t) and re.search(r'"status"\s*:\s*"OK"',t): result["current"]+="; live indicators present"
+                  except Exception as e: result["current"]=type(e).__name__+": "+str(e)[:100]
+                  return result,None
+              if safe_url(current,name):
+                  try: result["current"]=test_hls(current,HOSTS[name]);return result,None
+                  except Exception as e: result["current"]=type(e).__name__+": "+str(e)[:100]
+              else: result["current"]="not approved or expired URL"
+              candidates=list(dict.fromkeys(re.findall(r'https://[^\s\x22\x27<>\\]+?\.m3u8(?:\?[^\s\x22\x27<>\\]*)?',body)))
+              for u in candidates[:40]:
+                  if not safe_url(u,name): continue
+                  # Prevent another channel on the same CDN from replacing the current stream.
+                  oldpath=urllib.parse.urlsplit(current).path
+                  newpath=urllib.parse.urlsplit(u).path
+                  if oldpath.rsplit("/",1)[0]!=newpath.rsplit("/",1)[0] and name!="TLC": continue
+                  if name=="TLC" and not newpath.startswith("/tlc/"): continue
+                  try:
+                      result["candidate"]=test_hls(u,HOSTS[name]); result["decision"]="update verified public manifest"; return result,(key,u)
+                  except Exception as e: result["candidate"]=type(e).__name__+": "+str(e)[:100]
+              return result,None
+          path=pathlib.Path("tata.m3u")
+          original=path.read_bytes().decode("utf-8")
+          blocks=re.split(r"(?=#EXTINF)",original)
+          entries={}
+          for b in blocks:
+              nm=re.search(r'tvg-name="([^"]+)"',b); u=re.search(r"^https?://[^\r\n]+",b,re.M)
+              if nm and u: entries[nm.group(1)]=u.group()
+          assert len(SOURCES)==53 and len({s[0] for s in SOURCES})==53
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool: results=list(pool.map(audit,SOURCES))
+          updates=dict(v for _,v in results if v)
+          for row,_ in results: print(json.dumps(row,ensure_ascii=False),flush=True)
+          for i,b in enumerate(blocks):
+              nm=re.search(r'tvg-name="([^"]+)"',b)
+              if nm and nm.group(1) in updates: blocks[i]=re.sub(r"^https?://[^\r\n]+",lambda _:updates[nm.group(1)],b,count=1,flags=re.M)
+          new="".join(blocks)
+          assert len(results)==53 and len(updates)<=53
+          if new!=original: path.write_bytes(new.encode("utf-8"))
+          summary=os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary,"a",encoding="utf-8") as f:
+                  f.write("## Live TV audit — 53 channels\n\n")
+                  f.write("Runner location is not confirmed as Turkey; YouTube playback and regional restrictions are not inferred.\n\n")
+                  f.write("| Channel | Page | Current | Decision |\n|---|---|---|---|\n")
+                  for row,_ in results: f.write("| "+" | ".join(str(row[k]).replace("|","/") for k in ("channel","page","current","decision"))+" |\n")
+                  f.write(f"\nVerified replacements: {len(updates)}\n")
+          
+          PY
+      - name: Commit only verified live catalog changes
+        shell: bash
+        run: |
+          if git diff --quiet -- tata.m3u; then
+            echo "No verified replacements."
+            exit 0
+          fi
+          test "$(git diff --name-only)" = tata.m3u
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- tata.m3u
+          git commit -m "Audit TATA public live TV links"
+          git push origin HEAD:main
