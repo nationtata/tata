@@ -19,6 +19,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - name: Install public page inspection browser
+        shell: bash
+        continue-on-error: true
+        run: |
+          python3 -m pip install playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
       - name: Check all 53 public sources and validate media
         shell: bash
         run: |
@@ -29,15 +35,58 @@ jobs:
           THIRD = {"BBC NEWS","BBC EARTH","LOVE NATURE","CARTOON NETWORK"}
           YOUTUBE_ONLY = {"NATURE TIME","BEIN SPORTS HABER"}
           TEMP = {"ATV","NOW","SHOW","BEYAZ","TLC","DMAX","MİNİKA GO","MİNİKA ÇOCUK"}
+          PRIORITY = {"ATV","SHOW","TLC","MİNİKA GO","MİNİKA ÇOCUK","TRT BELGESEL","DMAX"}
+          PATHS = {
+              "ATV": r"^/atv/atv(?:_\d+p)?\.m3u8$",
+              "SHOW": r"^/(?:showtv/showtv(?:_\d+p)?\.m3u8|hls/showtv/index\.m3u8)$",
+              "TLC": r"^/tlc/tlc(?:_\d+p)?\.m3u8$",
+              "DMAX": r"^/dmax/dmax(?:_\d+p)?\.m3u8$",
+              "MİNİKA GO": r"^/minikago/minikago(?:_\d+p)?\.m3u8$",
+              "MİNİKA ÇOCUK": r"^/minikago_cocuk/minikago_cocuk(?:_\d+p)?\.m3u8$",
+              "TRT BELGESEL": r"^/(?:master|playlist|index)\.m3u8$",
+              "NOW": r"^/nowtv/(?:playlist|nowtv(?:_\d+p)?)\.m3u8$",
+          }
+          CDN_SUFFIXES = ("daioncdn.net","ercdn.net","duhnet.tv","mncdn.com","medya.trt.com.tr")
+          def referenced_host(url, allowed):
+              p=urllib.parse.urlsplit(url)
+              if p.scheme not in ("https","http") or p.username or p.password: return False
+              h=p.hostname or ""
+              if h in allowed: return True
+              return p.scheme=="https" and any(h.endswith("."+s) and any(a.endswith("."+s) for a in allowed) for s in CDN_SUFFIXES)
+          def browser_candidates(name,page):
+              seen=[]
+              try:
+                  from playwright.sync_api import sync_playwright
+                  with sync_playwright() as p:
+                      browser=p.chromium.launch(headless=True)
+                      context=browser.new_context()
+                      tab=context.new_page()
+                      def route_request(route):
+                          u=route.request.url
+                          if urllib.parse.urlsplit(u).path.lower().endswith(".m3u8"):
+                              if safe_url(u,name): seen.append(u)
+                              route.abort()
+                          elif route.request.resource_type=="media" or urllib.parse.urlsplit(u).path.lower().endswith((".ts",".m4s",".mp4",".aac")):
+                              route.abort()
+                          else: route.continue_()
+                      tab.route("**/*",route_request)
+                      response=tab.goto(page,wait_until="domcontentloaded",timeout=20000)
+                      if response and response.status>=400: return [],f"HTTP {response.status}"
+                      tab.wait_for_timeout(5000)
+                      body=tab.content()
+                      seen.extend(re.findall(r'https://[^\s\x22\x27<>\\]+?\.m3u8(?:\?[^\s\x22\x27<>\\]*)?',html.unescape(body).replace("\\/","/").replace("\\u0026","&")))
+                      browser.close()
+                  return list(dict.fromkeys(seen)), "public page inspected"
+              except Exception as e: return [],type(e).__name__+": "+str(e).splitlines()[0][:100]
           def fetch(url, limit=2500000):
               req=urllib.request.Request(url,headers={"User-Agent":"TATA public live catalog audit/1.0"})
               with urllib.request.urlopen(req,timeout=12) as r:
                   return r.status,r.geturl(),r.read(limit)
           def test_hls(url, allowed):
               for depth in range(4):
-                  if urllib.parse.urlsplit(url).hostname not in allowed: raise ValueError("unapproved HLS host")
+                  if not referenced_host(url,allowed): raise ValueError("unapproved HLS host")
                   status, final, data=fetch(url,1000000)
-                  if urllib.parse.urlsplit(final).hostname not in allowed: raise ValueError("unapproved redirect")
+                  if not referenced_host(final,allowed): raise ValueError("unapproved redirect")
                   m=data.decode("utf-8",errors="replace")
                   if not m.lstrip().startswith("#EXTM3U"): raise ValueError("not HLS")
                   if re.search(r"#EXT-X-(?:SESSION-)?KEY:[^\n]*METHOD=(?!NONE(?:,|$))",m,re.I) or "#EXT-X-ENDLIST" in m: raise ValueError("encrypted or not live")
@@ -45,9 +94,9 @@ jobs:
                   if not uris: raise ValueError("empty manifest")
                   if "#EXT-X-STREAM-INF" in m: url=uris[0]; continue
                   seg=uris[-1]
-                  if urllib.parse.urlsplit(seg).hostname not in allowed: raise ValueError("unapproved segment host")
+                  if not referenced_host(seg,allowed): raise ValueError("unapproved segment host")
                   ss,sf,b=fetch(seg,8192)
-                  if urllib.parse.urlsplit(sf).hostname not in allowed or not b or not (b[0]==71 or b[4:8] in (b"moof",b"styp",b"ftyp",b"mdat")): raise ValueError("segment not verified")
+                  if not referenced_host(sf,allowed) or not b or not (b[0]==71 or b[4:8] in (b"moof",b"styp",b"ftyp",b"mdat")): raise ValueError("segment not verified")
                   return f"manifest {status}, segment {ss}, {len(b)} bytes"
               raise ValueError("nested manifest limit")
           def safe_url(u,name):
@@ -81,15 +130,28 @@ jobs:
                   except Exception as e: result["current"]=type(e).__name__+": "+str(e)[:100]
               else: result["current"]="not approved or expired URL"
               candidates=list(dict.fromkeys(re.findall(r'https://[^\s\x22\x27<>\\]+?\.m3u8(?:\?[^\s\x22\x27<>\\]*)?',body)))
+              if name in PRIORITY and result["page"]=="HTTP 200":
+                  extra,result["browser"]=browser_candidates(name,page)
+                  candidates=list(dict.fromkeys(candidates+extra))
+              result["published_candidates"]=sum(safe_url(u,name) for u in candidates)
+
               for u in candidates[:40]:
                   if not safe_url(u,name): continue
                   # Prevent another channel on the same CDN from replacing the current stream.
                   oldpath=urllib.parse.urlsplit(current).path
                   newpath=urllib.parse.urlsplit(u).path
-                  if oldpath.rsplit("/",1)[0]!=newpath.rsplit("/",1)[0] and name!="TLC": continue
-                  if name=="TLC" and not newpath.startswith("/tlc/"): continue
+                  if name in PATHS:
+                      if not re.fullmatch(PATHS[name],newpath): continue
+                  elif oldpath.rsplit("/",1)[0]!=newpath.rsplit("/",1)[0]: continue
+                  q=urllib.parse.parse_qs(urllib.parse.urlsplit(u).query)
+                  if any(k in q for k in ("token","st","sig","signature")) and not (q.get("e") or q.get("ex")):
+                      result["candidate"]="temporary URL without verifiable expiration"; continue
                   try:
-                      result["candidate"]=test_hls(u,HOSTS[name]); result["decision"]="update verified public manifest"; return result,(key,u)
+                      result["candidate"]=test_hls(u,HOSTS[name])
+                      result["decision"]="update verified public manifest"
+                      expiry=(q.get("e") or q.get("ex") or [None])[0]
+                      if expiry: result["expires_utc"]=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime(int(expiry)))
+                      return result,(key,u)
                   except Exception as e: result["candidate"]=type(e).__name__+": "+str(e)[:100]
               return result,None
           path=pathlib.Path("tata.m3u")
