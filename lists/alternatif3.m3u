@@ -1,61 +1,160 @@
 #EXTM3U
 #EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
-
-
-
 https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2Fvavoo-iptv%2Fplay%2F3840475653000000000000
+
 #EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
-
-
-
 https://ds.d93277a9ds0ek90.help//beyins1/tracks-v1a1/mono.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
+http://109.205.187.150:8008/sunshine/MBTkssoUexUqBhAJUNKc_Ms7PMr-UX8uXxpVn8sG2UonnJbSgN1cniMBUS3EFPQzUCg91IZtVP7WHRmMdz_Rw_WB4QoF2vCwsIANO1kfDGvgq7MzMNlgxogS7IjHt7S145AYJOENEcu2adQYeSh4bcmEDUuzBs_7QEsDfOPY-TX5wbjOQ7dbIAHjeFyd48aOZGp6hSjdyI2_E7lqXX62GHqUPSUq1e2z84xHmuWASAm5FlZc38W-zYyrt27yA0eg/hls/index.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
+https://andro.evrenesoglu235.click/checklist/androstreamlivebs1.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
+https://alemdar.e56334ad5bbbc0ca4c80f717246c2500.cfd/mdalemdar/bein1/index.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
+https://css.d6e3ess6e065r5.help//beyin1/tracks-v1a1/mono.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
+http://138.226.249.33:8008/sunshine/Is5mFSOj9v1cBvjwLFngp50zdesoyIeaytd55KANw1VMlZjGPYOZ73q5RseuVU-yZKXenurluxBKyOpjiR77rLmxdy9yXM_Vy1h8bVmLgT5QTmt7n0cIPWJJx0558Og7zkzLrtV4_z1noqUCBbAQsKfX2bVuFuX2etQZqjFA3yqZ9idoxqchKndjG1SS-jyvxHxpmblBRjDi1DvhD76K-pOsQTgb3GAOjJflxr3svTM2VODse1xy4_mtuBhjyPi5/hls/index.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
+http://109.205.187.150:8008/sunshine/DbPI81Q1OEXP4ZVtMpBQzd3t5_ATsI9UHN1nAyhIiXB8o1Zx9m2pBJAvBKhik_7gXgDoBpzF3YOBj6vSl5vV7FRs1Q5B4gDQEYMAwBr1NWpia6Sr_aLXel9MYpmbFgTa1cSMgIWi9slJIdbW7jFsqiey96T4JyScihYpRwNFcjDu4TApSYyZ8HfbE5ExZFV1Al9_FhOPOlcQ5XHq_5cDhS6pPCwuMzhSeYa_k0ubmFiOzvAOHVtu0uD9i_xU5TTR/hls/index.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
+http://463758a0.ucomist.net/iptv/V4ZVP6G52HVXDE/6817/index.m3u8
+
 #EXTINF:-1 tvg-name="BEIN SPORTS 2" group-title="Spor",BEIN SPORTS 2
+https://dh1d0x4vhplnwwy.fu8oefd4v2dvlmaarur6crfp.com/sunshine/-n7ww38eV_JKIEqG-NbssF9eKVCZJ6jiAt1EK7ORg29uY8IigxBH5JewhJyx-SAIawTRJBLGtsFolzm81rIccxoIlorjDvpFSGAQS-2X6b5Rxdp7M4BcQ-b_P88YHzqaoA12yAagZ4howxbRUo0GEUdqKDI65dRqlhipQv0kqGIyJe2PNnsSskxksDpn6Q-UIzBUtCzNqbIl0xLpU2-_RhJg3M4AsXYFU6X61E_EKH7ptJvsh3FcM7RJCMk3DmbD/hls/index.m3u8
 
+#EXTINF:-1 tvg-name="BEIN SPORTS 2" group-title="Spor",BEIN SPORTS 2
+https://andro.evrenesoglu235.click/checklist/androstreamlivebs2.m3u8
 
+#EXTINF:-1 tvg-name="BEIN SPORTS 2" group-title="Spor",BEIN SPORTS 2
+https://alemdar.e56334ad5bbbc0ca4c80f717246c2500.cfd/mdalemdar/bein2/index.m3u8
 
--
+#EXTINF:-1 tvg-name="BEIN SPORTS 2" group-title="Spor",BEIN SPORTS 2
+https://css.d6e3ess6e065r5.help//b2/tracks-v1a1/mono.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 2" group-title="Spor",BEIN SPORTS 2
+http://138.226.249.33:8008/sunshine/eAGrrncrnAQt8wqJPalEMJpy5R7_VZ-w77QBz0HN41iA6U7W0V6we55DeCz76ZOQmKINLEcqnOO1L_3Oufs9XEDOyA2uUSORCd9f32Wfr-wZSiXmQHcvXv9r-NBgR4KA0A5t-9lpykIAHXgOrw5UkqRTVWTM38HzGT9BhzmKlIoes07L0xJVadIyAzVRh0TW6EQjbntGjJp-TOHMfWbxVEYwmLVHI0FkTOMC8rlLOManuTU6Mvhhi4H9tprBqhgi/hls/index.m3u8
+
 #EXTINF:-1 tvg-name="BEIN SPORTS 3" group-title="Spor",BEIN SPORTS 3
+http://31.43.191.154:8008/sunshine/0fUFm6RclZKnn2wqslgveTUOPxWyVPC1dWrVoPPBfReeuZhUaAOGiakXIrsXjnn9bM749ugk3gPk86XkpEaVXtrlGTe5lyml8ZLt84n7IiQAkrT4Iz0xmXiDGC7jf7K6wjMcNRpCEvgT6V3bEBwvOOZPlKYSf_7DGJAJvm0Xp76ESdMdDp-br-7-MI6jSVe7BJYSZMotNfBZoPcFNsq1lKL2XW42PB9m8PgmsnY1h0XT_qjoKuSKAKTFWzPPXPVa/hls/index.m3u8
 
+#EXTINF:-1 tvg-name="BEIN SPORTS 3" group-title="Spor",BEIN SPORTS 3
+https://andro.evrenesoglu235.click/checklist/androstreamlivebs3.m3u8
 
+#EXTINF:-1 tvg-name="BEIN SPORTS 3" group-title="Spor",BEIN SPORTS 3
+https://alemdar.e56334ad5bbbc0ca4c80f717246c2500.cfd/mdalemdar/bein3/index.m3u8
 
--
+#EXTINF:-1 tvg-name="BEIN SPORTS 3" group-title="Spor",BEIN SPORTS 3
+https://css.d6e3ess6e065r5.help//b3/tracks-v1a1/mono.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 3" group-title="Spor",BEIN SPORTS 3
+http://31.43.191.140:8008/sunshine/VfZJV-hgO_Glo6W88Inn8ZXGB6jGrXCszbCd-pJ8kQh0Hog1ODbl7NdqVLzcZ6tEBw7WKzNgtI3mBtA02eNBYMscnZrWeHwYTqndH771NG3M97fc-q1S8qdzwXsd-MpDEvnC0Jma4kuwz_jB0ad03OVbFvQEGnmKEz3_ztXtusoppwp3G3ieXCXDTzUw5uFiR7tqYigNSKqBVd9L-rLOhEvmDiNWz0YsMESiScjPet52ma4-gO4gvz6QBGqAwCaV/hls/index.m3u8
+
+#EXTINF:-1 tvg-name="BEIN SPORTS 3" group-title="Spor",BEIN SPORTS 3
+http://185.244.37.56:8008/sunshine/QsC5Ldjubwzj3FlW-3iHyDOV8EJBuxRX08jwR5zi-lB-QF-VjChQwkE_jWBKxDhB1YsjISgz4zUogg7cqHpw9ZZpbKOE2jF2U9BDMLZFBdK01aDock_MWkoJjBV7tL-xAKcpKyRgcgHvHVOtGWB3bRHkdHfxENxZTm0f7yoYrl48wPqofGFY_ksvt235rsotA6WjvNNOUk_sfWP436L0n6BbmMecZWsll7N9ZJDQlmX58HrTSuCjDEePgCnKq5CW/hls/index.m3u8
+
 #EXTINF:-1 tvg-name="S SPORT" group-title="Spor",S SPORT
+http://31.43.191.140:8008/sunshine/c7sR6u6hp-e3Chiel8aS31IIlqx2KgVv2R9fi8l3wO4FOb52eR8q0YSdIhmyY9c_9Ss2HSbSiYelZXsSVEqb2NkKFhmQDpoXNR9UdmQ1iBqe209YOeP97qmT1kGZN3FgGIBd4ka6JA2ey54Po71WiaKQ_xb49H50S7-UypJ0iuICQqNdG_XCr-ug-4893NsbFBY4hFqUhOIKb2hMgh6TYsu3DT-y1kaNzyhhliAN7DNv1osXobrr2MfIb-KCNqSg/hls/index.m3u8
 
+#EXTINF:-1 tvg-name="S SPORT" group-title="Spor",S SPORT
+https://andro.evrenesoglu235.click/checklist/androstreamlivess1.m3u8
 
+#EXTINF:-1 tvg-name="S SPORT" group-title="Spor",S SPORT
+https://alemdar.e56334ad5bbbc0ca4c80f717246c2500.cfd/mdalemdar/ssport1/index.m3u8
 
--
+#EXTINF:-1 tvg-name="S SPORT" group-title="Spor",S SPORT
+https://css.d6e3ess6e065r5.help//ss/tracks-v1a1/mono.m3u8
+
+#EXTINF:-1 tvg-name="S SPORT" group-title="Spor",S SPORT
+http://31.43.191.154:8008/sunshine/JO0puzFwESyiM_D-IRTDe_JlH3M5XKLewvxjA-7Wxn_nJrkjPMk-hk-xNq7xrLeqgpYXxvubEoDFVEe0A18dj6FpSwsw6BkEfgoYbrmIkkR40FoIeEi5VjKpClgxeSVDSxZ-SSF0DJ9vJHtz7WOq7V88Hfc-moHHGGP3wuDNGL-ORRICvYZyQHOjJ60qU-fxzVmHwWcTtYPd-4nfS5m1ORT2xJXMRXg697yIHG-1EfSziIleJXvMRE_GubX-PApr/hls/index.m3u8
+
+#EXTINF:-1 tvg-name="S SPORT" group-title="Spor",S SPORT
+http://31.43.191.140:8008/sunshine/g5wUyvBk4deOn2j5Maf4Bt9-pEsqdam4YKbLUjhCiGXHAXNR0IXnFssmYInWKj_sNz_BPZI3qZCWIEMybJHNiFgH48wtERhIfHLB64gV9f0e-eSQhxsmzUg3A8SRVnEIG_aHlaaqnV3_1-1q3tqVZ1GakSM6YGKMsYVK7sTqsgEM7szkS-xs3NfZEwXWhv8Y_rOOof-XcaGZl15JUj2IMQMg1prDPyfGBbxzpJIUVGCNHiy39wqz9_Nuire7NZE9/hls/index.m3u8
+
 #EXTINF:-1 tvg-name="S SPORT 2" group-title="Spor",S SPORT 2
+https://dh1d0x4vhplnwwy.fu8oefd4v2dvlmaarur6crfp.com/sunshine/LUZr91xGTFTsPFk7ZZQ-m23wvSCWk3M4qYiPnAeInyGrOow3rwTXSXwOOVqVThfLqWXSclsDMoqZYVTwNNTLiBNthOIZqS1bEVHwgZOazCtpVcpPyuRx2mXgKZn83hNDzh9di8eRxE3yq7UzKIXVMrYPiS1SVB14DUwF-KYtNO1ZafJLHDtjfOF0KDgjaEFh5B5uON7mRr-aMQF-AQnrkU-5udR8VT9ggcGoRKiq9tcngOTV8L1uHGuwi_Qmybmi/hls/index.m3u8
 
+#EXTINF:-1 tvg-name="S SPORT 2" group-title="Spor",S SPORT 2
+https://andro.evrenesoglu235.click/checklist/androstreamlivess2.m3u8
 
+#EXTINF:-1 tvg-name="S SPORT 2" group-title="Spor",S SPORT 2
+https://alemdar.e56334ad5bbbc0ca4c80f717246c2500.cfd/mdalemdar/ssport2/index.m3u8
 
--
+#EXTINF:-1 tvg-name="S SPORT 2" group-title="Spor",S SPORT 2
+https://css.d6e3ess6e065r5.help//ss2/tracks-v1a1/mono.m3u8
+
+#EXTINF:-1 tvg-name="S SPORT 2" group-title="Spor",S SPORT 2
+http://31.43.191.140:8008/sunshine/84GvLPg6ce7Hmi0DIcEaSvPZrayhohxbaLOwZ8J8s0iVDkoTsnE-fTSxVcbceOg21l4cO6CdvB7_R2cARH37NIXWslTHXsGCw8okOOkdVM3yGLNa12kdkL4l3TMFxQIYgbLaQpYYUwhi93XajRlKHl8CtgqihCdTz-v1OeA4kpnQ7zGyb7VvODXpUEaHuF8LEgn1rwSF8M7SDLI90ldH2OjgXdaAUWwBxenAgah_Hj-m7c1actwDZZFk9lN2J6E8/hls/index.m3u8
+
+#EXTINF:-1 tvg-name="S SPORT 2" group-title="Spor",S SPORT 2
+http://109.205.187.150:8008/sunshine/Egkuu-gGkHNYVfuYqWH1SGiNzhhTSYfARvuolIVzQ-AvsJB_DrGFbYmcSOd01M5-zk_R8ak8lPzxiKdytaRMKCcoFVHkTSxyAe5LnFqWN7IckevPRvFITELpqTeJejrdKldyi0WtVmX9KNtVE4OdLmsfcP1W2I8HBhdSQsS10CwgAF35w11Hjh6eU605kBwk4Prv9SbiZUMBBIddTcEp7cE7VjRWP44f4kDpFdeVDH9lsq4zX2YTrLm7Uo7svfDH/hls/index.m3u8
+
 #EXTINF:-1 tvg-name="SPOR SMART" group-title="Spor",SPOR SMART
+http://31.43.191.154:8008/sunshine/VwRPd33EeppQT1YU3wcfLUQxoMpZCyfj0UQG8F41iikZuKWp6IvjKZQuRZqyYTgImvCZO4Nj34Gv_oNDd4pCu1rjpLkM6osst1MytFk8ywuj5ALy3ZLFB0JxdmteWmyKYFxCViQ1PFakGAzA12QG_3I0iedfhc3F9f1wKvfZFAuMjMeKVBYxDOf-P8zNLjY5UwtI8P9ytyfTXP-m8KK-O1XE9J-PPmPgjIX9rJDLV0dEh2XJkZWHIqb0u0vkj5z6/hls/index.m3u8
 
+#EXTINF:-1 tvg-name="SPOR SMART" group-title="Spor",SPOR SMART
+https://andro.evrenesoglu235.click/checklist/androstreamlivesm1.m3u8
 
+#EXTINF:-1 tvg-name="SPOR SMART" group-title="Spor",SPOR SMART
+https://alemdar.e56334ad5bbbc0ca4c80f717246c2500.cfd/mdalemdar/sporsmart/index.m3u8
 
--
 #EXTINF:-1 tvg-name="SPOR SMART 2" group-title="Spor",SPOR SMART 2
+https://andro.evrenesoglu235.click/checklist/androstreamlivesm2.m3u8
 
+#EXTINF:-1 tvg-name="SPOR SMART 2" group-title="Spor",SPOR SMART 2
+https://alemdar.e56334ad5bbbc0ca4c80f717246c2500.cfd/mdalemdar/sporsmart2/index.m3u8
 
+#EXTINF:-1 tvg-name="SPOR SMART 2" group-title="Spor",SPOR SMART 2
+http://138.226.249.33:8008/sunshine/su6z_Dov4hU_S4nFVwzpLTok6eE3qiPHYykuuELqgzbj4oM2n-JGCmnGje-LVVYBL71uOcV9SKajIy_o450mf4PKH82IsFwjgLCS7uc2RKahYpty8GD3WX5f0eWfg7CijlKOAW6TsojeSneXXiLcjuDj9nUprl1N_1CFv52z4o9BfLwWYEWAMPRBSISf3ctD9s3qSqZVgk2j9725l8eXK9-vulbozLuGzEA5QFasgE2S_hhTbxsmzSP3cucwEs-M/hls/index.m3u8
 
--
 #EXTINF:-1 tvg-name="TİVİBU SPOR 1" group-title="Spor",TİVİBU SPOR 1
+https://andro.evrenesoglu235.click/checklist/androstreamlivets1.m3u8
 
+#EXTINF:-1 tvg-name="TİVİBU SPOR 1" group-title="Spor",TİVİBU SPOR 1
+https://alemdar.e56334ad5bbbc0ca4c80f717246c2500.cfd/mdalemdar/tivibu1/index.m3u8
 
+#EXTINF:-1 tvg-name="TİVİBU SPOR 1" group-title="Spor",TİVİBU SPOR 1
+http://31.43.191.140:8008/sunshine/8synEPy3I4YVpdhXVricNxqP_ZLskwNRp8NSi4-lHkejBwno4-ZWxwidcf5ThkdpkPNvfwPhC-s1coSO9K8rr0539KGQqjRgvnAS3B-hT2NV0Xay0Ojd9zwDWeymxRlrkc4Qa9xt3-ynWH5807Tf1xrYnMZvHM_jPc0c9KxUU1dsq8tPf3wIWOfPtFT1gsD0sq4WKA8fKywOQRUsSsSEIGxp3l713igaOGGx4_25Ic6PX3YvpAkrP7R4NJOyfoB3/hls/index.m3u8
 
--
+#EXTINF:-1 tvg-name="TİVİBU SPOR 1" group-title="Spor",TİVİBU SPOR 1
+https://ysahwcw3awufuoc.fu8oefd4v2dvlmaarur6crfp.com/sunshine/i2gqfzunbcDjrwKKOEJcU48pcF2vlo_2D7QNTmqYBrJEMsBfMJZ_ZSFIGY1wrjzrNVUaSKWBe6qibzG2kaJpFaUiWSLSXXcY1DK_lrc5kfM9eB4bCgNNdk5UINwaCBzsMnitMgIWxVYEvhZycBuyTSm9qjVFMla0Ev7soRNg4KpSz7ccu0GMre_v5He7WSfkQqsO5DUTa68qWDObeBqDRig6-DJGGmnjpvFrOOoJaLdCyZ_E2vITKeX5uR4-akR9/hls/index.m3u8
+
+#EXTINF:-1 tvg-name="TİVİBU SPOR 1" group-title="Spor",TİVİBU SPOR 1
+http://31.43.191.154:8008/sunshine/TepxLJ6FD9wiaVRRHBFwWvzlU7CcXy9KdDmQwkcwXtcBSTfK2GuGcTR-PRLFdHE3CVtFCYkL3quaFSWlx9vOKRRQQDdmpUkXl1-mPOYjHXZKKTjG2E2JST_UHA0s8-g8Mg2KU7JF0WbHu5lOgOY3o2avIKhjSGtt3ev3lTjos_5t28YPYPwmoGZ0evhTiUjMTC8Z8DJyt_9p504631_HMwqQn-KAqmJuZGzl9AhB3Qmu7bJwfebOkmyhQpFiLiqP/hls/index.m3u8
+
 #EXTINF:-1 tvg-name="TİVİBU SPOR 2" group-title="Spor",TİVİBU SPOR 2
+https://andro.evrenesoglu235.click/checklist/androstreamlivets2.m3u8
 
+#EXTINF:-1 tvg-name="TİVİBU SPOR 2" group-title="Spor",TİVİBU SPOR 2
+https://alemdar.e56334ad5bbbc0ca4c80f717246c2500.cfd/mdalemdar/tivibu2/index.m3u8
 
+#EXTINF:-1 tvg-name="TİVİBU SPOR 2" group-title="Spor",TİVİBU SPOR 2
+https://dh1d0x4vhplnwwy.fu8oefd4v2dvlmaarur6crfp.com/sunshine/eJYq-wpG27qYjTk43jKBNJsY54VtUpra0Mhfu6mQQrkPn16rl1715bZutEkuxm5MykU0tnUg7HjkGyBLAVOKKhqCbeRCegihhLrni2xp5DvyiojAgIifqVl3H3kGi2rJpLVTo-xMH5sCA48UlTIyqIjfeopTvTEQZZ00vrgDM_4kASQkC_T6bmHCUrmZxT2el-n3L1gV9TwsFWEgaqHCH-vId_dRXvdZ8DOyEgp8XlpoWEnBG3cX4nYV7WA8F-1_/hls/index.m3u8
 
--
+#EXTINF:-1 tvg-name="TİVİBU SPOR 2" group-title="Spor",TİVİBU SPOR 2
+http://31.43.191.154:8008/sunshine/1DDhSJiP5UJTi2s2jcKtqfdsl65H-aIUEv5e8wA5IBCz9xqIsIGv6GRCl5_FhRuE5P_bIcnRCbi5DAL3pboMLexegY_GcQNOAtTDi0MWOuZRaH9mlyRSgTEr94sL2_8OVw07SDAijhC2CVD684gkdowNke5mXQGMR4JbtLIIr6PNqQ_TMsOuQrjw9YYoWSCZOiTwoCfmZIBZIpNMcg7yWIAaS1xzEWwI2mnWa5wJvMzk8bsUCs0SovBznP_dVBZW/hls/index.m3u8
+
 #EXTINF:-1 tvg-name="EUROSPORT 1" group-title="Spor",EUROSPORT 1
+http://31.43.191.202:8008/sunshine/iSGAza1kObheuY9Si1Q0wTVyiRyDZ1U8f14wKZNAzMuEpnUB_RuYfDW9oFTPQFHy5Z3X2A7s9FN23DpiXuKaLAL9mRGj14WYy1istObB_LjlF2jm4XmcdHBLN94EZfr8kBGQBSz2YR6aroFhfAImKrV8UbZSoLA0odmOzem-s-U1eNv5uU7paw3N6_RGttumiP36K3K8l5wdFQnDE-6XZ1vRoz4yUdo38MKM6MnbMtOEfEVIiyb_TAjgL-5kEILP/hls/index.m3u8
 
+#EXTINF:-1 tvg-name="EUROSPORT 1" group-title="Spor",EUROSPORT 1
+https://andro.evrenesoglu235.click/checklist/androstreamlivees1.m3u8
 
+#EXTINF:-1 tvg-name="EUROSPORT 1" group-title="Spor",EUROSPORT 1
+http://31.43.191.154:8008/sunshine/61ejITsaVBJuQhxmfJJLXF4MPjbqm-8Wx_WAtzkcvnv01dTG0hT3AjJgyOyOBKg0ivw2luE4_HF94QYLh--terkXbfxDXWd_BHRHE4nJwIXzC3zlzNlM9ObsZqavZQprAEpL4uLfPJXHsJHYi6VC8lX3AI1sI1OKu9JP-9Fmn5564P5P5zOIjM1f_mGo27G_7vfbiUCUHMHek9MWZFWHO9moChEwlbWei4p5_u96iTCX66lii2A65lFZ4A4vD_p1/hls/index.m3u8
 
--
 #EXTINF:-1 tvg-name="EUROSPORT 2" group-title="Spor",EUROSPORT 2
+http://31.43.191.202:8008/sunshine/s55-vRm0FVvZe5D3ji1YLjGGZxWt_hD539ubRDP9vpyGMP-PI8FIbmgKRwFwV9Sffd0_tXAx3vFKvyyoy5HFSS8EDXABas8pNREnPrRGVgm_U2gqkXUI6wm13gNa2fv6EfXMlZTxFyu2i2JgfZ_h4pq1J54xFBT5dtxvGfJ0BhnCCUde9hsacOnWrz6nr-zO5bvpme9BhZsjSE338PK7lpZYdQ8Cp9vC10XXP0N5BLAa7gv-i8E8kyRqGlAK1tLH/hls/index.m3u8
 
+#EXTINF:-1 tvg-name="EUROSPORT 2" group-title="Spor",EUROSPORT 2
+https://andro.evrenesoglu235.click/checklist/androstreamlivees2.m3u8
 
+#EXTINF:-1 tvg-name="EUROSPORT 2" group-title="Spor",EUROSPORT 2
+http://31.43.191.140:8008/sunshine/U-cEz_AryvE8hdFlVvoKOPPz1N7o4X92LLiYYwNs9AG_00mi4_yOG9HJab7XeOk_U6yILwA1T_0APRiS2LCFupNRLU0NzWn0szc0j9AigOBSNkc8IZjWeTIFoC7Sbn5hJmO_v2Ajj8eokmeleyRTV77B6ks-_mMUxyIUBL_3Rsvc8VbCuh7Cr-LTblAdxBpbPpl6A6yBo7f_V4vZBNPInAx2ObT_xiCUSDNdGOsAhAowHlNIudcQ3vrYImqsAP_B/hls/index.m3u8
 
--
