@@ -1,5 +1,16 @@
 const youtubeSeries = [
   {
+    "title": "Ömür Usta",
+    "year": "2026",
+    "ids": [
+      "322280",
+      "tt39333720"
+    ],
+    "episodes": {
+      "1:11": "GT1RgsOsRFI"
+    }
+  },
+  {
     "title": "Çırak",
     "year": "2024",
     "ids": [
@@ -884,7 +895,8 @@ const youtubeSeries = [
       "2:29": "KeREJick_I4",
       "2:30": "-J1ehlWP8hk",
       "2:31": "7dCsXdsF4ZA",
-      "2:32": "pBdjbEaeiHI"
+      "2:32": "pBdjbEaeiHI",
+      "2:33": "gP4Kg7XPqZk"
     }
   },
   {
@@ -1026,7 +1038,8 @@ const youtubeSeries = [
     "episodes": {
       "4:11": "w_HeIrEidm0",
       "4:12": "ZtFDrMr6Ku8",
-      "4:13": "cK_GPXa10mQ"
+      "4:13": "cK_GPXa10mQ",
+      "4:14": "cdcythlnjKA"
     }
   },
   {
@@ -1151,7 +1164,8 @@ const youtubeSeries = [
       "1:10": "1T0IgHA7HZY",
       "1:11": "v-Jl17yyshg",
       "1:12": "3kTEZjBF0AM",
-      "1:13": "U8NTEDwkyo0"
+      "1:13": "U8NTEDwkyo0",
+      "1:14": "OMaMYPN5INc"
     }
   },
   {"title":"Haysiyet","year":"2026","ids":["tt44733941","332614"],"episodes":{"1:12":"TnwbRB9P0c4","1:13":"76WdZ2VOsCc"}},
@@ -5845,7 +5859,8 @@ const youtubeSeries = [
       "7:11": "A3MBwhhNbwU",
       "7:12": "JK7rbCrlXAA",
       "7:13": "-A39E77tcC8",
-      "7:14": "a1AwuPJkQhY"
+      "7:14": "a1AwuPJkQhY",
+      "7:15": "QZdrR9HwN58"
     }
   },
   {
