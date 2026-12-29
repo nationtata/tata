@@ -14,39 +14,79 @@ function web(s){
  if(u.protocol!=='https:'||u.port||u.username||u.password||!/^(?:[\da-z_-]+\.)+[a-z]{2,}$/.test(u.hostname)||/\.(local|internal|localhost|lan|arpa|home)$/.test(u.hostname))throw Error('destination');
  return u;
 }
-async function safeFetch(url,options={}){
+// Pool public HTTPS connections, and revalidate every redirect destination.
+const agent=new https.Agent({keepAlive:true,maxSockets:8,maxTotalSockets:48,maxFreeSockets:8,timeout:12000});
+const dnsMemo=new Map();
+async function publicIP(host){
+ const hit=dnsMemo.get(host);
+ if(hit&&hit.until>Date.now())return hit.job;
+ const job=dns.lookup(host,{family:4,all:true}).then(ips=>{
+  if(!ips.length||ips.some(x=>blocks.check(x.address)))throw Error('network');
+  return ips[0].address;
+ }).catch(e=>{dnsMemo.delete(host);throw e});
+ if(dnsMemo.size>=400)dnsMemo.delete(dnsMemo.keys().next().value);
+ dnsMemo.set(host,{until:Date.now()+30000,job});
+ return job;
+}
+function abortable(p,signal){
+ if(!signal)return p;
+ if(signal.aborted){p.catch(()=>{});return Promise.reject(Error('deadline'))}
+ return new Promise((resolve,reject)=>{
+   const stop=()=>reject(Error('deadline'));
+   signal.addEventListener('abort',stop,{once:true});
+   p.then(resolve,reject).finally(()=>signal.removeEventListener('abort',stop));
+ });
+}
+async function safeFetch(url,options={},redirects=0,overallSignal){
  const u=web(String(url));
  const method=String(options.method||'GET').toUpperCase();
  if(!['GET','HEAD','POST'].includes(method))throw Error('method');
+ const signal=overallSignal||AbortSignal.timeout(options.tyPlaylist?6500:10000);
  const headers={};
  for(const [k,v] of new Headers(options.headers||{})){
    if(!/^(host|connection|proxy-.*|x-forwarded-.*|forwarded|transfer-encoding|content-length|upgrade|authorization|accept-encoding)$/i.test(k))headers[k]=v;
  }
  headers['accept-encoding']='identity';
  if(!headers['user-agent'])headers['user-agent']='node';
- const ips=await dns.lookup(u.hostname,{family:4,all:true});
- if(!ips.length||ips.some(x=>blocks.check(x.address)))throw Error('network');
+ const ip=await abortable(publicIP(u.hostname),signal);
  const body=options.body==null?null:Buffer.from(typeof options.body==='string'?options.body:String(options.body));
  if(body&&body.length>262144)throw Error('request too large');
  return new Promise((resolve,reject)=>{
-   const sig=AbortSignal.timeout(5000);
-   const req=https.request(u,{method,headers,agent:false,signal:sig,family:4,
-     lookup:(host,opts,cb)=>cb(null,ips[0].address,4)},res=>{
+   const req=https.request(u,{method,headers,agent,signal,family:4,
+     lookup:(host,opts,cb)=>opts.all?cb(null,[{address:ip,family:4}]):cb(null,ip,4)},res=>{
      const status=res.statusCode;
-     if(status>=300&&status<400){res.destroy();reject(Error('redirect'));return}
-     const chunks=[];let size=0;
+     if(status>=300&&status<400&&res.headers.location){
+       res.resume();
+       if(options.redirect==='error')return reject(Error('redirect'));
+       if(options.redirect==='manual'){
+         const r=new Response(null,{status,headers:res.headers});Object.defineProperty(r,'url',{value:u.href});return resolve(r);
+       }
+       if(redirects>=3||!['GET','HEAD'].includes(method))return reject(Error('redirect'));
+       let dest;try{dest=web(new URL(res.headers.location,u).href)}catch(e){return reject(e)}
+       const forwarded={...headers};
+       // Never forward cookies to another origin.
+       if(dest.origin!==u.origin)delete forwarded.cookie;
+       return safeFetch(dest.href,{...options,headers:forwarded},redirects+1,signal).then(resolve,reject);
+     }
+     const chunks=[];let size=0,prefixChecked=false;
      res.on('error',reject);
      res.on('data',part=>{
        size+=part.length;
        if(size>2500000){res.destroy();reject(Error('response too large'));return}
        chunks.push(part);
+       // A playlist inspection reads text only. A binary media response is rejected.
+       if(options.tyPlaylist&&!prefixChecked&&size>=16&&!res.headers['content-encoding']){
+         prefixChecked=true;
+         if(!Buffer.concat(chunks).subarray(0,32).toString('utf8').trimStart().startsWith('#EXTM3U')){res.destroy();reject(Error('not a playlist'))}
+       }
      });
      res.on('end',()=>{
        try{
          let bytes=Buffer.concat(chunks);
          const decompress={gzip:zlib.gunzipSync,br:zlib.brotliDecompressSync,deflate:zlib.inflateSync}[res.headers['content-encoding']];
          if(decompress)bytes=decompress(bytes,{maxOutputLength:4000000});
-         const r=new Response([204,205,304].includes(status)?null:bytes,{status,headers:res.headers});
+         if(options.tyPlaylist&&!bytes.toString('utf8').trimStart().startsWith('#EXTM3U'))throw Error('not a playlist');
+         const r=new Response([204,205,304].includes(status)||method==='HEAD'?null:bytes,{status,headers:res.headers});
          Object.defineProperty(r,'url',{value:u.href});
          resolve(r);
        }catch(e){reject(e)}
@@ -82,7 +122,10 @@ function normalize(s){
    try{
      const url=web(sub.url).href;
      const language=String(sub.language||sub.lang||'und').slice(0,64);
-     subtitles.push({url,language,lang:language,name:String(sub.name||language).slice(0,90),headers:cleanHeaders(sub.headers)});
+     const raw=String(sub.lang||language).toLowerCase().trim();
+     const aliases={'turkish':'tr','tur':'tr','türkçe':'tr','turkce':'tr','english':'en','eng':'en','ingilizce':'en','korean':'ko','kor':'ko','korece':'ko'};
+     const lang=aliases[raw]||raw;
+     subtitles.push({id:'tek-'+subtitles.length,url,language,lang,name:String(sub.name||language).slice(0,90),label:String(sub.name||language).slice(0,90),headers:cleanHeaders(sub.headers),format:typeof sub.format==='string'?sub.format:undefined});
    }catch{}
    if(subtitles.length===1000)break;
  }
@@ -92,10 +135,10 @@ function normalize(s){
  if(s.type==='hls'||s.isHls||/\.m3u8($|\?)/i.test(result.url)){result.type='hls';result.isHls=true;result.format='hls'}
  return result;
 }
-async function resolveOne(args){
+async function resolveOne(args,state={},publish=()=>{}){
  const {engine,compose}=require('./server');
  const id=await mapId(args[0],args[1]);
- let mix=null,budget=640;
+ let mix=null,budget=1200;
  const memo=new Map();
  let memoBytes=0;
  const registry=require('./registry.json');
@@ -107,8 +150,10 @@ async function resolveOne(args){
      return {ok:true,json:async()=>({key:'0'.repeat(48)})};
    }
    if(moduleURLs.has(url))throw Error('not bundled');
-   if(opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return safeFetch(url,opts);
-   const key=JSON.stringify([url,opts?.headers]);
+   const signal=opts?.tyProviderSignal;
+   if(signal?.aborted)throw Error('deadline');
+   if(opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return abortable(safeFetch(url,opts),signal);
+   const key=JSON.stringify([url,[...new Headers(opts?.headers||{}).entries()],!!opts?.tyPlaylist,opts?.redirect||'follow']);
    if(!memo.has(key)){
      memo.set(key,safeFetch(url,opts).then(async r=>{
        const b=Buffer.from(await r.arrayBuffer());
@@ -117,7 +162,7 @@ async function resolveOne(args){
        return {b,status:r.status,headers:r.headers,url:r.url};
      }).catch(e=>{memo.delete(key);throw e}));
    }
-   const {b,status,headers,url:href}=await memo.get(key);
+   const {b,status,headers,url:href}=await abortable(memo.get(key),signal);
    const r=new Response([204,205,304].includes(status)?null:b,{status,headers});
    Object.defineProperty(r,'url',{value:href});return r;
  }
@@ -128,6 +173,15 @@ async function resolveOne(args){
  {codeGeneration:{strings:false,wasm:false}});
  vm.runInContext(engine,ctx,{timeout:4500});
  ctx.TY_SCAN=true;ctx.TY_ORIGIN='https://local.example';
+ state.pin=key=>{ctx.TY_PIN=key};
+ ctx.TY_PROGRESS=rows=>{
+   try{
+     const best=rows.filter(s=>ctx.tyHls(s)).sort((a,b)=>ctx.tyHeight(b)-ctx.tyHeight(a))[0];
+     if(!best)return;
+     const subs=ctx.tyUnique(rows.flatMap(s=>ctx.tySubtitles(s)),t=>t.url+'|'+t.lang+'|'+JSON.stringify(t.headers||{}));
+     publish({stream:normalize({...best,title:'Tek Yayın',isHls:true,headers:ctx.tyHeaders(best),subtitles:subs}),pin:ctx.tyHeaderKey(best)});
+   }catch{}
+ };
  ctx.TY_LIST=ctx.TY_LIST.filter(p=>Object.hasOwn(ctx.TY_PACKED,p.id));
  let rows;
  if(args[1]==='channel'){
@@ -139,21 +193,33 @@ async function resolveOne(args){
  let stats=ctx.TY_STATS;
  if(stats){
    const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
-   stats.calls=640-budget;
+   stats.calls=1200-budget;
+   stats.native=ctx.TY_BASE_COUNTS;
+   stats.manifests=ctx.TY_HLS_PROBED;
    stats.merged=ctx.TY_MIX_STATS;
    stats.subtitles=stream?.subtitles?.length||0;
  }
  return {stats,stream,mix:stream?.url.startsWith('https://local.example/')?mix:null};
 }
 if(require.main===module){
- process.once('message',args=>resolveOne(args).then(result=>process.send(result,()=>process.exit(0))).catch(()=>process.exit(1)));
+ const state={};
+ process.on('message',args=>{
+   if(Array.isArray(args)){
+     resolveOne(args,state,value=>process.send({kind:'progress',value})).then(value=>process.send({kind:'result',value},()=>process.exit(0))).catch(()=>process.exit(1));
+   }else if(typeof args?.pin==='string')state.pin?.(args.pin);
+ });
 }
-function runChild(args){
+function runChild(args,onProgress=()=>{}){
  return new Promise((resolve,reject)=>{
-  const proc=fork(__filename,[],{env:{NODE_ENV:'production',TY_SCAN:process.env.TY_SCAN||''},silent:true,execArgv:['--max-old-space-size=128','--disable-proto=throw']});
+  const proc=fork(__filename,[],{env:{NODE_ENV:'production'},silent:true,execArgv:['--max-old-space-size=128','--disable-proto=throw']});
   proc.stdout.resume();proc.stderr.resume();
-  const timer=setTimeout(()=>proc.kill('SIGKILL'),38000);
-  proc.once('message',value=>{clearTimeout(timer);resolve(value)});
+  const timer=setTimeout(()=>proc.kill('SIGKILL'),44000);
+  proc.on('message',message=>{
+    if(message.kind==='progress'){
+      const value=message.value;
+      onProgress(value.stream,()=>{if(proc.connected)proc.send({pin:value.pin},()=>{})});
+    }else if(message.kind==='result'){clearTimeout(timer);resolve(message.value)}
+  });
   proc.once('error',e=>{clearTimeout(timer);reject(e)});
   proc.once('exit',()=>{clearTimeout(timer);reject(Error('worker'))});
   proc.send(args);
@@ -162,23 +228,33 @@ function runChild(args){
 function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
- return async function lookup(args){
+ function begin(args){
   const key=JSON.stringify(args),now=Date.now();
   const hit=cache.get(key);
-  if(hit&&hit.until>now)return hit.value;
+  if(hit&&hit.until>now)return {final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
   if(now-window>=60000){window=now;calls=0}
   if(inflight.size>=2||calls>=36)throw Error('busy');
   calls++;
-  const job=run(args).then(value=>{
+  let notify,pin,settled=false,pinned=false;
+  const job={latest:null,first:new Promise(resolve=>{notify=resolve}),pinFirst(){pinned=true;pin?.()}};
+  job.final=run(args,(stream,lock)=>{
+    if(!stream||pinned)return;
+    job.latest=stream;pin=lock;
+    if(!settled){settled=true;notify(stream)}
+  }).then(value=>{
     if(value.stream){
      if(cache.size>=64)cache.delete(cache.keys().next().value);
      cache.set(key,{value,until:Date.now()+45000});
     }
     return value;
-  }).finally(()=>inflight.delete(key));
+  }).finally(()=>{if(!settled){settled=true;notify(null)}inflight.delete(key)});
+  job.final.catch(()=>{});
   inflight.set(key,job);
   return job;
- };
+ }
+ async function lookup(args){return begin(args).final}
+ lookup.begin=begin;
+ return lookup;
 }
 module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch};

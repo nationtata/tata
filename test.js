@@ -185,3 +185,38 @@ test('Muxed video variants from independent sources are not combined',async()=>{
  assert.equal(rows[0].url,'https://source-a.example/v.m3u8');
  assert.equal(c.TY_MIX_STATS,null);
 });
+
+test('Late result and alternate subtitle schema are retained in full scan',async()=>{
+ const c=iso(async()=>{throw Error('fixture only')});
+ c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;c.TY_SCAN_MS=600;
+ c.TY_LIST=[{id:'first',source:'anthology',types:['tv']},{id:'late',source:'izlelan',types:['tv']}];
+ c.TY_PACKED.first=(m)=>{m.exports.getStreams=async()=>[{url:'https://fixture.example/first.mp4',quality:'1080p'}]};
+ c.TY_PACKED.late=(m)=>{m.exports.getStreams=async()=>{await new Promise(r=>setTimeout(r,80));return [{url:'https://fixture.example/late.mp4',quality:'720p',subtitleTracks:[{file:'https://fixture.example/tr.vtt',srclang:'tr',label:'Türkçe'}]}]}};
+ const rows=await c.module.exports.getStreams('99','tv',1,1);
+ assert.equal(c.TY_STATS.matched,2);assert.equal(c.TY_STATS.timeouts,0);
+ assert.equal(rows[0].subtitles[0].lang,'tr');
+});
+test('Early first search then final native HLS composition, no second search',async t=>{
+ const {createLookup}=require('./resolver');
+ let finish,locked=false,started=0;
+ const initial={url:'https://fixture.example/first.m3u8',isHls:true,headers:{},subtitles:[]};
+ const lookup=createLookup(async(args,progress)=>{
+   started++;progress(initial,()=>{locked=true});
+   return await new Promise(r=>{finish=r});
+ });
+ process.env.TY_EARLY_MS='0';
+ t.after(()=>delete process.env.TY_EARLY_MS);
+ const srv=http.createServer((req,res)=>handler(req,res,lookup));
+ await new Promise(r=>srv.listen(0,'127.0.0.1',r));
+ t.after(()=>srv.close());
+ const base='http://127.0.0.1:'+srv.address().port;
+ const r=await fetch(base+'/api/3/tv/99/1/1.json');
+ const data=await r.json();assert.equal(data.streams.length,1);assert.equal(data.scan.pending,true);
+ assert(locked);assert.equal(started,1);
+ const playback=fetch(base+new URL(data.streams[0].url).pathname);
+ finish({stream:initial,mix:{videos:[{url:'https://fixture.example/1080.m3u8',res:'1920x1080',captions:[{instream:'CC1',lang:'tr',name:'Turkish'}]},{url:'https://fixture.example/720.m3u8',res:'1280x720'}],audio:[{url:'https://fixture.example/tr.m3u8',lang:'tr'},{url:'https://fixture.example/en.m3u8',lang:'en'}],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr'}]}});
+ const master=await (await playback).text();
+ assert.match(master,/1920x1080/);assert.match(master,/1280x720/);
+ assert.equal((master.match(/TYPE=AUDIO/g)||[]).length,2);assert.match(master,/TYPE=SUBTITLES/);assert.match(master,/TYPE=CLOSED-CAPTIONS/);
+ assert.equal(started,1);
+});

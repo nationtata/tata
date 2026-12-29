@@ -9,7 +9,7 @@ const {parseRoute,createLookup}=require('./resolver');
 const lookup=createLookup();
 const engine=template.replace('/*PACKED*/',()=>pack.js).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
 const counts={anthology:registry.filter(x=>x.source==='anthology').length,izlelan:registry.filter(x=>x.source==='izlelan').length};
-const memory=new Map();
+const memory=new Map(),sessions=new Map();
 function mediaURL(s){
   if(typeof s!=='string'||s.length>4096||/[\s"\\<>\u0000-\u001f]/.test(s))throw Error();
   const u=new URL(s);
@@ -32,13 +32,29 @@ function compose(data){
     }
   }
   renditions(audio,'AUDIO','audio');renditions(subtitles,'SUBTITLES','subs');
+  const ccGroups=new Map(),videoGroups=new Map();
+  for(const v of videos){
+   if(!Array.isArray(v.captions)||!v.captions.length)continue;
+   const caps=v.captions.filter(a=>/^(CC[1-4]|SERVICE[1-9][0-9]?)$/.test(a.instream));
+   if(!caps.length)continue;
+   const key=JSON.stringify(caps.map(a=>[a.instream,a.lang,a.name]));
+   if(!ccGroups.has(key)){
+    const gid='cc'+ccGroups.size;ccGroups.set(key,gid);
+    for(const [i,a] of caps.entries()){
+      const lang=/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(a.lang)?a.lang:'und';
+      const name=String(a.name||lang).replace(/[^a-zA-Z0-9 ._()-]/g,'').slice(0,48)||lang;
+      list.push('#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="'+gid+'",NAME="'+name+' '+(i+1)+'",LANGUAGE="'+lang+'",INSTREAM-ID="'+a.instream+'",DEFAULT=NO,AUTOSELECT=YES');
+    }
+   }
+   videoGroups.set(v,ccGroups.get(key));
+  }
   for(const v of videos){
     const res=/^\d{2,5}x\d{2,5}$/.test(v.res)?',RESOLUTION='+v.res:'';
     const bw=Number(v.bw);
     const codecs=/^[a-zA-Z0-9.,-]{1,180}$/.test(v.codecs)?',CODECS="'+v.codecs+'"':'';
     const range=/^(SDR|PQ|HLG)$/.test(v.range)?',VIDEO-RANGE='+v.range:'';
     const fps=/^\d{1,3}(\.\d{1,3})?$/.test(v.fps)?',FRAME-RATE='+v.fps:'';
-    list.push('#EXT-X-STREAM-INF:BANDWIDTH='+(Number.isInteger(bw)&&bw>0&&bw<1e9?bw:4000000)+res+codecs+range+fps+(audio.length?',AUDIO="audio"':'')+(subtitles.length?',SUBTITLES="subs"':''),mediaURL(v.url));
+    list.push('#EXT-X-STREAM-INF:BANDWIDTH='+(Number.isInteger(bw)&&bw>0&&bw<1e9?bw:4000000)+res+codecs+range+fps+(audio.length?',AUDIO="audio"':'')+(subtitles.length?',SUBTITLES="subs"':'') +(videoGroups.has(v)?',CLOSED-CAPTIONS="'+videoGroups.get(v)+'"':v.cc==='NONE'?',CLOSED-CAPTIONS=NONE':''),mediaURL(v.url));
   }
   return list.join('\n')+'\n';
 }
@@ -49,8 +65,8 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v[34]\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v[345]\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
  if(route.startsWith('/api/3/')){
@@ -58,8 +74,11 @@ function handler(req,res,resolve=lookup){
    if(!args)return send(400,'{"streams":[]}');
    if(req.method==='HEAD')return send(200,'');
    const start=Date.now();
-   resolve(args).then(({stream,mix,stats})=>{
-     if(stats)console.log('scan',JSON.stringify(stats));
+   function finalResult({stream,mix,stats}){
+     if(stats){
+       const {providers,...summary}=stats;
+       console.log('scan',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}));
+     }
      if(stream&&mix){
        const playlist=compose(mix);
        if(memory.size>=512)memory.delete(memory.keys().next().value);
@@ -69,7 +88,53 @@ function handler(req,res,resolve=lookup){
      }
      console.log('lookup',args[1],stream?'match':'empty',Date.now()-start);
      return send(200,JSON.stringify({streams:stream?[stream]:[],scan:stats||undefined}));
-   }).catch(e=>{console.log('lookup',args[1],'failed',Date.now()-start);send(e.message==='busy'?503:502,'{"streams":[]}')});
+   }
+   async function respond(){
+    if(!resolve.begin||args[1]==='channel')return finalResult(await resolve(args));
+    const job=resolve.begin(args);
+    let timer;
+    const earlyMs=Number(process.env.TY_EARLY_MS||7500);
+    let result;
+    try{
+      result=await Promise.race([job.final.then(value=>({value})),job.first.then(stream=>{
+        if(!stream)return job.final.then(value=>({value}));
+        return new Promise(resolve=>{timer=setTimeout(()=>resolve({early:job.latest||stream}),Math.max(0,earlyMs-(Date.now()-start)))});
+      })]);
+    }finally{if(timer)clearTimeout(timer)}
+    if(result.value)return finalResult(result.value);
+    const initial=result.early;
+    job.pinFirst();
+    if(sessions.size>=256)sessions.delete(sessions.keys().next().value);
+    const token=crypto.randomBytes(24).toString('hex');
+    sessions.set(token,{job,initial,until:Date.now()+14400000,play:null});
+    console.log('lookup',args[1],'early',Date.now()-start);
+    job.final.then(({stats})=>{
+     if(stats){const {providers,...summary}=stats;console.log('scan-complete',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}))}
+    }).catch(()=>{});
+    return send(200,JSON.stringify({streams:[{...initial,url:origin+'/v2/session/'+token+'.m3u8',type:'hls',format:'hls',isHls:true}],scan:{pending:true}}));
+   }
+   respond().catch(e=>{console.log('lookup',args[1],'failed',Date.now()-start);send(e.message==='busy'?503:502,'{"streams":[]}')});
+   return;
+ }
+ const session=/^\/v2\/session\/([0-9a-f]{48})\.m3u8$/.exec(route);
+ if(session){
+   const entry=sessions.get(session[1]);
+   if(!entry||entry.until<Date.now())return send(410,'{}');
+   if(req.method==='HEAD')return send(200,'','application/vnd.apple.mpegurl');
+   if(!entry.play)entry.play=(async()=>{
+     let timer,final;
+     try{final=await Promise.race([entry.job.final,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),12000)})])}catch{}finally{if(timer)clearTimeout(timer)}
+     const key=s=>JSON.stringify(Object.entries(s?.headers||{}).map(([k,v])=>[k.toLowerCase(),v]).sort((a,b)=>a[0].localeCompare(b[0])));
+     if(final?.stream&&key(final.stream)===key(entry.initial)){
+       if(final.mix)return {playlist:compose(final.mix)};
+       if(final.stream.isHls)return {url:mediaURL(final.stream.url)};
+     }
+     return {url:mediaURL(entry.initial.url)};
+   })();
+   entry.play.then(plan=>{
+      if(plan.playlist)return send(200,plan.playlist,'application/vnd.apple.mpegurl');
+      res.writeHead(307,{'Location':plan.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end();
+   }).catch(()=>send(502,'{}'));
    return;
  }
  if(route==='/')return send(200,'Tek Yayın '+manifest.version+'\nNuvio Plugin\n'+origin+'/manifest.json\n','text/plain; charset=utf-8');
@@ -82,7 +147,7 @@ function handler(req,res,resolve=lookup){
  send(404,'{}');
 }
 if(require.main===module){
-  setInterval(()=>{for(const [k,v] of memory)if(v.until<Date.now())memory.delete(k)},60000).unref();
+  setInterval(()=>{for(const [k,v] of memory)if(v.until<Date.now())memory.delete(k);for(const [k,v] of sessions)if(v.until<Date.now())sessions.delete(k)},60000).unref();
   http.createServer(handler).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Tek Yayın',manifest.version,counts));
 }
 module.exports={handler,compose,code,engine};
