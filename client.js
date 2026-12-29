@@ -1,4 +1,4 @@
-// Tek Yayın 0.5.1 • Nuvio Full. Single request, no local provider evaluation.
+// Tek Yayın 0.5.2 • Nuvio Full. Single request, no local provider evaluation.
 var TY_API = '__ORIGIN__/api/3/';
 async function getStreams(id,type,season,episode) {
   if (id && typeof id==='object') {
@@ -35,11 +35,11 @@ async function getStreams(id,type,season,episode) {
 async function readResult(route){
   try{
     var r=await fetch(TY_API+route+'.json',{headers:{Accept:'application/json'}});
-    if(!r.ok){console.log('Tek Yayin 0.5.1 HTTP '+r.status);return []}
+    if(!r.ok){console.log('Tek Yayin 0.5.2 HTTP '+r.status);return []}
     var data=await r.json(),s=data&&data.streams&&data.streams[0];
     if(!s||typeof s.url!=='string'||!/^https:\/\//i.test(s.url))return [];
     return [s];
-  }catch(e){console.log('Tek Yayin 0.5.1 network error');return []}
+  }catch(e){console.log('Tek Yayin 0.5.2 network error');return []}
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};
 if(typeof globalThis!=='undefined')globalThis.getStreams=getStreams;

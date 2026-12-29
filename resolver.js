@@ -191,10 +191,10 @@ async function resolveOne(args,state={},publish=()=>{}){
  function publishBest(){
    const options=[...checked.values()];
    if(!options.length)return;
-   options.sort((a,b)=>ctx.tyAudioScore(b.s,b.audio)-ctx.tyAudioScore(a.s,a.audio)||b.video.length-a.video.length||ctx.tyCompare(a.s,b.s));
+   options.sort((a,b)=>ctx.tyAudioScore(b.s,b.audio)-ctx.tyAudioScore(a.s,a.audio)||ctx.tyQualityProfile(b.video).length-ctx.tyQualityProfile(a.video).length||ctx.tyCompare(a.s,b.s));
    const best=options[0].s;
    const subs=ctx.tyUnique(latestRows.flatMap(s=>ctx.tySubtitles(s)),t=>t.url+'|'+t.lang+'|'+JSON.stringify(t.headers||{}));
-   try{publish({stream:normalize({...best,title:'Tek Yayın',isHls:true,headers:ctx.tyHeaders(best),subtitles:subs}),pin:''})}catch{}
+   try{publish({stream:normalize({...best,title:'Tek Yayın',isHls:true,headers:ctx.tyHeaders(best),subtitles:subs}),profile:ctx.tyNativeProfile(options[0]),pin:''})}catch{}
  }
  function pump(){
    const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.tyCompare(a,b));
@@ -245,7 +245,7 @@ function runChild(args,onProgress=()=>{}){
   proc.on('message',message=>{
     if(message.kind==='progress'){
       const value=message.value;
-      onProgress(value.stream,()=>{if(proc.connected)proc.send({pin:value.pin},()=>{})});
+      onProgress(value.stream,()=>{if(proc.connected)proc.send({pin:value.pin},()=>{})},value.profile);
     }else if(message.kind==='result'){clearTimeout(timer);resolve(message.value)}
   });
   proc.once('error',e=>{clearTimeout(timer);reject(e)});
@@ -265,10 +265,10 @@ function createLookup(run=runChild){
   if(inflight.size>=2||calls>=36)throw Error('busy');
   calls++;
   let notify,pin,settled=false,pinned=false;
-  const job={latest:null,first:new Promise(resolve=>{notify=resolve}),pinFirst(){pinned=true;pin?.()}};
-  job.final=run(args,(stream,lock)=>{
+  const job={latest:null,latestProfile:null,first:new Promise(resolve=>{notify=resolve}),pinFirst(){pinned=true;pin?.()}};
+  job.final=run(args,(stream,lock,profile)=>{
     if(!stream||pinned)return;
-    job.latest=stream;pin=lock;
+    job.latest=stream;job.latestProfile=profile;pin=lock;
     if(!settled){settled=true;notify(stream)}
   }).then(value=>{
     if(value.stream){

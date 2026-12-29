@@ -1,6 +1,6 @@
-# Tek Yayın 0.5.1
+# Tek Yayın 0.5.2
 
-Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v51/manifest.json
+Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v52/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.
 Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin sonuçlarını değiştirmez.
 
@@ -18,9 +18,9 @@ Sunucu sadece izinli içeriklerin oynatılması için kullanılmalıdır.
 
 ## Birleştirme
 
-Tüm dönen adayların dış altyazıları alınır. Aynı sağlayıcının birden fazla HLS varyantı korunur.
+Tüm dönen adayların Türkçe dış altyazıları alınır. 720p, 1080p ve 2160p varsa düşük kaliteler elenir; bunlar yoksa 480p ve 360p korunur. Uygun HLS masterlarda yerleşik Türkçe altyazılar ve orijinal dil/Türkçe sesler korunur. Aynı sağlayıcının birden fazla HLS varyantı korunur.
 Uyumlu HTTPS HLS video, ayrı ses ve WebVTT altyazı listeleri aynı master listede birleştirilebilir.
-Farklı HTTP istek başlıkları, şifreli veya farklı zaman çizelgeli parçalar birleştirilmez. Native closed-caption grupları birleşmiş master içinde korunur. Orijinal dil doğrulanırsa, birleşen sesler Türkçe ve orijinal dil ile sınırlandırılır. Doğrudan native masterın kendi sesleri korunur. Farklı kaynaklardan geç gelen dış altyazıların ilk cevapta oynatıcıya aktarılması garanti değildir. Ücretsiz Render soğuk başlangıcı ayrıca zaman alabilir.
+Farklı HTTP istek başlıkları, şifreli veya farklı zaman çizelgeli parçalar birleştirilmez. Native closed-caption grupları birleşmiş master içinde korunur. Orijinal dil doğrulanırsa, birleşen sesler Türkçe ve orijinal dil ile sınırlandırılır. Doğrudan native masterın içindeki fiziksel olarak gömülü sesleri otomatik ayrıştırmak henüz desteklenmez. Farklı kaynaklardan geç gelen dış altyazıların ilk cevapta oynatıcıya aktarılması garanti değildir. Ücretsiz Render soğuk başlangıcı ayrıca zaman alabilir.
 Segment sınırlarının uyuşması farklı kurguların birebir aynı olduğunu kanıtlamaz.
 Birleştirme başarısızsa mevcut tek bir yayın döndürülür.
 Sunucu medya dosyalarını aktarmadığı için cihazın CDN bağlantılarına erişebilmesi gerekir.

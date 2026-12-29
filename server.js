@@ -27,7 +27,7 @@ function compose(data){
       const lang=/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})?$/.test(a.lang)?a.lang:'und';
       const name=String(a.name||lang).replace(/[^a-zA-Z0-9 ._()çÇğĞİıöÖşŞüÜ-]/g,'').slice(0,48)||lang;
       const channels=type==='AUDIO'&&/^[0-9]{1,2}(\/[A-Z0-9]+)?$/.test(a.channels)?',CHANNELS="'+a.channels+'"':'';
-      list.push('#EXT-X-MEDIA:TYPE='+type+',GROUP-ID="'+group+'",NAME="'+name+' '+(i+1)+'",LANGUAGE="'+lang+'",DEFAULT='+(i===(preferred<0&&type==='AUDIO'?0:preferred)?'YES':'NO')+',AUTOSELECT='+(languages.has(lang)?'NO':'YES')+channels+',URI="'+mediaURL(a.url)+'"');
+      list.push('#EXT-X-MEDIA:TYPE='+type+',GROUP-ID="'+group+'",NAME="'+name+' '+(i+1)+'",LANGUAGE="'+lang+'",DEFAULT='+(i===(preferred<0&&type==='AUDIO'?0:preferred)?'YES':'NO')+',AUTOSELECT='+(languages.has(lang)?'NO':'YES')+channels+(type==='AUDIO'&&data.native===true&&a.inband===true?'':',URI="'+mediaURL(a.url)+'"'));
       languages.add(lang);
     }
   }
@@ -58,6 +58,14 @@ function compose(data){
   }
   return list.join('\n')+'\n';
 }
+function renderedStream(stream,mix){
+ if(!stream||!mix)return stream;
+ const playlist=compose(mix);
+ if(memory.size>=512)memory.delete(memory.keys().next().value);
+ const key=crypto.randomBytes(24).toString('hex');
+ memory.set(key,{playlist,until:Date.now()+14400000});
+ return {...stream,url:origin+'/v1/play/'+key+'.m3u8',type:'hls',format:'hls',isHls:true};
+}
 function handler(req,res,resolve=lookup){
  const route=req.url.split('?')[0];
  function send(status,content,ct='application/json; charset=utf-8'){
@@ -65,8 +73,8 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v(?:[345]|51)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v(?:[345]|51|52)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
  if(route.startsWith('/api/3/')){
@@ -79,13 +87,7 @@ function handler(req,res,resolve=lookup){
        const {providers,...summary}=stats;
        console.log('scan',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}));
      }
-     if(stream&&mix){
-       const playlist=compose(mix);
-       if(memory.size>=512)memory.delete(memory.keys().next().value);
-       const key=crypto.randomBytes(24).toString('hex');
-       memory.set(key,{playlist,until:Date.now()+14400000});
-       stream={...stream,url:origin+'/v1/play/'+key+'.m3u8',type:'hls',format:'hls',isHls:true};
-     }
+     stream=renderedStream(stream,mix);
      console.log('lookup',args[1],stream?'match':'empty',Date.now()-start);
      return send(200,JSON.stringify({streams:stream?[stream]:[],scan:stats||undefined}));
    }
@@ -102,7 +104,8 @@ function handler(req,res,resolve=lookup){
       })]);
     }finally{if(timer)clearTimeout(timer)}
     if(result.value)return finalResult(result.value);
-    const initial=result.early;
+    let initial=result.early;
+    try{initial=renderedStream(initial,job.latestProfile)}catch(e){console.log('profile fallback direct')}
     console.log('lookup',args[1],'early-direct',Date.now()-start);
     job.final.then(({stats})=>{
      if(stats){const {providers,...summary}=stats;console.log('scan-complete',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}))}

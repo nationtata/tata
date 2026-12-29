@@ -183,13 +183,76 @@ function tyCompare(a,b){
 function tyAllowedAudio(tracks,original){
  if(!tracks.length)return tracks;
  var wanted=tyLang(original);
- // Only remove languages when the original audio language is known or explicitly labelled.
- if(!wanted&&!tracks.some(a=>tyLang(a.lang)==='original'||tyLang(a.name)==='original'))return tracks;
- var selected=tracks.filter(a=>{
-  var lang=tyLang(a.lang)||tyLang(a.name);
-  return lang==='tr'||lang==='original'||wanted&&lang===wanted;
- });
- return selected;
+ var tagged=tracks.map(t=>({t,lang:tyLang(t.lang)||tyLang(t.name)}));
+ // If the original language is unknown, use an explicitly original track
+ // or the single/default declared non-Turkish language, without inventing one.
+ if(!wanted){
+   var declared=tagged.find(x=>x.lang==='original');
+   var others=tagged.filter(x=>x.lang&&x.lang!=='tr');
+   wanted=declared?'original':new Set(others.map(x=>x.lang)).size===1?others[0]?.lang:others.find(x=>x.t.preferred)?.lang;
+ }
+ var selected=new Map();
+ for(var x of tagged){
+   var lang=x.lang==='original'&&wanted?wanted:x.lang;
+   if(lang!=='tr'&&(!wanted||lang!==wanted))continue;
+   var score=Number(x.t.preferred)*10+(parseInt(x.t.channels,10)||0);
+   if(!selected.has(lang)||score>selected.get(lang).score)selected.set(lang,{t:x.t,score});
+ }
+ return Array.from(selected.values(),x=>x.t);
+}
+function tyResolution(v){
+ var m=/x(\d+)$/i.exec(v.res||'');return m?+m[1]:tyHeight(v);
+}
+function tyQualityProfile(videos){
+ var high=videos.filter(v=>[720,1080,2160].includes(tyResolution(v)));
+ if(high.length)return high;
+ var low=videos.filter(v=>[480,360].includes(tyResolution(v)));
+ return low.length?low:videos;
+}
+function tyTurkish(a){
+ return [a.lang,a.language,a.name,a.label,a.srclang].some(x=>tyLang(x)==='tr');
+}
+function tyOutputAudio(a,source){
+ var original=tyLang(TY_GLOBAL.TY_ORIGINAL_LANG||source?.originalLanguage||source?.original_language);
+ var lang=tyLang(a.lang)||tyLang(a.name);
+ if(lang==='original'&&original)lang=original;
+ var name=lang==='tr'?(original==='tr'?'Türkçe (Orijinal)':'Türkçe Dublaj'):original&&lang===original?'Orijinal':a.name;
+ return {url:a.url||undefined,inband:!a.url,lang:lang||a.lang,name,channels:a.channels,preferred:original?lang===original:a.preferred};
+}
+function tyAudioProfile(tracks,original){
+ return tyAllowedAudio(tracks,original);
+}
+function tyNativeProfile(g){
+ if(!g||!g.master||g.encrypted||g.variables)return null;
+ var videos=tyQualityProfile(g.video);
+ if(!videos.length)return null;
+ var audioGroups=new Set(videos.map(v=>v.group||''));
+ var subGroups=new Set(videos.map(v=>v.sub||''));
+ // A single native group can be preserved without changing the association
+ // of a video rendition with its audio and subtitle tracks.
+ if(audioGroups.size!==1||subGroups.size!==1)return null;
+ var group=videos[0].group,sub=videos[0].sub;
+ var audio=g.audio.filter(a=>a.group===group);
+ var subs=g.subtitles.filter(a=>a.group===sub);
+ var filteredAudio=tyAudioProfile(audio,TY_GLOBAL.TY_ORIGINAL_LANG||g.s.originalLanguage||g.s.original_language);
+ var filteredSubs=subs.filter(tyTurkish);
+ if(group&&(!audio.length||!filteredAudio.length))return null;
+ if(filteredAudio.some(a=>a.url&&!tyHttps(a.url))||filteredSubs.some(a=>!tyHttps(a.url))||videos.some(v=>!tyHttps(v.url)))return null;
+ var capsChanged=videos.some(v=>g.captions.some(a=>a.group===v.cc&&!tyTurkish(a)));
+ if(videos.length===g.video.length&&audio.length===filteredAudio.length&&subs.length===filteredSubs.length&&!capsChanged)return null;
+ return {native:true,
+   videos:videos.map(v=>({url:v.url,bw:v.bw,res:v.res,codecs:v.codecs,range:v.range,fps:v.fps,cc:v.cc,captions:g.captions.filter(a=>a.group===v.cc&&tyTurkish(a))})),
+   audio:filteredAudio.map(a=>tyOutputAudio(a,g.s)),
+   subtitles:filteredSubs.map(a=>({url:a.url,lang:'tr',name:a.name,preferred:a.preferred}))
+ };
+}
+async function tySubmitProfile(payload,base){
+ if(!payload)return null;
+ var r=await fetch(TY_ORIGIN+'/v1/mix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ if(!r.ok)return null;
+ var key=(await r.json()).key;
+ if(!/^[a-f0-9]{48}$/.test(key))return null;
+ return {url:TY_ORIGIN+'/v1/play/'+key+'.m3u8',audio:payload.audio.length,video:payload.videos.length,subtitles:payload.subtitles.length,base};
 }
 var TY_PROBES=new Map(),TY_PROBE_OK=new Map();
 async function tyProbeHls(s){
@@ -200,7 +263,7 @@ async function tyProbeHls(s){
   if(!response.ok)return null;
   var body=(await response.text()).trim();
   if(!body.startsWith('#EXTM3U'))return null;
-  var parsed=tyMaster(response.url||s.url,body),timeline=tyTimeline(body);
+  var parsed=tyMaster(response.url||s.url,body),timeline=tyTimeline(body),master=parsed.video.length>0;
   if(!parsed.video.length){
    if(!/#EXTINF:[0-9.]+/.test(body)||!body.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')))return null;
    parsed.video=[{url:s.url,bw:0,res:tyHeightRes(s),timeline}];
@@ -228,7 +291,7 @@ async function tyProbeHls(s){
    });
    if(!checks.length)return null;
   }
-  return {s,video:parsed.video,audio:parsed.audio,subtitles:parsed.subtitles,captions:parsed.captions,encrypted:/#EXT-X-(?:SESSION-KEY|KEY)/.test(body)};
+  return {s,video:parsed.video,audio:parsed.audio,subtitles:parsed.subtitles,captions:parsed.captions,master,variables:/#EXT-X-DEFINE:/.test(body),encrypted:/#EXT-X-(?:SESSION-KEY|KEY)/.test(body)};
  })().catch(()=>null);
  TY_PROBES.set(key,task);task.then(result=>{if(result)TY_PROBE_OK.set(key,result)});
  return task;
@@ -241,7 +304,7 @@ async function tyMix(candidates,until){
  var groups=await tyPool(choices.sort(tyCompare),24,until,tyProbeHls);
  groups=tyUnique(groups.concat(choices.map(s=>TY_PROBE_OK.get(s.url+'|'+tyHeaderKey(s))).filter(Boolean)),g=>g.s.url+'|'+tyHeaderKey(g.s));
  TY_GLOBAL.TY_VALID_HLS=groups.filter(g=>g.video.length).map(g=>g.s);
- TY_GLOBAL.TY_NATIVE_COUNTS=groups.map(g=>({s:g.s,video:g.video.length,audio:g.audio.length,subtitles:g.subtitles.length,audioTracks:g.audio}));
+ TY_GLOBAL.TY_NATIVE_COUNTS=groups.map(g=>({s:g.s,video:tyQualityProfile(g.video).length,audio:g.audio.length,subtitles:g.subtitles.filter(tyTurkish).length,audioTracks:g.audio}));
  TY_GLOBAL.TY_HLS_PROBED=groups.length;
  var partitions=new Map();
  for(var g of groups){
@@ -252,7 +315,7 @@ async function tyMix(candidates,until){
    // Missing URI means muxed audio, so leave that native master intact.
    if(v.group&&(!as.length||as.some(a=>!tyHttps(a.url))))continue;
    var ss=g.subtitles.filter(a=>a.group===v.sub&&tyHttps(a.url));
-   v.captions=g.captions.filter(a=>v.cc&&a.group===v.cc);
+   v.captions=g.captions.filter(a=>v.cc&&a.group===v.cc&&tyTurkish(a));
    if(v.sub&&!ss.length)continue;
    // When audio is embedded, switching to another source could change the
    // dub and track layout with picture quality. Preserve a native master.
@@ -285,18 +348,18 @@ async function tyMix(candidates,until){
   // For audio renditions from one native master, preserve the declared group.
   for(var reference of videos){
    if(!reference.timeline)continue;
-   var vv=tyUnique(videos.filter(v=>all.includes(v)&&tyAligned(reference.timeline,v.timeline)),v=>(v.res||v.url)+'|'+(v.codecs||'')+'|'+(v.range||''));
+   var vv=tyQualityProfile(tyUnique(videos.filter(v=>all.includes(v)&&tyAligned(reference.timeline,v.timeline)),v=>(v.res||v.url)+'|'+(v.codecs||'')+'|'+(v.range||'')));
    var aa=tyAllowedAudio(audio.filter(a=>all.includes(a)&&tyAligned(reference.timeline,a.timeline)),TY_GLOBAL.TY_ORIGINAL_LANG||part[0].g.s.originalLanguage||part[0].g.s.original_language);
-   var ss=subtitles.filter(a=>all.includes(a)&&Math.abs(reference.timeline.at(-1)-a.timeline.at(-1))<=0.25);
+   var ss=subtitles.filter(a=>tyTurkish(a)&&all.includes(a)&&Math.abs(reference.timeline.at(-1)-a.timeline.at(-1))<=0.25);
    var chosen=part.find(x=>x.v===reference);
    if(!vv.length||reference.group&&!aa.some(a=>chosen.as.includes(a)))continue;
-   if(chosen.ss.length&&!ss.some(a=>chosen.ss.includes(a)))continue;
+   if(chosen.ss.some(tyTurkish)&&!ss.some(a=>chosen.ss.includes(a)))continue;
    // Do not replace an original master with a smaller subset of its native tracks.
-   if(chosen.g.video.some(v=>v.group===reference.group&&!vv.some(x=>x.url===v.url)))continue;
+   if(tyQualityProfile(chosen.g.video).some(v=>v.group===reference.group&&tyQualityProfile(videos).includes(v)&&!vv.some(x=>x.url===v.url)))continue;
    if(tyAllowedAudio(chosen.as,TY_GLOBAL.TY_ORIGINAL_LANG||chosen.g.s.originalLanguage||chosen.g.s.original_language).some(a=>!aa.some(x=>x.url===a.url)))continue;
-   if(chosen.ss.some(a=>!ss.some(x=>x.url===a.url)))continue;
+   if(chosen.ss.filter(tyTurkish).some(a=>!ss.some(x=>x.url===a.url)))continue;
    var score=vv.length*3+aa.length*4+ss.length+tyAudioScore(chosen.g.s,aa);
-   var initial=chosen.g.video.length*3+chosen.as.length*4+chosen.ss.length+tyAudioScore(chosen.g.s,chosen.as);
+   var initial=tyQualityProfile(chosen.g.video).length*3+tyAudioProfile(chosen.as,TY_GLOBAL.TY_ORIGINAL_LANG).length*4+chosen.ss.filter(tyTurkish).length+tyAudioScore(chosen.g.s,chosen.as);
    if(score<=initial)continue;
    options.push({score,vv,aa,ss,chosen});
   }
@@ -304,8 +367,8 @@ async function tyMix(candidates,until){
  options.sort((a,b)=>b.score-a.score);
  var best=options[0];if(!best)return null;
  var payload={videos:best.vv.map(v=>({url:v.url,bw:v.bw,res:v.res,codecs:v.codecs,range:v.range,fps:v.fps,cc:v.cc,captions:v.captions})),
-  audio:best.aa.map(a=>({url:a.url,name:a.name,lang:a.lang,channels:a.channels,preferred:a.preferred})),
-  subtitles:best.ss.map(a=>({url:a.url,name:a.name,lang:a.lang,preferred:a.preferred}))};
+  audio:best.aa.map(a=>tyOutputAudio(a,best.chosen.g.s)),
+  subtitles:best.ss.map(a=>({url:a.url,name:a.name,lang:'tr',preferred:a.preferred}))};
  var r=await fetch(TY_ORIGIN+'/v1/mix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
  if(!r.ok)return null;
  var key=(await r.json()).key;
@@ -324,8 +387,8 @@ function tySubtitles(s){
    var url=t.url||t.file||t.src||t.href;
    if(url&&typeof url==='object')url=url.url||url.href;
    if(!tyHttps(url))continue;
-   var lang=t.language||t.lang||t.srclang||t.label||'und';
-   list.push({url,lang,language:lang,name:t.name||t.label||lang,headers:t.headers||s.subtitleHeaders||{},format:t.format||t.type});
+   if(!tyTurkish(t))continue;
+   list.push({url,lang:'tr',language:'Turkish',name:t.name||t.label||'Türkçe',headers:t.headers||s.subtitleHeaders||{},format:t.format||t.type});
   }
  }
  return list;
@@ -337,8 +400,8 @@ async function tyMerge(rows,until){
  for(var s of rows)for(var t of tySubtitles(s)){
   if(typeof t==='string')t={url:t};
   if(!t||!tyHttps(t.url))continue;
-  var lang=t.language||t.lang||t.label||'und';
-  subs.push({id:'tek-'+subs.length,url:t.url,lang:lang,language:lang,name:t.name||t.label||lang,headers:t.headers,format:t.format});
+  var lang=t.lang||'tr';
+  subs.push({id:'tek-'+subs.length,url:t.url,lang:lang,language:'Turkish',name:t.name||t.label||lang,headers:t.headers,format:t.format});
  }
  subs=tyUnique(subs,t=>t.url+'|'+t.lang+'|'+JSON.stringify(t.headers||{}));
  var list=tyUnique(rows,s=>s.url+'|'+tyHeaderKey(s)).sort((a,b)=>(tyHls(b)-tyHls(a))||tyCompare(a,b));
@@ -349,6 +412,7 @@ async function tyMerge(rows,until){
   var nativeChoices=TY_GLOBAL.TY_NATIVE_COUNTS.filter(x=>x.video);
   nativeChoices.sort((a,b)=>tyAudioScore(b.s,b.audioTracks)-tyAudioScore(a.s,a.audioTracks)||(b.audio*4+b.video*2+b.subtitles)-(a.audio*4+a.video*2+a.subtitles)||tyCompare(a.s,b.s));
   best=nativeChoices[0].s;
+  try{mix=await tySubmitProfile(tyNativeProfile(TY_PROBE_OK.get(best.url+'|'+tyHeaderKey(best))),best)}catch(e){}
  }
  if(TY_GLOBAL.TY_VERIFY_CHILD&&!mix&&!TY_GLOBAL.TY_VALID_HLS.length&&tyHls(best)){
    var direct=list.find(s=>!tyHls(s));

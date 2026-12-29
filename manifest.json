@@ -1,7 +1,7 @@
 {
   "name":"Tek Yayın",
-  "version":"0.5.1",
+  "version":"0.5.2",
   "author":"nationtata",
   "description":"Anthology ve İzlelan • Ortak kaynak araması ve tek yayın",
-  "scrapers":[{"id":"tek_yayin_nationtata","name":"Tek Yayın","version":"0.5.1","filename":"providers/tekyayin-051.js","supportedTypes":["movie","tv","series","channel"],"enabled":true,"formats":["hls","m3u8","mp4","mkv"]}]
+  "scrapers":[{"id":"tek_yayin_nationtata","name":"Tek Yayın","version":"0.5.2","filename":"providers/tekyayin-052.js","supportedTypes":["movie","tv","series","channel"],"enabled":true,"formats":["hls","m3u8","mp4","mkv"]}]
 }
