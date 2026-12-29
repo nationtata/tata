@@ -196,12 +196,12 @@ test('Late result and alternate subtitle schema are retained in full scan',async
  assert.equal(c.TY_STATS.matched,2);assert.equal(c.TY_STATS.timeouts,0);
  assert.equal(rows[0].subtitles[0].lang,'tr');
 });
-test('Early first search then final native HLS composition, no second search',async t=>{
+test('Early first search returns the original source and final result remains cached',async t=>{
  const {createLookup}=require('./resolver');
- let finish,locked=false,started=0;
- const initial={url:'https://fixture.example/first.m3u8',isHls:true,headers:{},subtitles:[]};
+ let finish,started=0;
+ const initial={url:'https://fixture.example/first.m3u8',isHls:true,headers:{Referer:'https://fixture.example/'},subtitles:[]};
  const lookup=createLookup(async(args,progress)=>{
-   started++;progress(initial,()=>{locked=true});
+   started++;progress(initial,()=>{});
    return await new Promise(r=>{finish=r});
  });
  process.env.TY_EARLY_MS='0';
@@ -212,11 +212,29 @@ test('Early first search then final native HLS composition, no second search',as
  const base='http://127.0.0.1:'+srv.address().port;
  const r=await fetch(base+'/api/3/tv/99/1/1.json');
  const data=await r.json();assert.equal(data.streams.length,1);assert.equal(data.scan.pending,true);
- assert(locked);assert.equal(started,1);
- const playback=fetch(base+new URL(data.streams[0].url).pathname);
+ assert.equal(data.streams[0].url,initial.url);assert.equal(data.streams[0].headers.Referer,initial.headers.Referer);
+ assert.equal(started,1);
  finish({stream:initial,mix:{videos:[{url:'https://fixture.example/1080.m3u8',res:'1920x1080',captions:[{instream:'CC1',lang:'tr',name:'Turkish'}]},{url:'https://fixture.example/720.m3u8',res:'1280x720'}],audio:[{url:'https://fixture.example/tr.m3u8',lang:'tr'},{url:'https://fixture.example/en.m3u8',lang:'en'}],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr'}]}});
- const master=await (await playback).text();
+ await lookup(['99','tv',1,1]);
+ const final=await (await fetch(base+'/api/3/tv/99/1/1.json')).json();
+ const master=await (await fetch(base+new URL(final.streams[0].url).pathname)).text();
  assert.match(master,/1920x1080/);assert.match(master,/1280x720/);
  assert.equal((master.match(/TYPE=AUDIO/g)||[]).length,2);assert.match(master,/TYPE=SUBTITLES/);assert.match(master,/TYPE=CLOSED-CAPTIONS/);
  assert.equal(started,1);
+});
+test('Original language and Turkish retained; nonmatching languages removed',()=>{
+ const c=iso();
+ const tracks=[{lang:'ko'},{lang:'tr'},{lang:'en'},{lang:'ja'}];
+ assert.deepEqual(Array.from(c.tyAllowedAudio(tracks,'ko'),x=>x.lang),['ko','tr']);
+ assert.deepEqual(Array.from(c.tyAllowedAudio(tracks,'en'),x=>x.lang),['tr','en']);
+ assert.equal(c.tyLang('Turkish'),'tr');
+});
+test('A broken child manifest does not pass playable source verification',async()=>{
+ const c=iso(async(url)=>{
+   if(url.endsWith('/master.m3u8'))return {ok:true,text:async()=> '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=950000,RESOLUTION=1920x1080\nchild.m3u8'};
+   return {ok:true,text:async()=> '<html>failure</html>'};
+ });
+ c.TY_VERIFY_CHILD=true;
+ const result=await c.tyProbeHls({url:'https://fixture.example/master.m3u8',quality:'1080p'});
+ assert.equal(result,null);
 });

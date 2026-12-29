@@ -65,8 +65,8 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v[345]\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v(?:[345]|51)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
  if(route.startsWith('/api/3/')){
@@ -103,15 +103,11 @@ function handler(req,res,resolve=lookup){
     }finally{if(timer)clearTimeout(timer)}
     if(result.value)return finalResult(result.value);
     const initial=result.early;
-    job.pinFirst();
-    if(sessions.size>=256)sessions.delete(sessions.keys().next().value);
-    const token=crypto.randomBytes(24).toString('hex');
-    sessions.set(token,{job,initial,until:Date.now()+14400000,play:null});
-    console.log('lookup',args[1],'early',Date.now()-start);
+    console.log('lookup',args[1],'early-direct',Date.now()-start);
     job.final.then(({stats})=>{
      if(stats){const {providers,...summary}=stats;console.log('scan-complete',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}))}
     }).catch(()=>{});
-    return send(200,JSON.stringify({streams:[{...initial,url:origin+'/v2/session/'+token+'.m3u8',type:'hls',format:'hls',isHls:true}],scan:{pending:true}}));
+    return send(200,JSON.stringify({streams:[initial],scan:{pending:true}}));
    }
    respond().catch(e=>{console.log('lookup',args[1],'failed',Date.now()-start);send(e.message==='busy'?503:502,'{"streams":[]}')});
    return;
@@ -132,8 +128,8 @@ function handler(req,res,resolve=lookup){
      return {url:mediaURL(entry.initial.url)};
    })();
    entry.play.then(plan=>{
-      if(plan.playlist)return send(200,plan.playlist,'application/vnd.apple.mpegurl');
-      res.writeHead(307,{'Location':plan.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end();
+      if(plan.playlist){console.log('session playlist');return send(200,plan.playlist,'application/vnd.apple.mpegurl')}
+      console.log('session redirect');res.writeHead(307,{'Location':plan.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end();
    }).catch(()=>send(502,'{}'));
    return;
  }

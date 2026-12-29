@@ -1,6 +1,6 @@
-# Tek Yayın 0.5.0
+# Tek Yayın 0.5.1
 
-Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v5/manifest.json
+Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v51/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.
 Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin sonuçlarını değiştirmez.
 
@@ -12,7 +12,7 @@ Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin 
 
 Render derlemesi 83 dosyayı SHA-256 ile doğrular ve modüllerin getStreams işlevlerini kontrol eder.
 Filmde 79, dizide 77 uygun sağlayıcının tamamı çağrılır. Canlı TV modülü kanal kimliği için ayrıdır.
-Tüm uygun sağlayıcılar aynı 22 saniyelik arama penceresini kullanır; public HTTPS bağlantıları havuzlanır. İlk HLS sonucu hazır olunca sunucu geçici oturum bağlantısını döndürür. Oynatma başladığında kalan tarama için en fazla 12 saniye daha beklenir. İlk sonuç hazır değilse boş yayın uydurulmaz. Bir modülün çağrılması başarılı sonuç vereceği anlamına gelmez.
+Tüm uygun sağlayıcılar aynı 22 saniyelik arama penceresini kullanır; public HTTPS bağlantıları havuzlanır. İlk HLS sonucu manifest ve alt liste kontrolünden geçince doğrudan sağlayıcı bağlantısı döndürülür. Arka planda diğer sağlayıcıların taraması sürer; tamamlanan uyumlu birleşim sonraki aramada önbellekten gelir. İlk oynatmada geç gelen seçeneklerin yer alması garanti değildir. Geçici oturum yönlendirmesi kullanılmaz. İlk sonuç hazır değilse boş yayın uydurulmaz. Bir modülün çağrılması başarılı sonuç vereceği anlamına gelmez.
 Sunucu IMDb kimliklerini Cinemeta ile TMDB kimliklerine dönüştürür.
 Sunucu sadece izinli içeriklerin oynatılması için kullanılmalıdır.
 
@@ -20,7 +20,7 @@ Sunucu sadece izinli içeriklerin oynatılması için kullanılmalıdır.
 
 Tüm dönen adayların dış altyazıları alınır. Aynı sağlayıcının birden fazla HLS varyantı korunur.
 Uyumlu HTTPS HLS video, ayrı ses ve WebVTT altyazı listeleri aynı master listede birleştirilebilir.
-Farklı HTTP istek başlıkları, şifreli veya farklı zaman çizelgeli parçalar birleştirilmez. Native closed-caption grupları birleşmiş master içinde korunur. Farklı kaynaklardan geç gelen dış altyazıların ilk cevapta oynatıcıya aktarılması garanti değildir. Ücretsiz Render soğuk başlangıcı ayrıca zaman alabilir.
+Farklı HTTP istek başlıkları, şifreli veya farklı zaman çizelgeli parçalar birleştirilmez. Native closed-caption grupları birleşmiş master içinde korunur. Orijinal dil doğrulanırsa, birleşen sesler Türkçe ve orijinal dil ile sınırlandırılır. Doğrudan native masterın kendi sesleri korunur. Farklı kaynaklardan geç gelen dış altyazıların ilk cevapta oynatıcıya aktarılması garanti değildir. Ücretsiz Render soğuk başlangıcı ayrıca zaman alabilir.
 Segment sınırlarının uyuşması farklı kurguların birebir aynı olduğunu kanıtlamaz.
 Birleştirme başarısızsa mevcut tek bir yayın döndürülür.
 Sunucu medya dosyalarını aktarmadığı için cihazın CDN bağlantılarına erişebilmesi gerekir.

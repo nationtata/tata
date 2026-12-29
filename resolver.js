@@ -139,6 +139,7 @@ async function resolveOne(args,state={},publish=()=>{}){
  const {engine,compose}=require('./server');
  const id=await mapId(args[0],args[1]);
  let mix=null,budget=1200;
+ let originalLanguage='';
  const memo=new Map();
  let memoBytes=0;
  const registry=require('./registry.json');
@@ -163,6 +164,16 @@ async function resolveOne(args,state={},publish=()=>{}){
      }).catch(e=>{memo.delete(key);throw e}));
    }
    const {b,status,headers,url:href}=await abortable(memo.get(key),signal);
+   // Learn the title's original language only from metadata already requested by providers.
+   try{
+     const u=new URL(href);
+     if(u.hostname==='api.themoviedb.org'&&new RegExp('^/3/'+(args[1]==='tv'?'tv':'movie')+'/'+id+'/?$').test(u.pathname)){
+       const meta=JSON.parse(b.toString('utf8'));
+       if(String(meta.id)===String(id)&&/^[a-z]{2}$/.test(meta.original_language)){
+         originalLanguage=meta.original_language;ctx.TY_ORIGINAL_LANG=originalLanguage;
+       }
+     }
+   }catch{}
    const r=new Response([204,205,304].includes(status)?null:b,{status,headers});
    Object.defineProperty(r,'url',{value:href});return r;
  }
@@ -173,15 +184,29 @@ async function resolveOne(args,state={},publish=()=>{}){
  {codeGeneration:{strings:false,wasm:false}});
  vm.runInContext(engine,ctx,{timeout:4500});
  ctx.TY_SCAN=true;ctx.TY_ORIGIN='https://local.example';
- state.pin=key=>{ctx.TY_PIN=key};
- ctx.TY_PROGRESS=rows=>{
-   try{
-     const best=rows.filter(s=>ctx.tyHls(s)).sort((a,b)=>ctx.tyHeight(b)-ctx.tyHeight(a))[0];
-     if(!best)return;
-     const subs=ctx.tyUnique(rows.flatMap(s=>ctx.tySubtitles(s)),t=>t.url+'|'+t.lang+'|'+JSON.stringify(t.headers||{}));
-     publish({stream:normalize({...best,title:'Tek Yayın',isHls:true,headers:ctx.tyHeaders(best),subtitles:subs}),pin:ctx.tyHeaderKey(best)});
-   }catch{}
- };
+ ctx.TY_VERIFY_CHILD=args[1]!=='channel';
+ state.pin=()=>{};
+ const checked=new Map(),running=new Set(),attempted=new Set();
+ let latestRows=[];
+ function publishBest(){
+   const options=[...checked.values()];
+   if(!options.length)return;
+   options.sort((a,b)=>ctx.tyAudioScore(b.s,b.audio)-ctx.tyAudioScore(a.s,a.audio)||b.video.length-a.video.length||ctx.tyCompare(a.s,b.s));
+   const best=options[0].s;
+   const subs=ctx.tyUnique(latestRows.flatMap(s=>ctx.tySubtitles(s)),t=>t.url+'|'+t.lang+'|'+JSON.stringify(t.headers||{}));
+   try{publish({stream:normalize({...best,title:'Tek Yayın',isHls:true,headers:ctx.tyHeaders(best),subtitles:subs}),pin:''})}catch{}
+ }
+ function pump(){
+   const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.tyCompare(a,b));
+   for(const candidate of options){
+     if(running.size>=8)break;
+     const k=candidate.url+'|'+ctx.tyHeaderKey(candidate);
+     if(attempted.has(k))continue;
+     attempted.add(k);running.add(k);
+     ctx.tyProbeHls(candidate).then(g=>{if(g){checked.set(k,g);publishBest()}}).catch(()=>{}).finally(()=>{running.delete(k);pump()});
+   }
+ }
+ ctx.TY_PROGRESS=rows=>{latestRows=rows.slice();publishBest();pump()};
  ctx.TY_LIST=ctx.TY_LIST.filter(p=>Object.hasOwn(ctx.TY_PACKED,p.id));
  let rows;
  if(args[1]==='channel'){
@@ -194,10 +219,13 @@ async function resolveOne(args,state={},publish=()=>{}){
  if(stats){
    const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
    stats.calls=1200-budget;
+   stats.originalLanguage=originalLanguage||null;
+   stats.playableManifests=checked.size;
    stats.native=ctx.TY_BASE_COUNTS;
    stats.manifests=ctx.TY_HLS_PROBED;
    stats.merged=ctx.TY_MIX_STATS;
    stats.subtitles=stream?.subtitles?.length||0;
+   stats.selectedProvider=rows[0]?._provider||ctx.TY_SELECTED_PROVIDER||null;
  }
  return {stats,stream,mix:stream?.url.startsWith('https://local.example/')?mix:null};
 }
