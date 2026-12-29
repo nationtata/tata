@@ -1,0 +1,6 @@
+{
+  "name":"Tek Yayın",
+  "version":"0.2.0",
+  "description":"Anthology ve İzlelan • Film ve diziler için tek yayın. Uyumlu HLS parçalarını ve altyazıları birleştirir.",
+  "scrapers":[{"id":"tek_yayin_nationtata","name":"Tek Yayın","version":"0.2.0","filename":"providers/tekyayin.js","supportedTypes":["movie","tv","series"],"enabled":true,"formats":["hls","m3u8","mp4","mkv"]}]
+}
