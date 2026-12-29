@@ -83,7 +83,7 @@ test('Render: verify and prepare bundled modules',{skip:process.env.RENDER!=='tr
  }
  if(process.env.TY_SAMPLE_IDS){
   const result=require('node:child_process').spawnSync(process.execPath,['checks.js'],{
-    timeout:47000,env:{TY_SAMPLE_IDS:process.env.TY_SAMPLE_IDS},encoding:'utf8'});
+    timeout:74000,env:{TY_SAMPLE_IDS:process.env.TY_SAMPLE_IDS},encoding:'utf8'});
   console.log((result.stdout||'').split('\n').filter(x=>x.startsWith('Sample')).join('\n')||'No sample results');
  }
 });

@@ -10,6 +10,23 @@ async function safeFetch(url,opts={}){
  if(!ips.length||ips.some(x=>x.family===4?/^(0\.|127\.|10\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(x.address):!/^2|^3/.test(x.address)))throw Error('address');
  return fetch(u,{...opts,redirect:'error',signal:AbortSignal.timeout(4600)});
 }
+// Read additional fingerprints from the pinned registry for the build probes only.
+const extras = {};
+async function collect(){
+ const bundled = require('./bundle').getPack().ids;
+ const queue = require('./registry.json').filter(p=>!bundled.includes(p.id)&&!p.anime&&p.id!=='youtube_dizifilm'&&p.id!=='anthology_diziler');
+ async function worker(){
+  while(queue.length){
+   const p=queue.shift();
+   try{
+    const raw=await safeFetch(p.url);
+    if(raw.ok)extras[p.id]=require('./bundle').wrap(p,await raw.text());
+   }catch{}
+  }
+ }
+ await Promise.all(Array.from({length:5},worker));
+ console.log('Sample extra modules',Object.keys(extras).length);
+}
 async function probe(entry,index){
  const [kind,id,s,e]=entry.split(':');
  if(!/^(movie|tv)$/.test(kind)||!/^\d+$/.test(id))return;
@@ -19,21 +36,25 @@ async function probe(entry,index){
    throw Error('Module unavailable');
  },fetch:safeFetch,URL,URLSearchParams,encodeURIComponent,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout,clearTimeout,console:{log(){},warn(){},error(){}}},{codeGeneration:{strings:false,wasm:false}});
  vm.runInContext(code,ctx,{timeout:1800});
+ vm.runInContext(Object.values(extras).join(""),ctx,{timeout:2000});
  const args=ctx.tyParse(id,kind,s,e);
  if(!args)return;
- const p=ctx.tyOrder(kind).filter(p=>ctx.TY_PACKED[p.id]&&['imu','joyboy','anthology_plus','hdfilmdelisi','sinemacx','shiki','diziyou','kalgara'].includes(p.id));
- let n=0,until=Date.now()+11000;
+ const movieOnly=['filmmodu','sinemacx','hdfilmcehennemi','hdfilmizle','hdfilmdelisi','kultfilmler','webteizle','setfilmizle','liderfilmizle'];
+ const blocked=['puhutv','ddizi','anthology_diziler','turkdizi','youtube_dizifilm','tvdiziler','trdiziizle'];
+ const p=ctx.tyOrder(kind).filter(x=>ctx.TY_PACKED[x.id]&&!x.anime&&!blocked.includes(x.id)&&!(kind==='tv'&&movieOnly.includes(x.id))&&!(kind==='movie'&&x.source==='anthology'&&!movieOnly.includes(x.id)&&x.id!=='anthology_plus'));
+ let n=0,until=Date.now()+20300;
+ const success=[];
  async function run(){
-  while(n<p.length&&Date.now()<until){
+  while(n<p.length&&Date.now()<until&&success.length<4){
    const x=p[n++];
    try{
     const items=await ctx.tyRun(x,args,()=>Date.now()<until);
-    counts[x.source]+=items.length;
+    counts[x.source]+=items.length; if(items.length)success.push(x.id);
     output.push(...items);
    }catch{}
   }
  }
- await Promise.all([run(),run(),run()]);
+ await Promise.all([run(),run(),run(),run()]);
  const merged=await ctx.tyMerge(output,0);
  let check='none';
  if(merged.length){
@@ -48,9 +69,10 @@ async function probe(entry,index){
     }
    }catch{check='unverified'}
  }
- console.log('Sample',index+1,'Anthology',counts.anthology,'Izlelan',counts.izlelan,'merged',merged.length,check);
+ console.log('Sample',index+1,'tried',n,'found',success.join(','),'Anthology',counts.anthology,'Izlelan',counts.izlelan,'merged',merged.length,check);
 }
 (async()=>{
+ await collect();
  const examples=(process.env.TY_SAMPLE_IDS||'').split(',').filter(Boolean).slice(0,4);
  for(let i=0;i<examples.length;i+=2)await Promise.all(examples.slice(i,i+2).map((v,k)=>probe(v,i+k)));
  process.exit(0);
