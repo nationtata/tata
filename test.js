@@ -12,7 +12,7 @@ test('Registry and call normalization',()=>{
  assert.equal(c.tyParse('1396','tv',null,null),null);
  assert.deepEqual([...c.tyParse('tv:1396:2:3')],['1396','tv',2,3]);
  assert.deepEqual([...c.tyParse('1396','series',0,2)],['1396','tv',0,2]);
- assert.throws(()=>c.tyLoad(c.TY_LIST[0],'throw Error()'),/doğrulanamadı/);
+ assert.throws(()=>c.tyLoad(c.TY_LIST.find(p=>!c.TY_PACKED[p.id]),'throw Error()'),/doğrulanamadı/);
 });
 test('One HLS, merged audio and subtitles, matching timelines only',async()=>{
  const master=(h,lang)=>'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="ag",LANGUAGE="'+lang+'",NAME="'+lang+'",URI="a.m3u8"\n#EXT-X-STREAM-INF:RESOLUTION='+h+',BANDWIDTH=950000,AUDIO="ag"\nv.m3u8';
@@ -61,4 +61,26 @@ test('HTTP manifest and in-memory playlist round trip',async t=>{
  const r=await fetch(u+'/v1/mix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videos:[{url:'https://test.example/track.m3u8'}],audio:[]})});
  const key=(await r.json()).key;assert.equal(key.length,48);
  const pl=await fetch(u+'/v1/play/'+key+'.m3u8');assert((await pl.text()).startsWith('#EXTM3U'));
+});
+test('iOS wrapper: IMDb, raw episode and object input',()=>{
+ const c=iso();
+ assert.deepEqual([...c.tyParse('imdb:tt0903747:1:1','series')],['tt0903747','tv',1,1]);
+ assert.deepEqual([...c.tyParse({tmdbId:'1396'},'series',1,1)],['1396','tv',1,1]);
+ assert.equal(c.tyParse('movie:603','movie')[0],'603');
+});
+test('Render: verify and prepare bundled modules',{skip:process.env.RENDER!=='true'},async()=>{
+ const pack=require('./bundle');
+ await pack.prepare();
+ const packed=pack.getPack();
+ const ctx=iso();
+ vm.runInContext(packed.js,ctx);
+ for(const id of packed.ids){
+  const p=ctx.TY_LIST.find(p=>p.id===id);
+  assert.equal(typeof ctx.tyLoad(p,''),'function');
+ }
+ if(process.env.TY_SAMPLE_IDS){
+  const result=require('node:child_process').spawnSync(process.execPath,['checks.js'],{
+    timeout:47000,env:{TY_SAMPLE_IDS:process.env.TY_SAMPLE_IDS},encoding:'utf8'});
+  console.log((result.stdout||'').split('\n').filter(x=>x.startsWith('Sample')).join('\n')||'No sample results');
+ }
 });

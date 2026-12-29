@@ -1,15 +1,20 @@
 // Tek Yayın • Nuvio JS. Only load versioned code that matches the reviewed registry.
 var TY_ORIGIN='__ORIGIN__', TY_LIST=/*REGISTRY*/[];
+var TY_PACKED=Object.create(null);
+/*PACKED*/
 var TY_GLOBAL=typeof globalThis!=='undefined'?globalThis:{};
 function tyParse(id,type,season,episode){
  if(id&&typeof id==='object'){
-  var arg=id; id=arg.id||arg.tmdbId; type=arg.type||arg.mediaType;season=arg.season;episode=arg.episode;
+  var arg=id; id=arg.id||arg.tmdbId||arg.imdbId; type=arg.type||arg.mediaType||type;
+  season=arg.season!=null?arg.season:season;episode=arg.episode!=null?arg.episode:episode;
  }
- var p=String(id||'').toLowerCase().replace(/^tmdb:/,'').split(':');
+ type=String(type||'').toLowerCase();
+ var p=String(id||'').trim().toLowerCase().replace(/^(tmdb|imdb):/,'').split(':');
  if(/^(movie|series|tv)$/.test(p[0]))type=p.shift();
  if(p.length===3){type='tv';season=p[1];episode=p[2]}else if(p.length!==1)return null;
- if(type==='series'||type==='show')type='tv';
- if(!/^\d+$/.test(p[0])||!['tv','movie'].includes(type))return null;
+ if(type==='series'||type==='show'||type==='anime')type='tv';
+ if(!type)type=episode!=null?'tv':'movie';
+ if(!/^(tt)?\d+$/.test(p[0])||!['tv','movie'].includes(type))return null;
  if(type==='tv'&&(!/^\d+$/.test(String(season))||!/^\d+$/.test(String(episode))||+episode<1))return null;
  return [p[0],type,type==='tv'?+season:undefined,type==='tv'?+episode:undefined];
 }
@@ -38,24 +43,37 @@ async function tyText(url,headers){
  if(!r.ok)throw Error('HTTP '+r.status);
  return (await r.text()).replace(/\r\n/g,'\n').trim();
 }
-function tyLoad(p,src){
+function tyLoad(p,src,network){
+ var load=TY_PACKED[p.id];
+ if(!load){
  var lib=TY_GLOBAL.CryptoJS;
  if(!lib&&typeof require==='function')lib=require('crypto-js');
  if(!lib||!lib.SHA256||lib.SHA256(src).toString()!==p.sha256)throw Error('Kaynak doğrulanamadı');
+ load=new Function('module','exports','globalThis','global','window','require','fetch',src+'\n');
+ }
  var local=Object.create(TY_GLOBAL);
  local.__NUVIO_DISABLE_AVAIL_REPORT__=true;
  var mod={exports:{}};
  // Namespacing avoids plugins overwriting each other's exported functions.
- var load=new Function('module','exports','globalThis','global','window','require','fetch',src+'\n');
- load.call(local,mod,mod.exports,local,local,local,typeof require==='function'?require:undefined,fetch);
+
+ load.call(local,mod,mod.exports,local,local,local,typeof require==='function'?require:undefined,network||fetch);
  return mod.exports.getStreams||local.getStreams;
 }
-async function tyRun(p,args){
- var fn=tyLoad(p,await tyText(p.url));
+async function tyRun(p,args,canRun){
+ var src=TY_PACKED[p.id]?'':await tyText(p.url);
+ function network(url,opts){
+   if(!canRun())return Promise.reject(Error('time budget'));
+   return fetch(url,opts);
+ }
+ var fn=tyLoad(p,src,network);
  if(typeof fn!=='function')return [];
  var list=await fn.apply(null,args);
  if(list&&!Array.isArray(list))list=list.streams;
- return (Array.isArray(list)?list:[]).filter(function(s){return s&&tyValid(s.url)&&!s.drm&&!s.licenseUrl&&!s.clearKeys&&!(s.behaviorHints&&s.behaviorHints.clearKeys)}).map(function(s){
+ return (Array.isArray(list)?list:[]).map(function(s){
+   if(typeof s==='string')return {url:s};
+   if(s&&s.url&&typeof s.url==='object')return Object.assign({},s,{url:s.url.url});
+   return s;
+ }).filter(function(s){return s&&tyValid(s.url)&&!s.drm&&!s.licenseUrl&&!s.clearKeys&&!(s.behaviorHints&&s.behaviorHints.clearKeys)}).map(function(s){
   return Object.assign({},s,{_provider:p.source+'/'+p.id});
  });
 }
@@ -63,6 +81,7 @@ function tyOrder(type){
  var first=type==='tv'?['turkdizi','anthology_diziler','imu','anthology_plus','joyboy','puhutv','crocodile','ddizi','kaido','animecix']:['imu','anthology_plus','joyboy','hdfilmdelisi','xebec','filmmodu','shiki','sinemacx','kaido','animecix'];
  function score(p){
   var idx=first.indexOf(p.id);if(idx>=0)return idx;
+  if(TY_PACKED[p.id])return 15;
   return 30+TY_LIST.filter(function(t){return t.source===p.source}).indexOf(p)*2+(p.source==='izlelan'?0:1);
  }
  return TY_LIST.filter(function(p){return p.types.indexOf(type)>=0}).sort(function(a,b){return score(a)-score(b)});
@@ -109,7 +128,7 @@ function tyAligned(a,b){
 }
 async function tyMix(candidates,until){
  var top=candidates[0],headers=tyHeaders(top);
- if(!tyHls(top)||!top.url.startsWith('https://')||!TY_ORIGIN.startsWith('https://'))return null;
+ if(Date.now()>=until||!tyHls(top)||!top.url.startsWith('https://')||!TY_ORIGIN.startsWith('https://'))return null;
  if(Object.keys(headers).some(function(k){return /cookie|authorization|token|key/i.test(k)}))return null;
  var choices=candidates.filter(function(s){
   return tyHls(s)&&s.url.startsWith('https://')&&JSON.stringify(tyHeaders(s))===JSON.stringify(headers);
@@ -178,18 +197,43 @@ async function tyMerge(rows,until){
 }
 async function getStreams(id,type,season,episode){
  var args=tyParse(id,type,season,episode);if(!args)return [];
- var start=Date.now(),rows=[];
- async function resolve(){
-  await tyPool(tyOrder(args[1]),4,start+27000,async function(p){
-    var found=await tyRun(p,args);rows.push.apply(rows,found);return true;
-  });
-  return tyMerge(rows.slice(),start+42000);
+ if(/^tt/.test(args[0])&&TY_GLOBAL.TMDB_API_KEY){
+   try{
+    var found=await fetch('https://api.themoviedb.org/3/find/'+args[0]+'?external_source=imdb_id&api_key='+encodeURIComponent(TY_GLOBAL.TMDB_API_KEY));
+    if(found.ok){
+      var data=await found.json(),hits=args[1]==='tv'?data.tv_results:data.movie_results;
+      if(hits&&hits[0]&&hits[0].id)args[0]=String(hits[0].id);
+    }
+   }catch(e){}
  }
- var work=resolve();
- if(typeof setTimeout!=='function'||TY_GLOBAL.__NUVIO_FAKE_SETTIMEOUT__)return work;
- var timer;
- var stop=new Promise(function(done){timer=setTimeout(function(){done(tyMerge(rows.slice(),0))},44000)});
- try{return await Promise.race([work,stop])}finally{if(typeof clearTimeout==='function')clearTimeout(timer)}
+ var start=Date.now(),rows=[],deadline=start+14500,errors=0;
+ var pending=tyOrder(args[1]),next=0,stopped=false;
+ function canRun(){return !stopped&&Date.now()<deadline}
+ async function worker(){
+   while(next<pending.length&&canRun()){
+     var p=pending[next++];
+     try{
+       var streams=await tyRun(p,args,canRun);
+       if(streams.length&& !stopped){
+         rows.push.apply(rows,streams);
+         deadline=Math.min(deadline,Date.now()+1800);
+       }
+     }catch(e){errors++;if(errors<=3&&typeof console!=='undefined')console.log('TekYayin: '+p.id+' failed')}
+   }
+ }
+ var workers=Promise.all([worker(),worker(),worker(),worker()]);
+ // QuickJS can wait for cancelled native timers. Never start a long timer.
+ if(typeof setTimeout==='function'&&!TY_GLOBAL.__NUVIO_FAKE_SETTIMEOUT__){
+    var done=false;workers.then(function(){done=true},function(){done=true});
+    while(!done&&canRun()){
+       var before=Date.now();
+       await new Promise(function(resolve){setTimeout(resolve,150)});
+       if(Date.now()-before<10){await workers;break}
+    }
+ }else await workers;
+ stopped=true;
+ if(typeof console!=='undefined')console.log('TekYayin 0.2.1: tried='+next+' failed='+errors+' candidates='+rows.length);
+ return tyMerge(rows.slice(),Date.now()+4000);
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};
 TY_GLOBAL.getStreams=getStreams;
