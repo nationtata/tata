@@ -13,6 +13,7 @@ const {
 
 const { getAlternatives } = require("./providers/tata");
 const { resolveOfficialLive } = require("./providers/official-live");
+const { resolveAnthologyLive, isReplacedAnthologyEntry, insertAnthologyStreams } = require("./providers/anthology-live");
 const { getVodStreams } = require("./providers/vod");
 
 const app = express();
@@ -298,7 +299,10 @@ app.get("/stream/tv/:id.json", async (req, res) => {
 
   try {
 
-    const alternatives = getAlternatives(id);
+    const anthology = await resolveAnthologyLive(id);
+    const alternatives = getAlternatives(id).filter(alt =>
+      !anthology.length || !isReplacedAnthologyEntry(id, alt)
+    );
     // Main-list official YouTube broadcasts use the client's native YouTube player.
     // Keep HLS links and all alternative sources in their existing format.
     const streams = await Promise.all(alternatives.map(async alt => {
@@ -318,7 +322,7 @@ app.get("/stream/tv/:id.json", async (req, res) => {
       return primary;
     }));
     const current = await resolveOfficialLive(id);
-    const existing = streams.flat();
+    const existing = insertAnthologyStreams(id, streams.flat(), anthology);
     // Resolve an officially published URL at channel-open time. Retain existing
     // sources when the broadcaster is unavailable or does not publish a usable URL.
     if (current) {

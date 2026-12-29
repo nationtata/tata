@@ -166,8 +166,14 @@ function readPlaylist(file){
   const list=[];
 
   let current=null;
+  let pendingAnthology=false;
 
   for(const line of lines){
+
+    if(line.startsWith("#TATA-ANTHOLOGY:")){
+      pendingAnthology=true;
+      continue;
+    }
 
     if(line.startsWith("#EXTINF")){
 
@@ -181,9 +187,11 @@ function readPlaylist(file){
 
         logo:line.match(/tvg-logo="([^"]+)"/)?.[1]||"",
 
-        stream:""
+        stream:"",
+        anthology:pendingAnthology
 
       };
+      pendingAnthology=false;
 
     }
 
@@ -310,7 +318,8 @@ function loadM3U(){
 
           source:playlist.source,
 
-          url:item.stream
+          url:item.stream,
+          ...(item.anthology ? { anthology:true } : {})
 
         });
 

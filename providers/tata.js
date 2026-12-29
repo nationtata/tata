@@ -41,7 +41,8 @@ function getAlternatives(id) {
   return channel.alternatives.map(alt => ({
     name: alt.source,
     title: `▶ ${alt.source}`,
-    url: alt.url
+    url: alt.url,
+    ...(alt.anthology ? { anthology: true } : {})
   }));
 
 }
