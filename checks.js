@@ -14,7 +14,10 @@ async function probe(entry,index){
  const [kind,id,s,e]=entry.split(':');
  if(!/^(movie|tv)$/.test(kind)||!/^\d+$/.test(id))return;
  const counts={anthology:0,izlelan:0},output=[];
- const ctx=vm.createContext({module:{exports:{}},fetch:safeFetch,URL,URLSearchParams,encodeURIComponent,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout,clearTimeout,console:{log(){},warn(){},error(){}}},{codeGeneration:{strings:false,wasm:false}});
+ const ctx=vm.createContext({module:{exports:{}},require:k=>{
+   if(['cheerio','cheerio-without-node-native','react-native-cheerio'].includes(k))return {load(){throw Error('HTML adapter requires Nuvio')}};
+   throw Error('Module unavailable');
+ },fetch:safeFetch,URL,URLSearchParams,encodeURIComponent,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout,clearTimeout,console:{log(){},warn(){},error(){}}},{codeGeneration:{strings:false,wasm:false}});
  vm.runInContext(code,ctx,{timeout:1800});
  const args=ctx.tyParse(id,kind,s,e);
  if(!args)return;

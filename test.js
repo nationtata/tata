@@ -3,7 +3,10 @@ const http=require('node:http'),vm=require('node:vm'),crypto=require('node:crypt
 const {handler,compose,code}=require('./server');
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 const base='https://tek.example';
-const iso=(fetch)=>{const ctx=vm.createContext({module:{exports:{}},fetch,CryptoJS:{SHA256:hash}});vm.runInContext(code,ctx);ctx.TY_ORIGIN=base;return ctx};
+const iso=(fetch)=>{const ctx=vm.createContext({module:{exports:{}},require:k=>{
+   if(['cheerio','cheerio-without-node-native','react-native-cheerio'].includes(k))return {load(){throw Error('HTML adapter requires Nuvio')}};
+   throw Error('Module unavailable');
+ },fetch,CryptoJS:{SHA256:hash}});vm.runInContext(code,ctx);ctx.TY_ORIGIN=base;return ctx};
 test('Registry and call normalization',()=>{
  const c=iso();assert.equal(c.TY_LIST.length,82);
  assert.equal(c.tyOrder('movie').length,79);
