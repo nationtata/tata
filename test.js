@@ -196,27 +196,20 @@ test('Late result and alternate subtitle schema are retained in full scan',async
  assert.equal(c.TY_STATS.matched,2);assert.equal(c.TY_STATS.timeouts,0);
  assert.equal(rows[0].subtitles[0].lang,'tr');
 });
-test('Early first search returns the original source and final result remains cached',async t=>{
+test('Legacy API also waits for full scan and reuses cached result',async t=>{
  const {createLookup}=require('./resolver');
- let finish,started=0;
+ let started=0;
  const initial={url:'https://fixture.example/first.m3u8',isHls:true,headers:{Referer:'https://fixture.example/'},subtitles:[]};
+ const mix={videos:[{url:'https://fixture.example/1080.m3u8',res:'1920x1080',captions:[{instream:'CC1',lang:'tr',name:'Turkish'}]},{url:'https://fixture.example/720.m3u8',res:'1280x720'}],audio:[{url:'https://fixture.example/tr.m3u8',lang:'tr'},{url:'https://fixture.example/en.m3u8',lang:'en'}],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr'}]};
  const lookup=createLookup(async(args,progress)=>{
-   started++;progress(initial,()=>{});
-   return await new Promise(r=>{finish=r});
+   started++;progress(initial,()=>{});await new Promise(r=>setTimeout(r,30));return {stream:initial,mix};
  });
- process.env.TY_EARLY_MS='0';
- t.after(()=>delete process.env.TY_EARLY_MS);
- const srv=http.createServer((req,res)=>handler(req,res,lookup));
- await new Promise(r=>srv.listen(0,'127.0.0.1',r));
- t.after(()=>srv.close());
+ const srv=http.createServer((req,res)=>handler(req,res,lookup));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
  const base='http://127.0.0.1:'+srv.address().port;
- const r=await fetch(base+'/api/3/tv/99/1/1.json');
- const data=await r.json();assert.equal(data.streams.length,1);assert.equal(data.scan.pending,true);
- assert.equal(data.streams[0].url,initial.url);assert.equal(data.streams[0].headers.Referer,initial.headers.Referer);
- assert.equal(started,1);
- finish({stream:initial,mix:{videos:[{url:'https://fixture.example/1080.m3u8',res:'1920x1080',captions:[{instream:'CC1',lang:'tr',name:'Turkish'}]},{url:'https://fixture.example/720.m3u8',res:'1280x720'}],audio:[{url:'https://fixture.example/tr.m3u8',lang:'tr'},{url:'https://fixture.example/en.m3u8',lang:'en'}],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr'}]}});
- await lookup(['99','tv',1,1]);
+ const r=await (await fetch(base+'/api/3/tv/99/1/1.json')).json();
+ assert.equal(r.streams.length,1);assert.notEqual(r.streams[0].url,initial.url);assert.equal(r.streams[0].headers.Referer,initial.headers.Referer);
  const final=await (await fetch(base+'/api/3/tv/99/1/1.json')).json();
+ assert.equal(final.streams[0].url,r.streams[0].url);
  const master=await (await fetch(base+new URL(final.streams[0].url).pathname)).text();
  assert.match(master,/1920x1080/);assert.match(master,/1280x720/);
  assert.equal((master.match(/TYPE=AUDIO/g)||[]).length,2);assert.match(master,/TYPE=SUBTITLES/);assert.match(master,/TYPE=CLOSED-CAPTIONS/);
@@ -281,12 +274,14 @@ test('First usable child wins without waiting for a slower unused rendition',asy
  assert(first.ok);release(null);
 });
 
-test('Polling client gets a genuine first result without a second search',async t=>{
+test('Polling client waits for a complete profile, not early partial result',async t=>{
  const {createLookup}=require('./resolver');
- let started=0,finish;
+ let started=0;
  const source={url:'https://fixture.example/master.m3u8',isHls:true,headers:{},subtitles:[]};
+ const mix={videos:[{url:'https://fixture.example/720.m3u8',res:'1280x720'},{url:'https://fixture.example/1080.m3u8',res:'1920x1080'},{url:'https://fixture.example/2160.m3u8',res:'3840x2160'}],audio:[{url:'https://fixture.example/en.m3u8',lang:'en',name:'Orijinal (İngilizce)'},{url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Türkçe Dublaj'}],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr',name:'Türkçe'}]};
  const lookup=createLookup(async(args,progress)=>{
-   started++;return await new Promise(r=>{finish=r;setTimeout(()=>progress(source,()=>{}),20)});
+   started++;progress(source,()=>{});
+   await new Promise(r=>setTimeout(r,50));return {stream:source,mix,stats:{attempted:79,matched:10}};
  });
  process.env.TY_EARLY_MS='0';t.after(()=>delete process.env.TY_EARLY_MS);
  const srv=http.createServer((req,res)=>handler(req,res,lookup));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
@@ -294,6 +289,133 @@ test('Polling client gets a genuine first result without a second search',async 
  const ctx=vm.createContext({module:{exports:{}},fetch,console});
  vm.runInContext(code,ctx);ctx.TY_API=base+'/api/4/';
  const r=await ctx.module.exports.getStreams('99','movie');
- assert.equal(r.length,1);assert.equal(r[0].url,source.url);assert.equal(started,1);
- finish({stream:source});await lookup(['99','movie',null,null]);
+ assert.equal(r.length,1);assert.notEqual(r[0].url,source.url);assert.equal(started,1);
+ const master=await (await fetch(base+new URL(r[0].url).pathname)).text();
+ assert.match(master,/3840x2160/);assert.match(master,/1280x720/);assert.match(master,/NAME="Türkçe Dublaj"/);assert.match(master,/NAME="Orijinal \(İngilizce\)"/);assert.match(master,/TYPE=SUBTITLES/);
+ const again=await ctx.module.exports.getStreams('99','movie');
+ assert.equal(again[0].url,r[0].url);
+ const second=await (await fetch(base+new URL(again[0].url).pathname)).text();
+ assert.equal(second,master);assert.equal(started,1);
+});
+test('Multiple native groups preserve their own tracks and canonical names',()=>{
+ const c=iso();c.TY_ORIGINAL_LANG='en';
+ const root='https://fixture.example/';
+ const video=[360,720,1080,2160].map((h,i)=>({url:root+h+'.m3u8',res:'1920x'+h,group:i===3?'b':'a',sub:i===3?'s2':'s1'}));
+ const audio=['a','b'].flatMap(group=>['en','tr','tr','fr'].map((lang,i)=>({url:root+group+i+'.m3u8',group,lang,name:'file.stereo.'+i})));
+ const subtitles=['s1','s2'].flatMap(group=>['tr','en','tr'].map((lang,i)=>({url:root+group+i+'.m3u8',group,lang,name:lang})));
+ const p=c.tyNativeProfile({s:{url:root+'master.m3u8'},master:true,video,audio,subtitles,captions:[]});
+ const body=compose(p);
+ assert.equal(p.videos.length,3);assert.equal(p.nativeGroups.audio.length,2);
+ assert.equal(p.audio.length,2);assert.equal(p.subtitles.length,4);
+ assert(!body.includes('/360.m3u8'));assert(!body.includes('stereo'));assert(!body.includes('LANGUAGE="fr"'));
+ assert.equal((body.match(/NAME="Türkçe Dublaj"/g)||[]).length,2);
+ assert.equal((body.match(/NAME="Orijinal \(İngilizce\)"/g)||[]).length,2);
+ assert.match(body,/RESOLUTION=1920x2160[^\n]+AUDIO="a1",SUBTITLES="s1"/);
+ const noDub2160=c.tyNativeProfile({s:{url:root+'master.m3u8'},master:true,video,audio:audio.filter(a=>a.group!=='b'||a.lang==='en'),subtitles,captions:[]});
+ assert.equal(noDub2160.videos.length,2);assert(!compose(noDub2160).includes('1920x2160'));
+});
+test('Explicit Korean muxed metadata can label original in-band audio; unknown remains unknown',()=>{
+ const c=iso();c.TY_ORIGINAL_LANG='ko';
+ const g={s:{url:'https://fixture.example/media.m3u8',audioLanguage:'ko'},master:false,video:[{url:'https://fixture.example/media.m3u8',res:'1280x720'}],audio:[],subtitles:[],captions:[]};
+ const p=c.tyNativeProfile(g);
+ assert.match(compose(p),/NAME="Orijinal \(Korece\)"/);assert.equal(p.audio[0].inband,true);assert(!compose(p).includes('URI='));
+ assert.equal(c.tyNativeProfile({...g,s:{url:g.s.url}}),null);
+ const known={s:g.s,video:g.video,audioTracks:[{lang:'ko'}],subtitles:1};
+ const higherUnknown={s:{url:g.s.url},video:[{res:'1920x1080'}],audioTracks:[],subtitles:1};
+ assert(c.tyCompareProfiles(known,higherUnknown)>0);
+});
+test('Failed rendition and failed dub are excluded from verified master',async()=>{
+ const c=iso(async(url)=>{
+ const text=url.endsWith('master.m3u8')?'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="English",URI="en.m3u8"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="tr",NAME="Turkish",URI="tr.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=950000,RESOLUTION=1280x720,AUDIO="a"\n720.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1950000,RESOLUTION=1920x1080,AUDIO="a"\n1080.m3u8':url.endsWith('tr.m3u8')||url.endsWith('1080.m3u8')?'<html>not found</html>':'#EXTM3U\n#EXTINF:4,\nfixture.ts\n#EXT-X-ENDLIST';
+ return {ok:true,text:async()=>text};
+ });
+ c.TY_VERIFY_CHILD=true;c.TY_ORIGINAL_LANG='en';
+ const g=await c.tyProbeHls({url:'https://fixture.example/master.m3u8'});
+ assert.equal(g.video.length,1);assert.equal(g.audio.length,1);
+ const p=c.tyNativeProfile(g);assert(!compose(p).includes('Türkçe Dublaj'));assert(!compose(p).includes('1920x1080'));
+});
+
+test('Movie profile: separate sources provide 720/1080/2160, exactly two audio languages and Turkish alternatives',async()=>{
+ const fixtures={},root='https://fixture.example/';
+ const vod='#EXTM3U\n#EXTINF:4,\ncolor1.ts\n#EXTINF:4,\ncolor2.ts\n#EXT-X-ENDLIST';
+ let saved;
+ const c=iso(async(url,opt)=>{
+  if(url.endsWith('/v1/mix')){saved=JSON.parse(opt.body);return {ok:true,json:async()=>({key:'a'.repeat(48)})}}
+  assert(url in fixtures,url);return {ok:true,text:async()=>fixtures[url]};
+ });
+ c.TY_ORIGINAL_LANG='en';c.TY_VERIFY_CHILD=true;
+ const make=(dir,heights,langs,subs)=>{
+  const base=root+dir+'/';
+  const audio=langs.map((lang,i)=>`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="${lang}",NAME="file ${i}",URI="a${i}.m3u8"`);
+  const subtitles=subs.map((lang,i)=>`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="${lang}",NAME="file ${i}",URI="s${i}.m3u8"`);
+  fixtures[base+'master.m3u8']=['#EXTM3U',...audio,...subtitles,...heights.flatMap(h=>[`#EXT-X-STREAM-INF:BANDWIDTH=${h*1000},RESOLUTION=${Math.round(h*16/9)}x${h},AUDIO="a"${subs.length?',SUBTITLES="s"':''}`,h+'.m3u8'])].join('\n');
+  for(const name of [...heights.map(h=>h+'.m3u8'),...langs.map((_,i)=>'a'+i+'.m3u8'),...subs.map((_,i)=>'s'+i+'.m3u8')])fixtures[base+name]=vod;
+  return {url:base+'master.m3u8',_provider:dir};
+ };
+ const a=make('a',[720,1080],['en','tr','tr','fr'],['tr','fr']);
+ const b=make('b',[2160],['en'],['tr']);
+ const r=await c.tyMerge([a,b],Infinity);
+ assert.equal(r.length,1);assert.equal(r[0].name,'Tek Yayın');
+ assert(saved);assert.deepEqual([...new Set(saved.videos.map(v=>c.tyResolution(v)))].sort((a,b)=>a-b),[720,1080,2160]);
+ assert.equal(saved.audio.length,2);assert.deepEqual(saved.audio.map(a=>a.lang).sort(),['en','tr']);
+ assert.equal(saved.subtitles.length,2);assert(saved.subtitles.every(a=>a.lang==='tr'));
+ const master=compose(saved);assert.match(master,/NAME="Orijinal \(İngilizce\)"/);assert.match(master,/NAME="Türkçe Dublaj"/);
+});
+test('Hybrid profile: explicit in-band original 2160p and separate 720/1080 dual-language tracks',async()=>{
+ const root='https://fixture.example/',vod='#EXTM3U\n#EXTINF:4,\ncolor1.ts\n#EXTINF:4,\ncolor2.ts\n#EXT-X-ENDLIST';
+ const fixtures={
+  [root+'4k.m3u8']:vod,
+  [root+'master.m3u8']:'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="English",URI="en.m3u8"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="tr",NAME="Turkish",URI="tr.m3u8"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="tr",NAME="tr",URI="sub.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=950000,RESOLUTION=1280x720,AUDIO="a",SUBTITLES="s"\n720.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1950000,RESOLUTION=1920x1080,AUDIO="a",SUBTITLES="s"\n1080.m3u8'
+ };
+ for(const name of ['en','tr','sub','720','1080'])fixtures[root+name+'.m3u8']=vod;
+ let saved;
+ const c=iso(async(url,opt)=>{if(url.endsWith('/v1/mix')){saved=JSON.parse(opt.body);return {ok:true,json:async()=>({key:'a'.repeat(48)})}}assert(url in fixtures,url);return {ok:true,text:async()=>fixtures[url]}});
+ c.TY_ORIGINAL_LANG='en';c.TY_VERIFY_CHILD=true;
+ const a={url:root+'4k.m3u8',quality:'2160p',audioLanguage:'original',_provider:'a'};
+ const b={url:root+'master.m3u8',_provider:'b'};
+ await c.tyMerge([a,b],Infinity);
+ assert(saved);assert.deepEqual([...new Set(saved.videos.map(v=>c.tyResolution(v)))].sort((a,b)=>a-b),[720,1080,2160]);
+ assert.equal(saved.audio.length,2);assert.equal(saved.nativeGroups.audio.length,2);
+ const hi=saved.videos.find(v=>c.tyResolution(v)===2160);const tracks=saved.nativeGroups.audio.find(g=>g.id===hi.ag).tracks;
+ assert(tracks.some(a=>a.lang==='en'&&a.inband));assert(tracks.some(a=>a.lang==='tr'&&a.url===root+'tr.m3u8'));
+ assert.match(compose(saved),/TYPE=AUDIO/);
+});
+test('A 2160p unknown muxed audio or incompatible timing cannot masquerade as a bilingual quality',async()=>{
+ const c=iso();c.TY_ORIGINAL_LANG='en';const root='https://fixture.example/';
+ const tracks=[{url:root+'en.m3u8',group:'a',lang:'en',timeline:[4,8]},{url:root+'tr.m3u8',group:'a',lang:'tr',timeline:[4,8]}];
+ const native={s:{url:root+'master.m3u8'},master:true,video:[{url:root+'720.m3u8',res:'1280x720',group:'a',timeline:[4,8]},{url:root+'1080.m3u8',res:'1920x1080',group:'a',timeline:[4,8]}],audio:tracks,subtitles:[],captions:[]};
+ const high={s:{url:root+'2160.m3u8',quality:'2160p'},master:false,video:[{url:root+'2160.m3u8',res:'3840x2160',timeline:[4,8]}],audio:[],subtitles:[],captions:[]};
+ assert.equal(c.tyHybridProfile([native,high],new Map()),null);
+ high.s.audioLanguage='original';high.video[0].timeline=[4,9];assert.equal(c.tyHybridProfile([native,high],new Map()),null);
+ high.video[0].timeline=[4,8];high.s.headers={Referer:'https://other.example/'};assert.equal(c.tyHybridProfile([native,high],new Map()),null);
+});
+test('Cinema crop picture tiers preserve actual encoded dimensions',()=>{
+ const c=iso();
+ assert.equal(c.tyResolution({res:'1920x800'}),1080);
+ assert.equal(c.tyResolution({res:'3840x1600'}),2160);
+ assert.equal(c.tyResolution({res:'1280x536'}),720);
+ assert.equal(c.tyResolution({res:'1280x720'}),720);
+});
+
+test('High picture tiers are required ahead of legacy fallback tiers when available',()=>{
+ const c=iso();c.TY_ORIGINAL_LANG='en';
+ const low={s:{url:'https://fixture.example/480.m3u8'},video:[{res:'854x480'}],audioTracks:[{lang:'en'},{lang:'tr'}]};
+ const high={s:{url:'https://fixture.example/1080.m3u8'},video:[{res:'1920x1080'}],audioTracks:[{lang:'en'}]};
+ assert(c.tyCompareProfiles(low,high)>0);
+});
+test('Cache keeps unsigned master stable longer and respects explicit short expiry',()=>{
+ const {cacheTTL}=require('./resolver');const now=1700000000000;
+ assert.equal(cacheTTL({stream:{url:'https://fixture.example/master.m3u8'}},now),600000);
+ assert.equal(cacheTTL({stream:{url:'https://fixture.example/master.m3u8?key=fixture'}},now),180000);
+ assert.equal(cacheTTL({stream:{url:'https://fixture.example/master.m3u8?exp=1700000090'}},now),60000);
+ assert.equal(cacheTTL({stream:{url:'https://fixture.example/master.m3u8?exp=1700000005'}},now),0);
+});
+test('Direct video fallback must pass a metadata-only HEAD check',async()=>{
+ const seen=[];
+ const c=iso(async (url,opts)=>{
+   seen.push(opts.method);return {ok:true,headers:new Headers({'content-type':url.includes('broken')?'text/html':'video/mp4','content-length':'100'})};
+ });
+ c.TY_VERIFY_CHILD=true;
+ const r=await c.tyMerge([{url:'https://fixture.example/broken.mp4',quality:'2160p'},{url:'https://fixture.example/good.mp4',quality:'1080p'}],Infinity);
+ assert.equal(r.length,1);assert.match(r[0].url,/good.mp4/);assert(seen.every(m=>m==='HEAD'));
 });

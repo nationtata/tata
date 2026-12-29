@@ -9,6 +9,7 @@ const {parseRoute,createLookup}=require('./resolver');
 const lookup=createLookup();
 const engine=template.replace('/*PACKED*/',()=>pack.js).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
 const counts={anthology:registry.filter(x=>x.source==='anthology').length,izlelan:registry.filter(x=>x.source==='izlelan').length};
+const mixKeys=new WeakMap();
 const memory=new Map(),sessions=new Map(),tickets=new Map();
 function mediaURL(s){
   if(typeof s!=='string'||s.length>4096||/[\s"\\<>\u0000-\u001f]/.test(s))throw Error();
@@ -25,13 +26,23 @@ function compose(data){
     const preferred=tracks.findIndex(a=>a.preferred);
     for(const [i,a] of tracks.entries()){
       const lang=/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})?$/.test(a.lang)?a.lang:'und';
-      const name=String(a.name||lang).replace(/[^a-zA-Z0-9 ._()çÇğĞİıöÖşŞüÜ-]/g,'').slice(0,48)||lang;
+      const name=String(type==='SUBTITLES'&&lang==='tr'?'Türkçe':a.name||lang).replace(/[^a-zA-Z0-9 ._()çÇğĞİıöÖşŞüÜ-]/g,'').slice(0,48)||lang;
       const channels=type==='AUDIO'&&/^[0-9]{1,2}(\/[A-Z0-9]+)?$/.test(a.channels)?',CHANNELS="'+a.channels+'"':'';
-      list.push('#EXT-X-MEDIA:TYPE='+type+',GROUP-ID="'+group+'",NAME="'+name+' '+(i+1)+'",LANGUAGE="'+lang+'",DEFAULT='+(i===(preferred<0&&type==='AUDIO'?0:preferred)?'YES':'NO')+',AUTOSELECT='+(languages.has(lang)?'NO':'YES')+channels+(type==='AUDIO'&&data.native===true&&a.inband===true?'':',URI="'+mediaURL(a.url)+'"'));
+      list.push('#EXT-X-MEDIA:TYPE='+type+',GROUP-ID="'+group+'",NAME="'+name+(type==='AUDIO'?'':' '+(i+1))+'",LANGUAGE="'+lang+'",DEFAULT='+(i===(preferred<0&&type==='AUDIO'?0:preferred)?'YES':'NO')+',AUTOSELECT='+(languages.has(lang)?'NO':'YES')+channels+(type==='AUDIO'&&data.native===true&&a.inband===true?'':',URI="'+mediaURL(a.url)+'"'));
       languages.add(lang);
     }
   }
-  renditions(audio,'AUDIO','audio');renditions(subtitles,'SUBTITLES','subs');
+  const groupMode=data.native===true&&data.nativeGroups;
+  const aIds=new Set(),sIds=new Set();
+  if(groupMode){
+    for(const [kind,type,ids] of [['audio','AUDIO',aIds],['subtitles','SUBTITLES',sIds]]){
+      if(!Array.isArray(groupMode[kind])||groupMode[kind].length>100)throw Error('groups');
+      for(const g of groupMode[kind]){
+        if(!/^[as][0-9]{1,3}$/.test(g.id)||ids.has(g.id)||!Array.isArray(g.tracks)||!g.tracks.length||g.tracks.length>100)throw Error('group');
+        ids.add(g.id);renditions(g.tracks,type,g.id);
+      }
+    }
+  }else{renditions(audio,'AUDIO','audio');renditions(subtitles,'SUBTITLES','subs')}
   const ccGroups=new Map(),videoGroups=new Map();
   for(const v of videos){
    if(!Array.isArray(v.captions)||!v.captions.length)continue;
@@ -54,15 +65,16 @@ function compose(data){
     const codecs=/^[a-zA-Z0-9.,-]{1,180}$/.test(v.codecs)?',CODECS="'+v.codecs+'"':'';
     const range=/^(SDR|PQ|HLG)$/.test(v.range)?',VIDEO-RANGE='+v.range:'';
     const fps=/^\d{1,3}(\.\d{1,3})?$/.test(v.fps)?',FRAME-RATE='+v.fps:'';
-    list.push('#EXT-X-STREAM-INF:BANDWIDTH='+(Number.isInteger(bw)&&bw>0&&bw<1e9?bw:4000000)+res+codecs+range+fps+(audio.length?',AUDIO="audio"':'')+(subtitles.length?',SUBTITLES="subs"':'') +(videoGroups.has(v)?',CLOSED-CAPTIONS="'+videoGroups.get(v)+'"':v.cc==='NONE'?',CLOSED-CAPTIONS=NONE':''),mediaURL(v.url));
+    list.push('#EXT-X-STREAM-INF:BANDWIDTH='+(Number.isInteger(bw)&&bw>0&&bw<1e9?bw:4000000)+res+codecs+range+fps+(groupMode?(aIds.has(v.ag)?',AUDIO="'+v.ag+'"':''):(audio.length?',AUDIO="audio"':''))+(groupMode?(sIds.has(v.sg)?',SUBTITLES="'+v.sg+'"':''):(subtitles.length?',SUBTITLES="subs"':'')) +(videoGroups.has(v)?',CLOSED-CAPTIONS="'+videoGroups.get(v)+'"':v.cc==='NONE'?',CLOSED-CAPTIONS=NONE':''),mediaURL(v.url));
   }
   return list.join('\n')+'\n';
 }
 function renderedStream(stream,mix){
  if(!stream||!mix)return stream;
  const playlist=compose(mix);
- if(memory.size>=512)memory.delete(memory.keys().next().value);
- const key=crypto.randomBytes(24).toString('hex');
+ const key=mixKeys.get(mix)||crypto.randomBytes(24).toString('hex');
+ if(memory.size>=512&&!memory.has(key))memory.delete(memory.keys().next().value);
+ mixKeys.set(mix,key);
  memory.set(key,{playlist,until:Date.now()+14400000});
  return {...stream,url:origin+'/v1/play/'+key+'.m3u8',type:'hls',format:'hls',isHls:true};
 }
@@ -73,8 +85,8 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v(?:[345]|51|52|53|54)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
  // Short long-poll responses avoid one lengthy HTTP request. Tokens are
@@ -87,7 +99,7 @@ function handler(req,res,resolve=lookup){
    if(entry.reply)return send(200,JSON.stringify(entry.reply));
    async function pollResult(){
      let timer;
-     if(!entry.done&&!(entry.job.latest&&Date.now()-entry.start>=entry.earlyMs)){
+     if(!entry.done){
        try{await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,2200)})])}finally{if(timer)clearTimeout(timer)}
      }
      if(entry.reply)return send(200,JSON.stringify(entry.reply));
@@ -97,13 +109,6 @@ function handler(req,res,resolve=lookup){
        stream=renderedStream(stream,mix);
        entry.reply={streams:stream?[stream]:[],scan:stats||undefined};
        console.log('lookup-poll',entry.type,stream?'match':'empty',Date.now()-entry.start);
-       return send(200,JSON.stringify(entry.reply));
-     }
-     if(entry.job.latest&&Date.now()-entry.start>=entry.earlyMs){
-       let stream=entry.job.latest;
-       try{stream=renderedStream(stream,entry.job.latestProfile)}catch{}
-       entry.reply={streams:[stream],scan:{pending:true}};
-       console.log('lookup-poll',entry.type,'early-direct',Date.now()-entry.start);
        return send(200,JSON.stringify(entry.reply));
      }
      return send(202,JSON.stringify({ticket:poll[1],pending:true}));
@@ -119,7 +124,7 @@ function handler(req,res,resolve=lookup){
      const job=resolve.begin?resolve.begin(args):{final:Promise.resolve().then(()=>resolve(args)),latest:null};
      const token=crypto.randomBytes(24).toString('hex');
      if(tickets.size>=256)tickets.delete(tickets.keys().next().value);
-     const entry={job,type:args[1],start:Date.now(),earlyMs:Number(process.env.TY_EARLY_MS||7500),until:Date.now()+90000,done:false,error:false,value:null,reply:null};
+     const entry={job,type:args[1],start:Date.now(),until:Date.now()+90000,done:false,error:false,value:null,reply:null};
      tickets.set(token,entry);
      job.final.then(value=>{
        entry.value=value;entry.done=true;
@@ -148,27 +153,7 @@ function handler(req,res,resolve=lookup){
      console.log('lookup',args[1],stream?'match':'empty',Date.now()-start);
      return send(200,JSON.stringify({streams:stream?[stream]:[],scan:stats||undefined}));
    }
-   async function respond(){
-    if(!resolve.begin||args[1]==='channel')return finalResult(await resolve(args));
-    const job=resolve.begin(args);
-    let timer;
-    const earlyMs=Number(process.env.TY_EARLY_MS||7500);
-    let result;
-    try{
-      result=await Promise.race([job.final.then(value=>({value})),job.first.then(stream=>{
-        if(!stream)return job.final.then(value=>({value}));
-        return new Promise(resolve=>{timer=setTimeout(()=>resolve({early:job.latest||stream}),Math.max(0,earlyMs-(Date.now()-start)))});
-      })]);
-    }finally{if(timer)clearTimeout(timer)}
-    if(result.value)return finalResult(result.value);
-    let initial=result.early;
-    try{initial=renderedStream(initial,job.latestProfile)}catch(e){console.log('profile fallback direct')}
-    console.log('lookup',args[1],'early-direct',Date.now()-start);
-    job.final.then(({stats})=>{
-     if(stats){const {providers,inventory,...summary}=stats;console.log('scan-complete',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}));if(inventory?.length)console.log('track-inventory',JSON.stringify(inventory).slice(0,5000))}
-    }).catch(()=>{});
-    return send(200,JSON.stringify({streams:[initial],scan:{pending:true}}));
-   }
+   async function respond(){return finalResult(await resolve(args))}
    respond().catch(e=>{console.log('lookup',args[1],'failed',Date.now()-start);send(e.message==='busy'?503:502,'{"streams":[]}')});
    return;
  }

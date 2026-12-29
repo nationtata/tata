@@ -1,6 +1,6 @@
-# Tek Yayın 0.5.4
+# Tek Yayın 0.6.0
 
-Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v54/manifest.json
+Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v60/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.
 Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin sonuçlarını değiştirmez.
 
@@ -12,15 +12,15 @@ Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin 
 
 Render derlemesi 83 dosyayı SHA-256 ile doğrular ve modüllerin getStreams işlevlerini kontrol eder.
 Filmde 79, dizide 77 uygun sağlayıcının tamamı çağrılır. Canlı TV modülü kanal kimliği için ayrıdır.
-Tüm uygun sağlayıcılar aynı 22 saniyelik arama penceresini kullanır; public HTTPS bağlantıları havuzlanır. Nuvio kısa durum sorgularıyla aynı taramayı takip eder. İlk HLS sonucu manifest ve alt liste kontrolünden geçince doğrudan sağlayıcı bağlantısı döndürülür. Arka planda diğer sağlayıcıların taraması sürer; tamamlanan uyumlu birleşim sonraki aramada önbellekten gelir. İlk oynatmada geç gelen seçeneklerin yer alması garanti değildir. Geçici oturum yönlendirmesi kullanılmaz. İlk sonuç hazır değilse boş yayın uydurulmaz. Bir modülün çağrılması başarılı sonuç vereceği anlamına gelmez.
+Tüm uygun sağlayıcılar aynı 22 saniyelik arama penceresini kullanır; public HTTPS bağlantıları havuzlanır. Nuvio kısa durum sorgularıyla aynı taramayı takip eder. Tarama ve uyumlu birleşim tamamlanana kadar ilk arama bekler; geçici kısmi sonuç yayımlanmaz. Tamamlanan sonuç en fazla on dakika önbellekte tutulur. Başarısız ve zaman aşımına uğrayan sağlayıcılar teşhis kaydında belirtilir. Bir modülün çağrılması başarılı sonuç vereceği anlamına gelmez.
 Sunucu IMDb kimliklerini Cinemeta ile TMDB kimliklerine dönüştürür.
 Sunucu sadece izinli içeriklerin oynatılması için kullanılmalıdır.
 
 ## Birleştirme
 
-Tüm dönen adayların Türkçe dış altyazıları alınır. 720p, 1080p ve 2160p varsa düşük kaliteler elenir; bunlar yoksa 480p ve 360p korunur. Uygun HLS masterlarda yerleşik Türkçe altyazılar ve orijinal dil/Türkçe sesler korunur. Aynı sağlayıcının birden fazla HLS varyantı korunur.
+Tüm dönen adayların Türkçe dış altyazıları alınır. 720p, 1080p ve 2160p varsa düşük kaliteler elenir; bunlar yoksa 480p ve 360p korunur. Uygun HLS masterlarda ayrı ses listeleri ve açıkça tanımlanmış tek dilli gömülü sesler, zaman çizgisi aynıysa farklı görüntü katmanlarıyla eşleştirilebilir. Uygun HLS masterlarda yerleşik Türkçe altyazılar ve orijinal dil/Türkçe sesler korunur. Aynı sağlayıcının birden fazla HLS varyantı korunur.
 Uyumlu HTTPS HLS video, ayrı ses ve WebVTT altyazı listeleri aynı master listede birleştirilebilir.
-Farklı HTTP istek başlıkları, şifreli veya farklı zaman çizelgeli parçalar birleştirilmez. Native closed-caption grupları birleşmiş master içinde korunur. Orijinal dil doğrulanırsa, birleşen sesler Türkçe ve orijinal dil ile sınırlandırılır. Doğrudan native masterın içindeki fiziksel olarak gömülü sesleri otomatik ayrıştırmak henüz desteklenmez. Farklı kaynaklardan geç gelen dış altyazıların ilk cevapta oynatıcıya aktarılması garanti değildir. Ücretsiz Render soğuk başlangıcı ayrıca zaman alabilir.
+Farklı HTTP istek başlıkları, şifreli veya farklı zaman çizelgeli parçalar birleştirilmez. Native closed-caption grupları birleşmiş master içinde korunur. Orijinal dil doğrulanırsa, birleşen sesler Türkçe ve orijinal dil ile sınırlandırılır. Doğrudan native masterın içindeki fiziksel olarak gömülü sesleri otomatik ayrıştırmak henüz desteklenmez. Tamamlanan taramadaki Türkçe dış altyazılar ilk cevaba eklenir; oynatıcının bunları yerleşik olarak göstermesi garanti değildir. Ücretsiz Render soğuk başlangıcı ayrıca zaman alabilir.
 Segment sınırlarının uyuşması farklı kurguların birebir aynı olduğunu kanıtlamaz.
 Birleştirme başarısızsa mevcut tek bir yayın döndürülür.
 Sunucu medya dosyalarını aktarmadığı için cihazın CDN bağlantılarına erişebilmesi gerekir.
@@ -31,7 +31,7 @@ Her oynatıcı tüm ses veya altyazı seçeneklerini aynı şekilde sunmayabilir
 
 pack-local.py, erişim hakkı olan yerel MP4/MKV dosyaları için ayrı bir FFmpeg aracıdır.
 Dosyaların aynı kurguya ait olduğunu operatör doğrular. Video çözünürlüklerini, gömülü sesleri ve desteklenen metin altyazılarını ayrı HLS listelerine dönüştürür.
-Örnek: {"same_edit":true,"inputs":[{"file":"film.mp4"},{"file":"dublaj.mkv","offset":0.0}]}
+Örnek: {"same_edit":true,"original_language":"en","inputs":[{"file":"film.mp4"},{"file":"dublaj.mkv","offset":0.0}]}
 python3 pack-local.py config.json hls-output
 Çıktı dizini daha önce mevcut olmamalıdır. Farklı kurgular için otomatik senkron ve resim tabanlı altyazılar desteklenmez.
 Bu yerel paketleme aracı Render'da uzaktaki sağlayıcılara otomatik uygulanmaz. Ücretsiz sunucu tüm film dosyalarının yeniden kodlanması için kullanılmıyor.

@@ -188,14 +188,6 @@ async function resolveOne(args,state={},publish=()=>{}){
  state.pin=()=>{};
  const checked=new Map(),running=new Set(),attempted=new Set();
  let latestRows=[];
- function publishBest(){
-   const options=[...checked.values()];
-   if(!options.length)return;
-   options.sort((a,b)=>ctx.tyCompareProfiles({s:a.s,video:a.video,audioTracks:a.audio,subtitles:a.subtitles.filter(ctx.tyTurkish).length},{s:b.s,video:b.video,audioTracks:b.audio,subtitles:b.subtitles.filter(ctx.tyTurkish).length}));
-   const best=options[0].s;
-   const subs=ctx.tyUnique(latestRows.flatMap(s=>ctx.tySubtitles(s)),t=>t.url+'|'+t.lang+'|'+JSON.stringify(t.headers||{}));
-   try{publish({stream:normalize({...best,title:'Tek Yayın',isHls:true,headers:ctx.tyHeaders(best),subtitles:subs}),profile:ctx.tyNativeProfile(options[0]),pin:''})}catch{}
- }
  function pump(){
    const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.tyCompare(a,b));
    for(const candidate of options){
@@ -203,10 +195,10 @@ async function resolveOne(args,state={},publish=()=>{}){
      const k=candidate.url+'|'+ctx.tyHeaderKey(candidate);
      if(attempted.has(k))continue;
      attempted.add(k);running.add(k);
-     ctx.tyProbeHls(candidate).then(g=>{if(g){checked.set(k,g);publishBest()}}).catch(()=>{}).finally(()=>{running.delete(k);pump()});
+     ctx.tyProbeHls(candidate).then(g=>{if(g)checked.set(k,g)}).catch(()=>{}).finally(()=>{running.delete(k);pump()});
    }
  }
- ctx.TY_PROGRESS=rows=>{latestRows=rows.slice();publishBest();pump()};
+ ctx.TY_PROGRESS=rows=>{latestRows=rows.slice();pump()};
  ctx.TY_LIST=ctx.TY_LIST.filter(p=>Object.hasOwn(ctx.TY_PACKED,p.id));
  let rows;
  if(args[1]==='channel'){
@@ -226,7 +218,7 @@ async function resolveOne(args,state={},publish=()=>{}){
    stats.inventory=ctx.TY_INVENTORY||[];
    stats.merged=ctx.TY_MIX_STATS;
    stats.subtitles=stream?.subtitles?.length||0;
-   stats.selectedProvider=rows[0]?._provider||ctx.TY_SELECTED_PROVIDER||null;
+   stats.selectedProvider=ctx.TY_SELECTED_PROVIDER||null;
  }
  return {stats,stream,mix:stream?.url.startsWith('https://local.example/')?mix:null};
 }
@@ -254,6 +246,22 @@ function runChild(args,onProgress=()=>{}){
   proc.send(args);
  });
 }
+function cacheTTL(value,now=Date.now()){
+ const candidates=[value.stream?.url,...(value.mix?.videos||[]).map(a=>a.url),...(value.mix?.audio||[]).map(a=>a.url),...(value.mix?.subtitles||[]).map(a=>a.url),...(value.mix?.nativeGroups?.audio||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.mix?.nativeGroups?.subtitles||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.stream?.subtitles||[]).map(a=>a.url)].filter(Boolean);
+ let ttl=600000;
+ for(const raw of candidates){
+  try{
+   const u=new URL(raw);
+   if(u.search)ttl=Math.min(ttl,180000);
+   for(const [k,v] of u.searchParams){
+    if(!/^(exp|expires|expiry|expiration|expire|e)$/i.test(k)||!/^\d{10,13}$/.test(v))continue;
+    const expires=Number(v)*(v.length<=10?1000:1);
+    ttl=Math.min(ttl,Math.max(0,expires-now-30000));
+   }
+  }catch{}
+ }
+ return ttl;
+}
 function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
@@ -274,7 +282,7 @@ function createLookup(run=runChild){
   }).then(value=>{
     if(value.stream){
      if(cache.size>=64)cache.delete(cache.keys().next().value);
-     cache.set(key,{value,until:Date.now()+45000});
+     const ttl=cacheTTL(value);if(ttl>0)cache.set(key,{value,until:Date.now()+ttl});
     }
     return value;
   }).finally(()=>{if(!settled){settled=true;notify(null)}inflight.delete(key)});
@@ -286,4 +294,4 @@ function createLookup(run=runChild){
  lookup.begin=begin;
  return lookup;
 }
-module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch};
+module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL};

@@ -1,4 +1,4 @@
-// Tek Yayın 0.5.4 • Nuvio Full. Bounded polling, no local provider evaluation.
+// Tek Yayın 0.6.0 • Nuvio Full. Bounded polling, no local provider evaluation.
 var TY_API = '__ORIGIN__/api/4/';
 async function getStreams(id,type,season,episode) {
   if (id && typeof id==='object') {
@@ -32,20 +32,28 @@ async function getStreams(id,type,season,episode) {
   }
   return readResult(route);
 }
+async function readJSON(url){
+  for(var attempt=0;attempt<2;attempt++){
+    try{
+      var r=await fetch(url,{headers:{Accept:'application/json'}});
+      if(r.ok)return await r.json();
+      if(![429,502,503,504].includes(r.status))return null;
+    }catch(e){}
+  }
+  return null;
+}
 async function readResult(route){
   try{
-    var r=await fetch(TY_API+route+'.json',{headers:{Accept:'application/json'}});
-    if(!r.ok){console.log('Tek Yayin 0.5.4 HTTP '+r.status);return []}
-    var data=await r.json();
-    for(var i=0;i<16&&data&&data.pending&&/^[a-f0-9]{48}$/.test(data.ticket||'');i++){
-      r=await fetch(TY_API+'poll/'+data.ticket+'.json',{headers:{Accept:'application/json'}});
-      if(!r.ok)return [];
-      data=await r.json();
+    var deadline=Date.now()+52000;
+    var data=await readJSON(TY_API+route+'.json');
+    for(var i=0;i<23&&Date.now()<deadline&&data&&data.pending&&/^[a-f0-9]{48}$/.test(data.ticket||'');i++){
+      var next=await readJSON(TY_API+'poll/'+data.ticket+'.json');
+      if(next)data=next;
     }
     var s=data&&data.streams&&data.streams[0];
     if(!s||typeof s.url!=='string'||!/^https:\/\//i.test(s.url))return [];
     return [s];
-  }catch(e){console.log('Tek Yayin 0.5.4 network error');return []}
+  }catch(e){console.log('Tek Yayin 0.6.0 network error');return []}
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};
 if(typeof globalThis!=='undefined')globalThis.getStreams=getStreams;
