@@ -17,20 +17,28 @@ function mediaURL(s){
   return u.href;
 }
 function compose(data){
-  const {videos,audio}=data;
-  if(!Array.isArray(videos)||!Array.isArray(audio)||!videos.length||videos.length>14||audio.length>20)throw Error();
+  const {videos,audio,subtitles=[]}=data;
+  if(!Array.isArray(videos)||!Array.isArray(audio)||!Array.isArray(subtitles)||!videos.length||videos.length>100||audio.length>100||subtitles.length>200)throw Error('playlist size');
   const list=['#EXTM3U','#EXT-X-VERSION:6'];
-  const languages=new Set();
-  for(const [i,a] of audio.entries()){
-    const lang=/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})?$/.test(a.lang)?a.lang:'und';
-    const name=String(a.name||lang).replace(/[^a-zA-Z0-9 ._()çÇğĞİıöÖşŞüÜ-]/g,'').slice(0,48)||lang;
-    list.push('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="'+name+' '+(i+1)+'",LANGUAGE="'+lang+'",DEFAULT='+(i===0?'YES':'NO')+',AUTOSELECT='+(languages.has(lang)?'NO':'YES')+',URI="'+mediaURL(a.url)+'"');
-    languages.add(lang);
+  function renditions(tracks,type,group){
+    const languages=new Set();
+    const preferred=tracks.findIndex(a=>a.preferred);
+    for(const [i,a] of tracks.entries()){
+      const lang=/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})?$/.test(a.lang)?a.lang:'und';
+      const name=String(a.name||lang).replace(/[^a-zA-Z0-9 ._()çÇğĞİıöÖşŞüÜ-]/g,'').slice(0,48)||lang;
+      const channels=type==='AUDIO'&&/^[0-9]{1,2}(\/[A-Z0-9]+)?$/.test(a.channels)?',CHANNELS="'+a.channels+'"':'';
+      list.push('#EXT-X-MEDIA:TYPE='+type+',GROUP-ID="'+group+'",NAME="'+name+' '+(i+1)+'",LANGUAGE="'+lang+'",DEFAULT='+(i===(preferred<0&&type==='AUDIO'?0:preferred)?'YES':'NO')+',AUTOSELECT='+(languages.has(lang)?'NO':'YES')+channels+',URI="'+mediaURL(a.url)+'"');
+      languages.add(lang);
+    }
   }
+  renditions(audio,'AUDIO','audio');renditions(subtitles,'SUBTITLES','subs');
   for(const v of videos){
     const res=/^\d{2,5}x\d{2,5}$/.test(v.res)?',RESOLUTION='+v.res:'';
     const bw=Number(v.bw);
-    list.push('#EXT-X-STREAM-INF:BANDWIDTH='+(Number.isInteger(bw)&&bw>0&&bw<1e9?bw:4000000)+res+(audio.length?',AUDIO="audio"':''),mediaURL(v.url));
+    const codecs=/^[a-zA-Z0-9.,-]{1,180}$/.test(v.codecs)?',CODECS="'+v.codecs+'"':'';
+    const range=/^(SDR|PQ|HLG)$/.test(v.range)?',VIDEO-RANGE='+v.range:'';
+    const fps=/^\d{1,3}(\.\d{1,3})?$/.test(v.fps)?',FRAME-RATE='+v.fps:'';
+    list.push('#EXT-X-STREAM-INF:BANDWIDTH='+(Number.isInteger(bw)&&bw>0&&bw<1e9?bw:4000000)+res+codecs+range+fps+(audio.length?',AUDIO="audio"':'')+(subtitles.length?',SUBTITLES="subs"':''),mediaURL(v.url));
   }
   return list.join('\n')+'\n';
 }
@@ -41,8 +49,8 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v3\/)?providers\/tekyayin(?:-0(?:21|22|30))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v[34]\/)?providers\/tekyayin(?:-0(?:21|22|30|40))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
  if(route.startsWith('/api/3/')){
@@ -50,16 +58,17 @@ function handler(req,res,resolve=lookup){
    if(!args)return send(400,'{"streams":[]}');
    if(req.method==='HEAD')return send(200,'');
    const start=Date.now();
-   resolve(args).then(({stream,mix})=>{
+   resolve(args).then(({stream,mix,stats})=>{
+     if(stats)console.log('scan',JSON.stringify(stats));
      if(stream&&mix){
        const playlist=compose(mix);
        if(memory.size>=512)memory.delete(memory.keys().next().value);
        const key=crypto.randomBytes(24).toString('hex');
        memory.set(key,{playlist,until:Date.now()+14400000});
-       stream={...stream,url:origin+'/v1/play/'+key+'.m3u8'};
+       stream={...stream,url:origin+'/v1/play/'+key+'.m3u8',type:'hls',format:'hls',isHls:true};
      }
      console.log('lookup',args[1],stream?'match':'empty',Date.now()-start);
-     return send(200,JSON.stringify({streams:stream?[stream]:[]}));
+     return send(200,JSON.stringify({streams:stream?[stream]:[],scan:stats||undefined}));
    }).catch(e=>{console.log('lookup',args[1],'failed',Date.now()-start);send(e.message==='busy'?503:502,'{"streams":[]}')});
    return;
  }

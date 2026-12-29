@@ -79,7 +79,7 @@ test('HTTP manifest and in-memory playlist round trip',async t=>{
  const key=r[0].url.split('/').pop().split('.')[0];assert.equal(key.length,48);
  const pl=await fetch(u+'/v1/play/'+key+'.m3u8');assert((await pl.text()).startsWith('#EXTM3U'));
 });
-test('iOS wrapper: IMDb, raw episode and object input',()=>{
+test('Cross-platform wrapper: IMDb, raw episode and object input',()=>{
  const c=iso();
  assert.deepEqual([...c.tyParse('imdb:tt0903747:1:1','series')],['tt0903747','tv',1,1]);
  assert.deepEqual([...c.tyParse({tmdbId:'1396'},'series',1,1)],['1396','tv',1,1]);
@@ -97,11 +97,7 @@ test('Render: verify and prepare bundled modules',{skip:process.env.RENDER!=='tr
   const p=ctx.TY_LIST.find(p=>p.id===id);
   assert.equal(typeof ctx.tyLoad(p,''),'function');
  }
- if(process.env.TY_SAMPLE_IDS){
-  const result=require('node:child_process').spawnSync(process.execPath,['checks.js'],{
-    timeout:96000,env:{TY_SAMPLE_IDS:process.env.TY_SAMPLE_IDS,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL||'https://local.example'},encoding:'utf8'});
-  console.log((result.stdout||'').split('\n').filter(x=>x.startsWith('Sample')).join('\n')||'No sample results');
- }
+
 });
 
 test('Server restricts inputs, maps IMDb and merges duplicate lookups',async()=>{
@@ -115,4 +111,64 @@ test('Server restricts inputs, maps IMDb and merges duplicate lookups',async()=>
  let n=0;
  const lookup=createLookup(async()=>{n++;return {stream:{url:'https://example.org/a'}}});
  await Promise.all([lookup(['1','movie']),lookup(['1','movie'])]);assert.equal(n,1);
+});
+
+test('All eligible providers run even after first result; same-source variants and external subtitles survive',async()=>{
+ const c=iso(async(url,opt)=>{
+  if(url.endsWith('/v1/mix')){
+   const p=JSON.parse(opt.body);
+   assert.equal(p.videos.length,3);
+   assert.equal(p.audio.length,2);
+   assert.equal(p.subtitles.length,2);
+   const master=compose(p);
+   assert(master.includes('TYPE=SUBTITLES'));
+   assert(master.includes('RESOLUTION=3840x2160'));
+   assert(master.includes('RESOLUTION=1920x1080'));
+   assert(master.includes('RESOLUTION=1280x720'));
+   assert(master.includes('LANGUAGE="tr"')&&master.includes('LANGUAGE="en"'));
+   return {ok:true,json:async()=>({key:'b'.repeat(48)})}
+  }
+  assert(url in fixture,url);
+  return {ok:true,text:async()=>fixture[url]};
+ });
+ const fixture={},called=[];
+ const playlist='#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXT-X-ENDLIST';
+ c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;
+ for(const p of c.TY_LIST){
+  c.TY_PACKED[p.id]=(module)=>{module.exports.getStreams=async()=>{
+    called.push(p.id);
+    if(p.id!=='setfilmizle'&&p.id!=='bonclay')return [];
+    const root='https://'+p.id+'.example/';
+    const lang=p.id==='setfilmizle'?'tr':'en';
+    const rows=[];
+    for(const h of (lang==='tr'?['3840x2160','1920x1080']:['1280x720'])){
+     const url=root+h+'.m3u8';
+     fixture[url]=['#EXTM3U','#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="'+lang+'",LANGUAGE="'+lang+'",URI="audio.m3u8"','#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="'+lang+'",LANGUAGE="'+lang+'",URI="subs.m3u8"','#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION='+h+',AUDIO="a",SUBTITLES="s",CODECS="avc1.640028,mp4a.40.2"','v'+h+'.m3u8'].join('\n');
+     fixture[root+'v'+h+'.m3u8']=fixture[root+'audio.m3u8']=fixture[root+'subs.m3u8']=playlist;
+     rows.push({url,isHls:true,subtitles:[{url:root+'external.vtt',lang}]});
+    }
+    return rows;
+  }}
+ }
+ const rows=await c.module.exports.getStreams('99','movie');
+ assert.equal(called.length,79);
+ assert.equal(new Set(called).size,79);
+ assert.equal(c.TY_STATS.attempted,79);
+ assert.equal(c.TY_STATS.matched,2);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].subtitles.length,2);
+ assert.equal(c.TY_MIX_STATS.video,3);
+ assert.equal(c.TY_MIX_STATS.audio,2);
+ assert.equal(c.TY_MIX_STATS.subtitles,2);
+ called.length=0;
+ await c.module.exports.getStreams('99','tv',2,1);
+ assert.equal(called.length,77);
+});
+test('Separate request headers cannot be merged; mismatched timing rejected',async()=>{
+ const c=iso(async()=>{throw Error('Not available')});
+ assert.notEqual(c.tyHeaderKey({headers:{Referer:'https://one.example'}}),c.tyHeaderKey({headers:{Referer:'https://two.example'}}));
+ assert.equal(c.tyHeaderKey({headers:{Referer:'x','User-Agent':'y'}}),c.tyHeaderKey({headers:{'user-agent':'y',referer:'x'}}));
+ assert(!c.tyAligned([2,4,6],[2,4,6.3]));
+ assert(!c.tyAligned([2,4,6],[3,6]));
+ assert.equal(c.tyTimeline('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF:4,\n1.ts\n#EXT-X-ENDLIST'),null);
 });

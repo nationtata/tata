@@ -84,7 +84,7 @@ function normalize(s){
      const language=String(sub.language||sub.lang||'und').slice(0,64);
      subtitles.push({url,language,lang:language,name:String(sub.name||language).slice(0,90),headers:cleanHeaders(sub.headers)});
    }catch{}
-   if(subtitles.length===80)break;
+   if(subtitles.length===1000)break;
  }
  const result={name:'Tek Yayın',title:String(s.title||'Tek Yayın').slice(0,220),provider:'tek_yayin_nationtata',
    url:web(s.url).href,headers:cleanHeaders(s.headers),subtitles};
@@ -95,7 +95,9 @@ function normalize(s){
 async function resolveOne(args){
  const {engine,compose}=require('./server');
  const id=await mapId(args[0],args[1]);
- let mix=null,budget=115;
+ let mix=null,budget=640;
+ const memo=new Map();
+ let memoBytes=0;
  const registry=require('./registry.json');
  const moduleURLs=new Set(registry.map(x=>x.url));
  async function network(url,opts){
@@ -105,15 +107,27 @@ async function resolveOne(args){
      return {ok:true,json:async()=>({key:'0'.repeat(48)})};
    }
    if(moduleURLs.has(url))throw Error('not bundled');
-   return safeFetch(url,opts);
+   if(opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return safeFetch(url,opts);
+   const key=JSON.stringify([url,opts?.headers]);
+   if(!memo.has(key)){
+     memo.set(key,safeFetch(url,opts).then(async r=>{
+       const b=Buffer.from(await r.arrayBuffer());
+       if(b.length>300000||memoBytes+b.length>5000000)memo.delete(key);
+       else memoBytes+=b.length;
+       return {b,status:r.status,headers:r.headers,url:r.url};
+     }).catch(e=>{memo.delete(key);throw e}));
+   }
+   const {b,status,headers,url:href}=await memo.get(key);
+   const r=new Response([204,205,304].includes(status)?null:b,{status,headers});
+   Object.defineProperty(r,'url',{value:href});return r;
  }
  const ctx=vm.createContext({module:{exports:{}},require:k=>{
     if(['cheerio','react-native-cheerio','cheerio-without-node-native'].includes(k))return require('cheerio');
     throw Error('Unavailable module');
  },fetch:network,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout,clearTimeout,console:{log(){},warn(){},error(){}}},
  {codeGeneration:{strings:false,wasm:false}});
- vm.runInContext(engine,ctx,{timeout:1800});
- ctx.TY_ORIGIN='https://local.example';
+ vm.runInContext(engine,ctx,{timeout:4500});
+ ctx.TY_SCAN=true;ctx.TY_ORIGIN='https://local.example';
  ctx.TY_LIST=ctx.TY_LIST.filter(p=>Object.hasOwn(ctx.TY_PACKED,p.id));
  let rows;
  if(args[1]==='channel'){
@@ -122,16 +136,23 @@ async function resolveOne(args){
     rows=await ctx.tyMerge((Array.isArray(items)?items:[]).filter(x=>x&&ctx.tyValid(x.url)&&x.url.startsWith('https://')&&!x.drm),0);
  }else rows=await ctx.module.exports.getStreams(id,args[1],args[2],args[3]);
  const stream=rows[0]?normalize(rows[0]):null;
- return {stream,mix:stream?.url.startsWith('https://local.example/')?mix:null};
+ let stats=ctx.TY_STATS;
+ if(stats){
+   const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
+   stats.calls=640-budget;
+   stats.merged=ctx.TY_MIX_STATS;
+   stats.subtitles=stream?.subtitles?.length||0;
+ }
+ return {stats,stream,mix:stream?.url.startsWith('https://local.example/')?mix:null};
 }
 if(require.main===module){
  process.once('message',args=>resolveOne(args).then(result=>process.send(result,()=>process.exit(0))).catch(()=>process.exit(1)));
 }
 function runChild(args){
  return new Promise((resolve,reject)=>{
-  const proc=fork(__filename,[],{env:{NODE_ENV:'production'},silent:true,execArgv:['--max-old-space-size=104','--disable-proto=throw']});
+  const proc=fork(__filename,[],{env:{NODE_ENV:'production',TY_SCAN:process.env.TY_SCAN||''},silent:true,execArgv:['--max-old-space-size=128','--disable-proto=throw']});
   proc.stdout.resume();proc.stderr.resume();
-  const timer=setTimeout(()=>proc.kill('SIGKILL'),20500);
+  const timer=setTimeout(()=>proc.kill('SIGKILL'),38000);
   proc.once('message',value=>{clearTimeout(timer);resolve(value)});
   proc.once('error',e=>{clearTimeout(timer);reject(e)});
   proc.once('exit',()=>{clearTimeout(timer);reject(Error('worker'))});
