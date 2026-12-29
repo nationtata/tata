@@ -148,6 +148,7 @@ async function tyMix(candidates,until){
   if(timeline)parsed.video=[{url:s.url,bw:0,res:tyHeightRes(s),timeline}];
   return {s,video:parsed.video,audio:parsed.audio,subtitles:parsed.subtitles};
  });
+ TY_GLOBAL.TY_VALID_HLS=groups.filter(g=>g.video.length).map(g=>g.s);
  var partitions=new Map();
  for(var g of groups){
   for(var v of g.video){
@@ -157,7 +158,9 @@ async function tyMix(candidates,until){
    if(v.group&&(!as.length||as.some(a=>!tyHttps(a.url))))continue;
    var ss=g.subtitles.filter(a=>a.group===v.sub&&tyHttps(a.url));
    if(v.sub&&!ss.length)continue;
-   var key=tyHeaderKey(g.s)+'|'+Boolean(v.group);
+   // When audio is embedded, switching to another source could change the
+   // dub and track layout with picture quality. Preserve a native master.
+   var key=tyHeaderKey(g.s)+'|'+Boolean(v.group)+(v.group?'':'|'+g.s.url);
    if(!partitions.has(key))partitions.set(key,[]);
    partitions.get(key).push({g,v,as,ss});
   }
@@ -179,7 +182,7 @@ async function tyMix(candidates,until){
   // For audio renditions from one native master, preserve the declared group.
   for(var reference of videos){
    if(!reference.timeline)continue;
-   var vv=tyUnique(videos.filter(v=>all.includes(v)&&tyAligned(reference.timeline,v.timeline)),v=>v.res||v.url);
+   var vv=tyUnique(videos.filter(v=>all.includes(v)&&tyAligned(reference.timeline,v.timeline)),v=>(v.res||v.url)+'|'+(v.codecs||'')+'|'+(v.range||''));
    var aa=audio.filter(a=>all.includes(a)&&tyAligned(reference.timeline,a.timeline));
    var ss=subtitles.filter(a=>all.includes(a)&&tyAligned(reference.timeline,a.timeline));
    var chosen=part.find(x=>x.v===reference);
@@ -208,6 +211,7 @@ async function tyMix(candidates,until){
 }
 async function tyMerge(rows,until){
  if(!rows.length)return [];
+ TY_GLOBAL.TY_VALID_HLS=[];
  var subs=[];
  for(var s of rows)for(var t of (Array.isArray(s.subtitles)?s.subtitles:[])){
   if(typeof t==='string')t={url:t};
@@ -220,6 +224,7 @@ async function tyMerge(rows,until){
  var best=list[0],mix=null;
  try{mix=await tyMix(list,until)}catch(e){}
  if(mix)best=mix.base;
+ else if(TY_GLOBAL.TY_VALID_HLS?.length)best=TY_GLOBAL.TY_VALID_HLS[0];
  var label=mix?mix.video+' görüntü'+(mix.audio?' • '+mix.audio+' ses':''):(best.quality||best._provider||'Otomatik');
  TY_GLOBAL.TY_MIX_STATS=mix?{video:mix.video,audio:mix.audio,subtitles:mix.subtitles}:null;
  return [Object.assign({},best,{_provider:undefined,name:'Tek Yayın',title:'Tek Yayın • '+label+' • '+(subs.length+(mix?.subtitles||0))+' altyazı',provider:'tek_yayin_nationtata',url:mix?mix.url:best.url,headers:tyHeaders(best),subtitles:subs})];

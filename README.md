@@ -1,4 +1,4 @@
-# Tek Yayın 0.4.0
+# Tek Yayın 0.4.1
 
 Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v4/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.

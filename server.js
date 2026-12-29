@@ -50,7 +50,7 @@ function handler(req,res,resolve=lookup){
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
  if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v[34]\/)?providers\/tekyayin(?:-0(?:21|22|30|40))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(/^\/(?:v[34]\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
  if(route.startsWith('/api/3/')){

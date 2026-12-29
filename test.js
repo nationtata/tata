@@ -172,3 +172,16 @@ test('Separate request headers cannot be merged; mismatched timing rejected',asy
  assert(!c.tyAligned([2,4,6],[3,6]));
  assert.equal(c.tyTimeline('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF:4,\n1.ts\n#EXT-X-ENDLIST'),null);
 });
+
+test('Muxed video variants from independent sources are not combined',async()=>{
+ const c=iso(async url=>{
+   if(url.endsWith('/v1/mix'))assert.fail('Must not mix embedded dubs');
+   return {ok:true,text:async()=> '#EXTM3U\n#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXT-X-ENDLIST'};
+ });
+ const rows=await c.tyMerge([
+   {_provider:'a',url:'https://source-a.example/v.m3u8',quality:'1080p'},
+   {_provider:'b',url:'https://source-b.example/v.m3u8',quality:'720p'}],Infinity);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].url,'https://source-a.example/v.m3u8');
+ assert.equal(c.TY_MIX_STATS,null);
+});

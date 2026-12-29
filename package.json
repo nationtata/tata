@@ -1,1 +1,1 @@
-{"name":"tek-yayin","version":"0.4.0","private":true,"dependencies":{"cheerio":"1.0.0"},"scripts":{"start":"node server.js","test":"node --test test.js"},"engines":{"node":">=20"}}
+{"name":"tek-yayin","version":"0.4.1","private":true,"dependencies":{"cheerio":"1.0.0"},"scripts":{"start":"node server.js","test":"node --test test.js"},"engines":{"node":">=20"}}
