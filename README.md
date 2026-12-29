@@ -1,6 +1,6 @@
-# Tek Yayın 0.5.2
+# Tek Yayın 0.5.3
 
-Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v52/manifest.json
+Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v53/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.
 Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin sonuçlarını değiştirmez.
 

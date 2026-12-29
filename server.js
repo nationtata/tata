@@ -73,8 +73,8 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v(?:[345]|51|52)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v(?:[345]|51|52|53)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
  if(route.startsWith('/api/3/')){
@@ -84,7 +84,7 @@ function handler(req,res,resolve=lookup){
    const start=Date.now();
    function finalResult({stream,mix,stats}){
      if(stats){
-       const {providers,...summary}=stats;
+       const {providers,inventory,...summary}=stats;
        console.log('scan',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}));
      }
      stream=renderedStream(stream,mix);
@@ -108,7 +108,7 @@ function handler(req,res,resolve=lookup){
     try{initial=renderedStream(initial,job.latestProfile)}catch(e){console.log('profile fallback direct')}
     console.log('lookup',args[1],'early-direct',Date.now()-start);
     job.final.then(({stats})=>{
-     if(stats){const {providers,...summary}=stats;console.log('scan-complete',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}))}
+     if(stats){const {providers,inventory,...summary}=stats;console.log('scan-complete',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}))}
     }).catch(()=>{});
     return send(200,JSON.stringify({streams:[initial],scan:{pending:true}}));
    }

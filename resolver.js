@@ -129,9 +129,8 @@ function normalize(s){
    }catch{}
    if(subtitles.length===1000)break;
  }
- const result={name:'Tek Yayın',title:String(s.title||'Tek Yayın').slice(0,220),provider:'tek_yayin_nationtata',
+ const result={name:'Tek Yayın',title:'Tek Yayın',provider:'tek_yayin_nationtata',
    url:web(s.url).href,headers:cleanHeaders(s.headers),subtitles};
- if(typeof s.quality==='string')result.quality=s.quality.slice(0,64);
  if(s.type==='hls'||s.isHls||/\.m3u8($|\?)/i.test(result.url)){result.type='hls';result.isHls=true;result.format='hls'}
  return result;
 }
@@ -223,6 +222,7 @@ async function resolveOne(args,state={},publish=()=>{}){
    stats.playableManifests=checked.size;
    stats.native=ctx.TY_BASE_COUNTS;
    stats.manifests=ctx.TY_HLS_PROBED;
+   stats.inventory=ctx.TY_INVENTORY||[];
    stats.merged=ctx.TY_MIX_STATS;
    stats.subtitles=stream?.subtitles?.length||0;
    stats.selectedProvider=rows[0]?._provider||ctx.TY_SELECTED_PROVIDER||null;

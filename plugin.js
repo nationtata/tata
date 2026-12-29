@@ -306,6 +306,7 @@ async function tyMix(candidates,until){
  TY_GLOBAL.TY_VALID_HLS=groups.filter(g=>g.video.length).map(g=>g.s);
  TY_GLOBAL.TY_NATIVE_COUNTS=groups.map(g=>({s:g.s,video:tyQualityProfile(g.video).length,audio:g.audio.length,subtitles:g.subtitles.filter(tyTurkish).length,audioTracks:g.audio}));
  TY_GLOBAL.TY_HLS_PROBED=groups.length;
+ TY_GLOBAL.TY_INVENTORY=groups.map(g=>({provider:g.s._provider,qualities:[...new Set(g.video.map(tyResolution).filter(Boolean))],audio:[...new Set(g.audio.map(a=>tyLang(a.lang)||tyLang(a.name)).concat(tyAudioLanguages(g.s)).filter(Boolean))],turkishSubtitles:g.subtitles.filter(tyTurkish).length,embeddedAudio:g.audio.some(a=>!a.url)||!g.audio.length}));
  var partitions=new Map();
  for(var g of groups){
   if(g.encrypted)continue;
@@ -395,7 +396,7 @@ function tySubtitles(s){
 }
 async function tyMerge(rows,until){
  if(!rows.length)return [];
- TY_GLOBAL.TY_VALID_HLS=[];TY_GLOBAL.TY_NATIVE_COUNTS=[];TY_GLOBAL.TY_HLS_PROBED=0;
+ TY_GLOBAL.TY_VALID_HLS=[];TY_GLOBAL.TY_NATIVE_COUNTS=[];TY_GLOBAL.TY_HLS_PROBED=0;TY_GLOBAL.TY_INVENTORY=[];
  var subs=[];
  for(var s of rows)for(var t of tySubtitles(s)){
   if(typeof t==='string')t={url:t};
@@ -420,11 +421,10 @@ async function tyMerge(rows,until){
    best=direct;
  }
  TY_GLOBAL.TY_SELECTED_PROVIDER=best._provider||null;
- var label=mix?mix.video+' görüntü'+(mix.audio?' • '+mix.audio+' ses':''):(best.quality||best._provider||'Otomatik');
  var native=TY_GLOBAL.TY_NATIVE_COUNTS.find(x=>x.s===best);
  TY_GLOBAL.TY_BASE_COUNTS=native?{video:native.video,audio:native.audio,subtitles:native.subtitles,languages:native.audioTracks.map(a=>tyLang(a.lang)||tyLang(a.name)).filter(Boolean)}:null;
  TY_GLOBAL.TY_MIX_STATS=mix?{video:mix.video,audio:mix.audio,subtitles:mix.subtitles}:null;
- return [Object.assign({},best,{_provider:undefined,name:'Tek Yayın',title:'Tek Yayın • '+label+' • '+(subs.length+(mix?.subtitles||0))+' altyazı',provider:'tek_yayin_nationtata',url:mix?mix.url:best.url,headers:tyHeaders(best),subtitles:subs})];
+ return [Object.assign({},best,{_provider:undefined,name:'Tek Yayın',title:'Tek Yayın',provider:'tek_yayin_nationtata',url:mix?mix.url:best.url,headers:tyHeaders(best),subtitles:subs})];
 }
 async function getStreams(id,type,season,episode){
  var args=tyParse(id,type,season,episode);if(!args)return [];

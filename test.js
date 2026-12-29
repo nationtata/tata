@@ -260,3 +260,10 @@ test('Native profile retains original and Turkish audio, Turkish captions, selec
  assert(!result.includes('/360.m3u8'));assert(!result.includes('/480.m3u8'));assert(!result.includes('/fr.m3u8'));assert(!result.includes('/sen.m3u8'));assert(!result.includes('CC2'));
  assert(result.includes('CC1'));
 });
+
+test('Player display is just Tek Yayın; technical playback fields remain',()=>{
+ const {normalize}=require('./resolver');
+ const r=normalize({url:'https://fixture.example/master.m3u8',title:'1080p H264 AAC Altyazı',quality:'1080p H264',isHls:true,subtitles:[{url:'https://fixture.example/tr.vtt',lang:'tr'}],headers:{Referer:'https://fixture.example/'}});
+ assert.equal(r.name,'Tek Yayın');assert.equal(r.title,'Tek Yayın');assert.equal(r.quality,undefined);
+ assert.equal(r.isHls,true);assert.equal(r.subtitles.length,1);assert(r.headers.Referer);
+});
