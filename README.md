@@ -1,6 +1,6 @@
-# Tek Yayın 0.5.3
+# Tek Yayın 0.5.4
 
-Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v53/manifest.json
+Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v54/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.
 Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin sonuçlarını değiştirmez.
 
@@ -12,7 +12,7 @@ Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin 
 
 Render derlemesi 83 dosyayı SHA-256 ile doğrular ve modüllerin getStreams işlevlerini kontrol eder.
 Filmde 79, dizide 77 uygun sağlayıcının tamamı çağrılır. Canlı TV modülü kanal kimliği için ayrıdır.
-Tüm uygun sağlayıcılar aynı 22 saniyelik arama penceresini kullanır; public HTTPS bağlantıları havuzlanır. İlk HLS sonucu manifest ve alt liste kontrolünden geçince doğrudan sağlayıcı bağlantısı döndürülür. Arka planda diğer sağlayıcıların taraması sürer; tamamlanan uyumlu birleşim sonraki aramada önbellekten gelir. İlk oynatmada geç gelen seçeneklerin yer alması garanti değildir. Geçici oturum yönlendirmesi kullanılmaz. İlk sonuç hazır değilse boş yayın uydurulmaz. Bir modülün çağrılması başarılı sonuç vereceği anlamına gelmez.
+Tüm uygun sağlayıcılar aynı 22 saniyelik arama penceresini kullanır; public HTTPS bağlantıları havuzlanır. Nuvio kısa durum sorgularıyla aynı taramayı takip eder. İlk HLS sonucu manifest ve alt liste kontrolünden geçince doğrudan sağlayıcı bağlantısı döndürülür. Arka planda diğer sağlayıcıların taraması sürer; tamamlanan uyumlu birleşim sonraki aramada önbellekten gelir. İlk oynatmada geç gelen seçeneklerin yer alması garanti değildir. Geçici oturum yönlendirmesi kullanılmaz. İlk sonuç hazır değilse boş yayın uydurulmaz. Bir modülün çağrılması başarılı sonuç vereceği anlamına gelmez.
 Sunucu IMDb kimliklerini Cinemeta ile TMDB kimliklerine dönüştürür.
 Sunucu sadece izinli içeriklerin oynatılması için kullanılmalıdır.
 

@@ -267,3 +267,33 @@ test('Player display is just Tek Yayın; technical playback fields remain',()=>{
  assert.equal(r.name,'Tek Yayın');assert.equal(r.title,'Tek Yayın');assert.equal(r.quality,undefined);
  assert.equal(r.isHls,true);assert.equal(r.subtitles.length,1);assert(r.headers.Referer);
 });
+
+test('Duplicate audio channels cannot hide the richer verified quality ladder',()=>{
+ const c=iso();c.TY_ORIGINAL_LANG='en';
+ const a={s:{url:'https://fixture.example/a.m3u8'},video:[{res:'1280x720'}],audioTracks:[{lang:'tr'},{lang:'en'},{lang:'tr'},{lang:'en'}],subtitles:10};
+ const b={s:{url:'https://fixture.example/b.m3u8'},video:[{res:'1280x720'},{res:'1920x1080'},{res:'3840x2160'}],audioTracks:[{lang:'tr'},{lang:'en'}],subtitles:2};
+ assert(c.tyCompareProfiles(a,b)>0);
+});
+test('First usable child wins without waiting for a slower unused rendition',async()=>{
+ const c=iso();let release;
+ const slow=new Promise(r=>{release=r});
+ const first=await c.tyFirstPlayable([0,1],async i=>{if(!i)return await slow;return {ok:true}});
+ assert(first.ok);release(null);
+});
+
+test('Polling client gets a genuine first result without a second search',async t=>{
+ const {createLookup}=require('./resolver');
+ let started=0,finish;
+ const source={url:'https://fixture.example/master.m3u8',isHls:true,headers:{},subtitles:[]};
+ const lookup=createLookup(async(args,progress)=>{
+   started++;return await new Promise(r=>{finish=r;setTimeout(()=>progress(source,()=>{}),20)});
+ });
+ process.env.TY_EARLY_MS='0';t.after(()=>delete process.env.TY_EARLY_MS);
+ const srv=http.createServer((req,res)=>handler(req,res,lookup));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
+ const base='http://127.0.0.1:'+srv.address().port;
+ const ctx=vm.createContext({module:{exports:{}},fetch,console});
+ vm.runInContext(code,ctx);ctx.TY_API=base+'/api/4/';
+ const r=await ctx.module.exports.getStreams('99','movie');
+ assert.equal(r.length,1);assert.equal(r[0].url,source.url);assert.equal(started,1);
+ finish({stream:source});await lookup(['99','movie',null,null]);
+});

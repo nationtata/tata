@@ -15,7 +15,8 @@ function web(s){
  return u;
 }
 // Pool public HTTPS connections, and revalidate every redirect destination.
-const agent=new https.Agent({keepAlive:true,maxSockets:8,maxTotalSockets:48,maxFreeSockets:8,timeout:12000});
+const agent=new https.Agent({keepAlive:true,maxSockets:6,maxTotalSockets:32,maxFreeSockets:8,timeout:12000});
+const playlistAgent=new https.Agent({keepAlive:true,maxSockets:5,maxTotalSockets:16,maxFreeSockets:6,timeout:10000});
 const dnsMemo=new Map();
 async function publicIP(host){
  const hit=dnsMemo.get(host);
@@ -52,7 +53,7 @@ async function safeFetch(url,options={},redirects=0,overallSignal){
  const body=options.body==null?null:Buffer.from(typeof options.body==='string'?options.body:String(options.body));
  if(body&&body.length>262144)throw Error('request too large');
  return new Promise((resolve,reject)=>{
-   const req=https.request(u,{method,headers,agent,signal,family:4,
+   const req=https.request(u,{method,headers,agent:options.tyPlaylist?playlistAgent:agent,signal,family:4,
      lookup:(host,opts,cb)=>opts.all?cb(null,[{address:ip,family:4}]):cb(null,ip,4)},res=>{
      const status=res.statusCode;
      if(status>=300&&status<400&&res.headers.location){
@@ -190,7 +191,7 @@ async function resolveOne(args,state={},publish=()=>{}){
  function publishBest(){
    const options=[...checked.values()];
    if(!options.length)return;
-   options.sort((a,b)=>ctx.tyAudioScore(b.s,b.audio)-ctx.tyAudioScore(a.s,a.audio)||ctx.tyQualityProfile(b.video).length-ctx.tyQualityProfile(a.video).length||ctx.tyCompare(a.s,b.s));
+   options.sort((a,b)=>ctx.tyCompareProfiles({s:a.s,video:a.video,audioTracks:a.audio,subtitles:a.subtitles.filter(ctx.tyTurkish).length},{s:b.s,video:b.video,audioTracks:b.audio,subtitles:b.subtitles.filter(ctx.tyTurkish).length}));
    const best=options[0].s;
    const subs=ctx.tyUnique(latestRows.flatMap(s=>ctx.tySubtitles(s)),t=>t.url+'|'+t.lang+'|'+JSON.stringify(t.headers||{}));
    try{publish({stream:normalize({...best,title:'Tek Yayın',isHls:true,headers:ctx.tyHeaders(best),subtitles:subs}),profile:ctx.tyNativeProfile(options[0]),pin:''})}catch{}
