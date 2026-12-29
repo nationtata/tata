@@ -55,7 +55,7 @@ function handler(req,res){
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
  if(route==='/manifest.json')return send(200,JSON.stringify(manifest));
- if(route==='/providers/tekyayin.js'||route==='/providers/tekyayin-021.js')return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/providers/tekyayin-021.js'||route==='/providers/tekyayin.js'||route==='/providers/tekyayin-022.js')return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:true,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/')return send(200,'Tek Yayın '+manifest.version+'\nNuvio Plugin\n'+origin+'/manifest.json\n','text/plain; charset=utf-8');
  const match=/^\/v1\/play\/([0-9a-f]{48})\.m3u8$/.exec(route);

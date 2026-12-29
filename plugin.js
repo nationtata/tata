@@ -78,7 +78,7 @@ async function tyRun(p,args,canRun){
  });
 }
 function tyOrder(type){
- var first=type==='tv'?['turkdizi','anthology_diziler','imu','anthology_plus','joyboy','puhutv','crocodile','ddizi','kaido','animecix']:['imu','anthology_plus','joyboy','hdfilmdelisi','xebec','filmmodu','shiki','sinemacx','kaido','animecix'];
+ var first=type==='tv'?['buggy','dizipod','ace','kalgara','gorosei','sengoku','dizibak','loki','turkdizi','anthology_diziler','anthology_plus','imu','kaido','animecix']:['setfilmizle','bonclay','katakuri','buggy','shakky','hawkins','ace','gorosei','anthology_plus','imu','kaido','animecix'];
  function score(p){
   var idx=first.indexOf(p.id);if(idx>=0)return idx;
   if(TY_PACKED[p.id])return 15;
@@ -182,6 +182,7 @@ async function tyMerge(rows,until){
  if(!rows.length)return [];
  var subs=[];
  for(var s of rows)for(var t of (Array.isArray(s.subtitles)?s.subtitles:[])){
+  if(typeof t==='string')t={url:t};
   if(!t||!tyValid(t.url))continue;
   var lang=t.language||t.lang||t.label||'und';
   subs.push({id:'tek-'+subs.length,url:t.url,lang:lang,language:lang,name:t.name||t.label||lang,headers:t.headers});
@@ -232,7 +233,7 @@ async function getStreams(id,type,season,episode){
     }
  }else await workers;
  stopped=true;
- if(typeof console!=='undefined')console.log('TekYayin 0.2.1: tried='+next+' failed='+errors+' candidates='+rows.length);
+ if(typeof console!=='undefined')console.log('TekYayin 0.2.2: tried='+next+' failed='+errors+' candidates='+rows.length);
  return tyMerge(rows.slice(),Date.now()+4000);
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};

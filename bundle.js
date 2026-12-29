@@ -5,7 +5,7 @@ const registry = require('./registry.json');
 const target = __dirname + '/prepared.json';
 // Keep common resolvers in the installed plugin. No device-side code fetch or
 // runtime compilation is needed for these. Third-party files stay out of git.
-const preferred = ['imu','anthology_plus','joyboy','hdfilmdelisi','turkdizi','anthology_diziler','filmmodu','sinemacx','ddizi','puhutv','shiki','kalgara','animecix','seicode','sonanime','diziyou','crocodile'];
+const preferred = ['setfilmizle','bonclay','katakuri','buggy','ace','gorosei','loki','dizipod','kalgara','dizibak','sengoku','hawkins','shakky','turkdizi'];
 function verified(p,text) {
  const src=text.replace(/\r\n/g,'\n').trim();
  if(crypto.createHash('sha256').update(src).digest('hex')!==p.sha256)throw Error('hash');
@@ -42,7 +42,7 @@ async function prepare(input=async p=>{
  await Promise.all(Array.from({length:5},worker));
  const ordered=Object.fromEntries(preferred.filter(id=>packed[id]).map(id=>[id,packed[id]]));
  console.log('Verified modules',Object.keys(ordered).join(','));
- if(!ordered.anthology_plus&&!ordered.imu&&!ordered.joyboy)throw Error('Primary modules missing');
+ if(!ordered.bonclay||!ordered.buggy||!ordered.dizipod||!ordered.setfilmizle)throw Error('Primary modules missing');
  fs.writeFileSync(target,JSON.stringify(ordered));
  return ordered;
 }

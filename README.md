@@ -1,4 +1,4 @@
-# Tek Yayın · 0.2.1
+# Tek Yayın · 0.2.2
 
 Nuvio JavaScript eklentisi ve Render üzerinde çalışan HLS liste servisi.
 Kurulum için web servisinin /manifest.json adresini eklenti deposu olarak ekleyin.
