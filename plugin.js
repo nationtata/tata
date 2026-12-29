@@ -73,7 +73,7 @@ async function tyRun(p,args,canRun){
    if(typeof s==='string')return {url:s};
    if(s&&s.url&&typeof s.url==='object')return Object.assign({},s,{url:s.url.url});
    return s;
- }).filter(function(s){return s&&tyValid(s.url)&&!s.drm&&!s.licenseUrl&&!s.clearKeys&&!(s.behaviorHints&&s.behaviorHints.clearKeys)}).map(function(s){
+ }).filter(function(s){return s&&tyValid(s.url)&&s.url.startsWith('https://')&&!s.drm&&!s.licenseUrl&&!s.clearKeys&&!(s.behaviorHints&&s.behaviorHints.clearKeys)}).map(function(s){
   return Object.assign({},s,{_provider:p.source+'/'+p.id});
  });
 }
@@ -84,7 +84,7 @@ function tyOrder(type){
   if(TY_PACKED[p.id])return 15;
   return 30+TY_LIST.filter(function(t){return t.source===p.source}).indexOf(p)*2+(p.source==='izlelan'?0:1);
  }
- return TY_LIST.filter(function(p){return p.types.indexOf(type)>=0}).sort(function(a,b){return score(a)-score(b)});
+ return TY_LIST.filter(function(p){return p.id!=='anthology_tv'&&p.types.indexOf(type)>=0}).sort(function(a,b){return score(a)-score(b)});
 }
 async function tyPool(items,n,until,fn){
  var pos=0,out=[];
@@ -233,7 +233,7 @@ async function getStreams(id,type,season,episode){
     }
  }else await workers;
  stopped=true;
- if(typeof console!=='undefined')console.log('TekYayin 0.2.2: tried='+next+' failed='+errors+' candidates='+rows.length);
+ if(typeof console!=='undefined')console.log('TekYayin 0.3.0: tried='+next+' failed='+errors+' candidates='+rows.length);
  return tyMerge(rows.slice(),Date.now()+4000);
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};

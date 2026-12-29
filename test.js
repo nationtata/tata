@@ -1,21 +1,23 @@
+process.env.RENDER_EXTERNAL_URL ||= "https://tek.test";
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const http=require('node:http'),vm=require('node:vm'),crypto=require('node:crypto');
-const {handler,compose,code}=require('./server');
+const {handler,compose,code,engine}=require('./server');
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 const base='https://tek.example';
 const iso=(fetch)=>{const ctx=vm.createContext({module:{exports:{}},require:k=>{
+   if(process.env.RENDER==='true'&&k.includes('cheerio'))return require('cheerio');
    if(['cheerio','cheerio-without-node-native','react-native-cheerio'].includes(k))return {load(){throw Error('HTML adapter requires Nuvio')}};
    throw Error('Module unavailable');
- },fetch,CryptoJS:{SHA256:hash}});vm.runInContext(code,ctx);ctx.TY_ORIGIN=base;return ctx};
+ },fetch,CryptoJS:{SHA256:hash}});vm.runInContext(engine,ctx);ctx.TY_ORIGIN=base;return ctx};
 test('Registry and call normalization',()=>{
- const c=iso();assert.equal(c.TY_LIST.length,82);
+ const c=iso();assert.equal(c.TY_LIST.length,83);
  assert.equal(c.tyOrder('movie').length,79);
  assert.equal(c.tyOrder('tv').length,77);
- assert.equal(new Set(c.TY_LIST.map(x=>x.url)).size,82);
+ assert.equal(new Set(c.TY_LIST.map(x=>x.url)).size,83);
  assert.equal(c.tyParse('1396','tv',null,null),null);
  assert.deepEqual([...c.tyParse('tv:1396:2:3')],['1396','tv',2,3]);
  assert.deepEqual([...c.tyParse('1396','series',0,2)],['1396','tv',0,2]);
- assert.throws(()=>c.tyLoad(c.TY_LIST.find(p=>!c.TY_PACKED[p.id]),'throw Error()'),/doğrulanamadı/);
+ assert.throws(()=>c.tyLoad({id:'changed',sha256:'mismatch'},'throw Error()'),/doğrulanamadı/);
 });
 test('One HLS, merged audio and subtitles, matching timelines only',async()=>{
  const master=(h,lang)=>'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="ag",LANGUAGE="'+lang+'",NAME="'+lang+'",URI="a.m3u8"\n#EXT-X-STREAM-INF:RESOLUTION='+h+',BANDWIDTH=950000,AUDIO="ag"\nv.m3u8';
@@ -56,13 +58,25 @@ test('Direct fallback and untrusted input',async()=>{
  }
 });
 test('HTTP manifest and in-memory playlist round trip',async t=>{
- const srv=http.createServer(handler);await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
+ const seen=[];
+ const fixture=async args=>{
+    seen.push(args);
+    return {stream:{url:'https://test.example/movie.m3u8',title:'Tek Yayın',subtitles:[]},mix:{videos:[{url:'https://test.example/track.m3u8'}],audio:[]}};
+ };
+ const srv=http.createServer((req,res)=>handler(req,res,fixture));await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
  const data=await (await fetch(u+'/manifest.json')).json();assert.equal(data.scrapers.length,1);
  assert.equal(await (await fetch(u+'/'+data.scrapers[0].filename)).text(),code);
  assert.equal((await fetch(u+'/.env')).status,404);
- const r=await fetch(u+'/v1/mix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videos:[{url:'https://test.example/track.m3u8'}],audio:[]})});
- const key=(await r.json()).key;assert.equal(key.length,48);
+ const ctx=vm.createContext({module:{exports:{}},fetch});
+ vm.runInContext(code,ctx);ctx.TY_API=u+'/api/3/';
+ const fn=ctx.module.exports.getStreams;
+ const r=await fn('tmdb:1396:1:1','series');
+ assert.equal(r.length,1);assert.deepEqual(seen[0],['1396','tv',1,1]);
+ await fn('tt0111161','movie');assert.equal(seen[1][0],'tt0111161');
+ await fn({id:'tv:TRT1.tr',type:'channel'});assert.equal(seen[2][1],'channel');
+ assert.equal((await fn('1396','tv')).length,0);
+ const key=r[0].url.split('/').pop().split('.')[0];assert.equal(key.length,48);
  const pl=await fetch(u+'/v1/play/'+key+'.m3u8');assert((await pl.text()).startsWith('#EXTM3U'));
 });
 test('iOS wrapper: IMDb, raw episode and object input',()=>{
@@ -72,9 +86,11 @@ test('iOS wrapper: IMDb, raw episode and object input',()=>{
  assert.equal(c.tyParse('movie:603','movie')[0],'603');
 });
 test('Render: verify and prepare bundled modules',{skip:process.env.RENDER!=='true'},async()=>{
+ require('node:child_process').execFileSync('npm',['install','--omit=dev','--ignore-scripts','--no-audit','--no-fund','--no-package-lock'],{timeout:90000,stdio:'inherit'});
  const pack=require('./bundle');
  await pack.prepare();
  const packed=pack.getPack();
+ assert.equal(packed.ids.length,83);
  const ctx=iso();
  vm.runInContext(packed.js,ctx);
  for(const id of packed.ids){
@@ -83,7 +99,20 @@ test('Render: verify and prepare bundled modules',{skip:process.env.RENDER!=='tr
  }
  if(process.env.TY_SAMPLE_IDS){
   const result=require('node:child_process').spawnSync(process.execPath,['checks.js'],{
-    timeout:74000,env:{TY_SAMPLE_IDS:process.env.TY_SAMPLE_IDS},encoding:'utf8'});
+    timeout:96000,env:{TY_SAMPLE_IDS:process.env.TY_SAMPLE_IDS,RENDER_EXTERNAL_URL:process.env.RENDER_EXTERNAL_URL||'https://local.example'},encoding:'utf8'});
   console.log((result.stdout||'').split('\n').filter(x=>x.startsWith('Sample')).join('\n')||'No sample results');
  }
+});
+
+test('Server restricts inputs, maps IMDb and merges duplicate lookups',async()=>{
+ const {parseRoute,createLookup,mapId,web}=require('./resolver');
+ assert.equal(parseRoute('/api/3/movie/https://example.org.json'),null);
+ assert.equal(parseRoute('/api/3/tv/1/2.json'),null);
+ assert.equal(parseRoute('/api/3/channel/TRT1.tr.json')[1],'channel');
+ assert.throws(()=>web('https://127.0.0.1/test'));
+ const mock=async()=>({ok:true,json:async()=>({meta:{id:'tt1234567',moviedb_id:234}})});
+ assert.equal(await mapId('tt1234567','movie',mock),'234');
+ let n=0;
+ const lookup=createLookup(async()=>{n++;return {stream:{url:'https://example.org/a'}}});
+ await Promise.all([lookup(['1','movie']),lookup(['1','movie'])]);assert.equal(n,1);
 });

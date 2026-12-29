@@ -4,7 +4,10 @@ const registry=require('./registry.json'),manifest=require('./manifest.json');
 const template=fs.readFileSync(__dirname+'/plugin.js','utf8');
 const origin=process.env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:'+(process.env.PORT||10000);
 const pack=require('./bundle').getPack();
-const code=template.replace('/*PACKED*/',()=>pack.js).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
+const code=fs.readFileSync(__dirname+'/client.js','utf8').replace('__ORIGIN__',origin);
+const {parseRoute,createLookup}=require('./resolver');
+const lookup=createLookup();
+const engine=template.replace('/*PACKED*/',()=>pack.js).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
 const counts={anthology:registry.filter(x=>x.source==='anthology').length,izlelan:registry.filter(x=>x.source==='izlelan').length};
 const memory=new Map();
 function mediaURL(s){
@@ -31,32 +34,35 @@ function compose(data){
   }
   return list.join('\n')+'\n';
 }
-function handler(req,res){
+function handler(req,res,resolve=lookup){
  const route=req.url.split('?')[0];
  function send(status,content,ct='application/json; charset=utf-8'){
    res.writeHead(status,{'Content-Type':ct,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
    res.end(content);
  }
- if(req.method==='POST'&&route==='/v1/mix'){
-   if(!/^application\/json\b/i.test(req.headers['content-type']||''))return send(415,'{}');
-   let body='',bytes=0;req.setEncoding('utf8');
-   req.on('data',part=>{bytes+=Buffer.byteLength(part);if(bytes<=48000)body+=part});
-   req.on('end',()=>{
-    if(bytes>48000)return send(413,'{}');
-    try{
-      const playlist=compose(JSON.parse(body));
-      if(memory.size>=512)return send(503,'{}');
-      const key=crypto.randomBytes(24).toString('hex');
-      memory.set(key,{playlist,until:Date.now()+14400000});
-      send(201,JSON.stringify({key}));
-    }catch{send(400,'{}')}
-   });
+ if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
+ if(route==='/manifest.json'||route==='/v3/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v3\/)?providers\/tekyayin(?:-0(?:21|22|30))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
+ if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
+ if(route.startsWith('/api/3/')){
+   const args=parseRoute(route);
+   if(!args)return send(400,'{"streams":[]}');
+   if(req.method==='HEAD')return send(200,'');
+   const start=Date.now();
+   resolve(args).then(({stream,mix})=>{
+     if(stream&&mix){
+       const playlist=compose(mix);
+       if(memory.size>=512)memory.delete(memory.keys().next().value);
+       const key=crypto.randomBytes(24).toString('hex');
+       memory.set(key,{playlist,until:Date.now()+14400000});
+       stream={...stream,url:origin+'/v1/play/'+key+'.m3u8'};
+     }
+     console.log('lookup',args[1],stream?'match':'empty',Date.now()-start);
+     return send(200,JSON.stringify({streams:stream?[stream]:[]}));
+   }).catch(e=>{console.log('lookup',args[1],'failed',Date.now()-start);send(e.message==='busy'?503:502,'{"streams":[]}')});
    return;
  }
- if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json')return send(200,JSON.stringify(manifest));
- if(route==='/providers/tekyayin-021.js'||route==='/providers/tekyayin.js'||route==='/providers/tekyayin-022.js')return send(200,code,'application/javascript; charset=utf-8');
- if(route==='/healthz')return send(200,JSON.stringify({ok:true,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/')return send(200,'Tek Yayın '+manifest.version+'\nNuvio Plugin\n'+origin+'/manifest.json\n','text/plain; charset=utf-8');
  const match=/^\/v1\/play\/([0-9a-f]{48})\.m3u8$/.exec(route);
  if(match){
@@ -70,4 +76,4 @@ if(require.main===module){
   setInterval(()=>{for(const [k,v] of memory)if(v.until<Date.now())memory.delete(k)},60000).unref();
   http.createServer(handler).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Tek Yayın',manifest.version,counts));
 }
-module.exports={handler,compose,code};
+module.exports={handler,compose,code,engine};

@@ -1,37 +1,27 @@
-# Tek Yayın · 0.2.2
+# Tek Yayın 0.3.0
 
-Nuvio JavaScript eklentisi ve Render üzerinde çalışan HLS liste servisi.
-Kurulum için web servisinin /manifest.json adresini eklenti deposu olarak ekleyin.
-Katalog eklemez. TMDB film ve bölüm kimliği gerekir. Başka eklentiler kendi sonuçlarını göstermeye devam eder.
+Tek bir Nuvio JS plugin. Android, TV ve telefon için ortak kurulum adresi
+https://tek-yayin-nationtata.onrender.com/v3/manifest.json
+
+JavaScript plugin çalıştıran Nuvio sürümü gerekir. Ana manifest eskisiyle uyumludur.
+Her aramada en fazla bir sonuç döner. Katalog oluşturmaz. Başka eklentilerin sonuçlarına müdahale etmez.
 
 ## Kaynaklar
 
-- [Anthology](https://github.com/falsisdev/anthology/tree/bd17cb5ba35a47e2deda0be04cb76ac0af20a35e) 1.8.45, canlı TV hariç 32 modül.
-- [İzlelan](https://cdn.izlelan.com/manifest.json) 1.14.677, 50 sürümlü modül.
+- [Anthology](https://github.com/falsisdev/anthology/tree/bd17cb5ba35a47e2deda0be04cb76ac0af20a35e) 1.8.45, 33 modül.
+- [İzlelan](https://cdn.izlelan.com/manifest.json) 1.14.678, 50 modül.
+- [Paket denetimi](https://tek-yayin-nationtata.onrender.com/providers.json)
 
-Depo üçüncü taraf modül dosyalarını içermez. registry.json incelenen sürümlerin URL, tür ve SHA-256 değerlerini tutar.
-Render derlemesi sık kullanılan modüllerin özetini doğrular ve bunları kurulum dosyasına dahil eder. Diğer modülleri Nuvio gerektiğinde indirir ve doğrular. Kod değiştiğinde ilgili modül yeniden incelenip özet güncellenene kadar atlanır.
-Paket dışındaki modüller için CryptoJS ve dinamik JavaScript, tüm kaynaklar için fetch gerekir. Üçüncü taraf kodu cihazdaki eklenti çalışma ortamında çalışır.
-Modüller kendi servislerine bağlanabilir. Yalnızca erişim hakkınız olan içeriklerle kullanın.
+Render derlemesi 83 sürümlü dosyanın imzalı olmayan içerik özetini SHA-256 ile registry.json kayıtlarına göre denetler ve her modülün getStreams işlevini açabildiğini kontrol eder. Dosya uyuşmazsa yeni dağıtım yapılmaz. Dış kaynak kodları GitHub'a eklenmez. Kaynak adresleri ve erişim koşulları zamanla değişebilir.
 
-## Davranış
+## Arama
 
-Tür ve bölüm eşleşmesine göre en fazla dört iş aynı anda başlar. 14,5 saniyeden sonra yeni sağlayıcı başlatılmaz. İlk sonuç alınırsa ek kaynaklar için 1,8 saniyelik süre ayrılır.
-Ağ ve cihaz hızına bağlı olarak uygun kaynakların bir bölümü çalıştırılabilir. Başarısız sağlayıcılar atlanır.
-Sonuç yoksa boş dizi, aksi hâlde bir oynatma kaydı döner. Altyazılar URL bazında tekilleştirilir.
-Öncelik HLS ve yüksek çözünürlüktedir. Birleştirme, eşleşen istek başlıklarıyla en fazla sekiz sağlayıcının
-şifresiz, sonlu HTTPS listelerini inceler. Farklı kurguları otomatik olarak tanımaz. Segment süreleri ve
-toplam süre farkı en fazla 250 ms olan uyumlu alternatifler kullanılabilir. Kaynakta ayrı ses listesi varsa
-uyumlu sesler eklenebilir. Bir videonun içine gömülü sesi diğer dosyaya taşımaz. MP4 ve MKV dönüştürmez.
-Uyumsuzlukta tek ana akışa döner. Kalite seçimi ve altyazı gösterimi istemciye bağlıdır.
+Telefon veya TV yalnızca içerik türünü ve kimliğini, gerekiyorsa sezon ve bölüm numaralarını Render'a iletir. Sunucu IMDb kimliklerini Cinemeta ile TMDB kimliklerine dönüştürür. Sağlayıcıları ayrı bir işlemde çalıştırır. Sadece izinli olduğunuz içerikler için kullanın.
+Aynı anda dört sağlayıcı denenir. 14,5 saniye veya ilk sonuçtan 1,8 saniye sonra yeni arama başlatılmaz. Bir modülün pakette olması her istek için çağrılacağı ya da sonuç vereceği anlamına gelmez. Canlı TV modülü yalnızca kanal kimliğine ayrılmıştır. Kanal kataloğu sunulmaz.
 
-## Sunucu
+Altyazılar bağlantıya göre tekilleştirilir. Uyumlu HTTPS HLS listelerinde ayrı ses ve görüntü parçaları birleştirilebilir. Farklı kurgu, gömülü ses ayırma ve yeniden kodlama desteklenmez. Telefonun sağlayıcı CDN'ine erişmesi gerekir. Sunucu medya aktarmadığı için IP'ye bağlı bağlantılarda oynatma başarısız olabilir.
 
-Sunucu, cihazın seçtiği video ve ses listesi URL'lerinden bir HLS ana listesi kurar.
-Karışım gerekirse imzalı bağlantılar da dahil alt liste adresleri geçici olarak Render'a iletilebilir.
-İstek başlıkları, medya dosyaları ve sağlayıcı kodu sunucuya aktarılmaz. Sunucu oynatma sırasında bu adreslere istek yapmaz. İsteğe bağlı derleme kontrolü, örnek kimliklerle sağlayıcı yanıtlarını denetler.
-Listeler bellekte en fazla dört saat tutulur. Yeniden başlatma veya uyku sonrasında yeniden arama gerekebilir.
-Yerel kontrol için Node.js 20 veya üzeriyle npm test ve npm start kullanın.
-GET /healthz yapılandırılmış modül sayılarını gösterir. Bu değerler oynatma başarı sayısı değildir.
-Yayımlarken PORT ve RENDER_EXTERNAL_URL platformdan gelir. Harici HTTPS adresi olmayan yerel testte
-uzak liste birleştirme kapalıdır.
+## Çalıştırma
+
+Node.js 22 veya üzeri. npm install sonrasında node -e "require('./bundle').prepare()" ve npm test, ardından npm start.
+Render derlemesi node --test test.js ile hazırlığı da yapar. Hazır paket ve kısa ömürlü önbellek dağıtımlar arasında taşınmaz.
