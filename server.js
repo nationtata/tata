@@ -10,7 +10,7 @@ const lookup=createLookup();
 const engine=template.replace('/*PACKED*/',()=>pack.js).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
 const counts={anthology:registry.filter(x=>x.source==='anthology').length,izlelan:registry.filter(x=>x.source==='izlelan').length};
 const active={movie:activeProviders(registry,'movie').length,tv:activeProviders(registry,'tv').length,channel:activeProviders(registry,'channel').length};
-const mixKeys=new WeakMap(),jobTickets=new WeakMap();
+const mixKeys=new WeakMap(),jobTickets=new WeakMap(),directJobs=new WeakMap();
 const memory=new Map(),sessions=new Map(),tickets=new Map();
 function mediaURL(s){
   if(typeof s!=='string'||s.length>4096||/[\s"\\<>\u0000-\u001f]/.test(s))throw Error();
@@ -82,14 +82,53 @@ function renderedStream(stream,mix){
 function handler(req,res,resolve=lookup){
  const route=req.url.split('?')[0];
  function send(status,content,ct='application/json; charset=utf-8'){
+   if(res.destroyed||res.writableEnded)return;
    res.writeHead(status,{'Content-Type':ct,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json'||route==='/v67/manifest.json'||route==='/v68/manifest.json'||route==='/v69/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json'||route==='/v67/manifest.json'||route==='/v68/manifest.json'||route==='/v69/manifest.json'||route==='/v70/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69|70)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69|70))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan-adaptive"}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan-adaptive",providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0)}))},null,2));
+ // API 10: one HTTP request waits for a final bounded lookup. A closed
+ // client socket does not cancel the shared job or poison its cache.
+ if(route.startsWith('/api/10/')){
+   const args=parseRoute(route.replace('/api/10/','/api/3/'));
+   if(!args||args[1]==='channel')return send(400,'{"streams":[]}');
+   if(req.method==='HEAD')return send(200,'');
+   const query=new URL(req.url,'http://local').searchParams;
+   if(query.get('anime')==='1')args.push(true);
+   const start=Date.now();
+   async function deliver(){
+     const job=resolve.begin?resolve.begin(args):{final:Promise.resolve().then(()=>resolve(args))};
+     let entry=directJobs.get(job);
+     if(!entry){
+       entry={id:crypto.randomBytes(6).toString('hex'),start};
+       directJobs.set(job,entry);
+       if(!job.cached){
+         console.log('lookup-start-direct',args[1],JSON.stringify({id:args[0],season:args[2],episode:args[3],anime:args[4]===true,job:entry.id}));
+         job.final.then(value=>{
+           const stats=value?.stats;
+           console.log('lookup-complete-direct',args[1],entry.id,Date.now()-entry.start,value?.stream?'match':'empty');
+           if(stats){
+             const {providers,inventory,...summary}=stats;
+             console.log('scan-direct',entry.id,JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}));
+             if(inventory?.length)console.log('track-inventory',entry.id,JSON.stringify(inventory).slice(0,8000));
+             if(providers?.length)console.log('provider-timing',entry.id,JSON.stringify(providers));
+           }
+         }).catch(()=>console.log('lookup-worker-ended-direct',entry.id,Date.now()-entry.start));
+       }
+     }
+     res.once('finish',()=>console.log('lookup-delivery-direct',entry.id,Date.now()-start,'ms',job.cached?'cache':'search'));
+     res.once('close',()=>{if(!res.writableFinished)console.log('lookup-disconnect-direct',entry.id,Date.now()-start)});
+     const {stream,mix,stats}=await job.final;
+     // Diagnostics are opt-in; the Nuvio bridge receives only its stream contract.
+     return send(200,JSON.stringify({streams:stream?[renderedStream(stream,mix)]:[],...(query.get('diagnostics')==='1'?{scan:stats}: {})}));
+   }
+   deliver().catch(e=>send(e.message==='busy'?503:502,'{"streams":[]}'));
+   return;
+ }
  // Short long-poll responses avoid one lengthy HTTP request. Tokens are
  // ephemeral and point only to an already running search, never a media URL.
  const poll=/^\/api\/([456789])\/poll\/([a-f0-9]{48})\.json$/.exec(route);

@@ -1,5 +1,5 @@
-// Tek Yayın 0.6.9 (0.6.0 tabanı) • Nuvio Full. Bounded polling, no local provider evaluation.
-var TY_API = '__ORIGIN__/api/9/';
+// Tek Yayın 0.7.0 • Nuvio Full. One request, one final movie/TV result.
+var TY_API = '__ORIGIN__/api/10/';
 async function getStreams(id,type,season,episode) {
   var anime=false;
   if (id && typeof id==='object') {
@@ -49,6 +49,13 @@ async function tyWait(ms){
 }
 async function readResult(route,anime){
   try{
+    // Same one-request delivery contract as 0.3.0: no client timer,
+    // pending ticket or second HTTP request. The server owns the deadline.
+    if(TY_API.indexOf('/api/10/')>=0&&route.indexOf('channel/')!==0){
+      var data=await readJSON(TY_API+route+'.json'+(anime?'?anime=1':''));
+      var stream=data&&!data.pending&&data.streams&&data.streams[0];
+      return stream&&typeof stream.url==='string'&&/^https:\/\//i.test(stream.url)?[stream]:[];
+    }
     // Movie/TV searches use a single bounded server request. Channels retain
     // the legacy polling behavior and remain outside this timing experiment.
     if(TY_API.indexOf('/api/8/')>=0&&route.indexOf('channel/')!==0){
@@ -62,7 +69,7 @@ async function readResult(route,anime){
     // API 9 keeps a pending operation alive within the same plugin invocation.
     // The legacy channel request deliberately retains its prior contract.
     var modern=TY_API.indexOf('/api/9/')>=0&&route.indexOf('channel/')!==0;
-    var api=route.indexOf('channel/')===0?TY_API.replace('/api/9/','/api/8/'):TY_API;
+    var api=route.indexOf('channel/')===0?TY_API.replace(/\/api\/(9|10)\//,'/api/8/'):TY_API;
     var requestURL=api+route+'.json'+(modern&&anime?'?anime=1':'');
     var deadline=Date.now()+(modern?22000:54000);
     async function bounded(url){
@@ -95,7 +102,7 @@ async function readResult(route,anime){
     }
     var final=data&&!data.pending&&data.streams&&data.streams[0];
     return final&&typeof final.url==='string'&&/^https:\/\//i.test(final.url)?[final]:[];
-  }catch(e){console.log('Tek Yayin 0.6.9 network error');return []}
+  }catch(e){console.log('Tek Yayin 0.7.0 network error');return []}
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};
 if(typeof globalThis!=='undefined')globalThis.getStreams=getStreams;

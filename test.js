@@ -677,7 +677,66 @@ test('0.6.9 wrapper sends anime hint, handles pending within one getStreams',asy
  const c=vm.createContext({module:{exports:{}},fetch:async url=>{
    urls.push(url);return {status:200,json:async()=>urls.length===1?{ticket,pending:true}:{streams:[{url:'https://fixture.example/one.m3u8'}]}};
  }});
- vm.runInContext(code,c);
+ vm.runInContext(code,c);c.TY_API='https://tek.test/api/9/';
  const result=await c.module.exports.getStreams({tmdbId:'99',type:'anime',season:2,episode:1});
  assert.equal(result.length,1);assert.match(urls[0],/api\/9\/tv\/99\/2\/1\.json\?anime=1$/);assert.match(urls[1],/api\/9\/poll\//);
+});
+
+test('0.7.0 first search delivers the completed result with no timer or poll, one HTTP request',async t=>{
+ const {createLookup}=require('./resolver');
+ let starts=0,requests=0,seen=[];
+ const original={url:'https://fixture.example/verified.m3u8',name:'Tek Yayın'};
+ const lookup=createLookup(async args=>{
+   starts++;seen.push(args);await new Promise(r=>setTimeout(r,70));
+   return {stream:original,stats:{phase:'synthetic'},mix:{videos:[{url:'https://fixture.example/video.m3u8',res:'1280x720'}],audio:[]}};
+ });
+ const srv=http.createServer((req,res)=>handler(req,res,lookup));
+ await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
+ const base='http://127.0.0.1:'+srv.address().port;
+ const ctx=vm.createContext({module:{exports:{}},fetch:async(...a)=>{requests++;return fetch(...a)}});
+ vm.runInContext(code,ctx);ctx.TY_API=base+'/api/10/';
+ const result=await ctx.module.exports.getStreams({tmdbId:'99',type:'anime',season:2,episode:1});
+ assert.equal(requests,1);assert.equal(starts,1);assert.equal(result.length,1);
+ assert.deepEqual(seen[0],['99','tv',2,1,true]);
+ const plain=await(await fetch(base+'/api/10/tv/99/2/1.json?anime=1')).json();
+ assert.deepEqual(Object.keys(plain),['streams']);assert.equal(plain.streams[0].url,result[0].url);
+ const diag=await(await fetch(base+'/api/10/tv/99/2/1.json?anime=1&diagnostics=1')).json();
+ assert.equal(diag.scan.phase,'synthetic');assert.equal(starts,1);
+ const m=await(await fetch(base+'/v70/manifest.json')).json();
+ assert.equal(m.version,'0.7.0');assert.equal(await(await fetch(base+'/v70/'+m.scrapers[0].filename)).text(),code);
+});
+test('0.7.0 two simultaneous direct searches share a job and the same immutable playlist',async t=>{
+ const {createLookup}=require('./resolver');let starts=0;
+ const lookup=createLookup(async()=>{starts++;await new Promise(r=>setTimeout(r,70));return {stream:{url:'https://fixture.example/a.m3u8'},mix:{videos:[{url:'https://fixture.example/v.m3u8'}],audio:[]}}});
+ const srv=http.createServer((req,res)=>handler(req,res,lookup));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
+ const url='http://127.0.0.1:'+srv.address().port+'/api/10/movie/99.json';
+ const result=await Promise.all([fetch(url).then(r=>r.json()),fetch(url).then(r=>r.json())]);
+ assert.equal(starts,1);assert.equal(result[0].streams[0].url,result[1].streams[0].url);
+});
+test('0.7.0 selects verified bilingual group without waiting for an unrelated hanging source',async()=>{
+ let payload,network=0;
+ const c=iso(async(url,opt)=>{
+   if(!url.endsWith('/v1/mix')){network++;throw Error('Unexpected optional network')}
+   payload=JSON.parse(opt.body);compose(payload);return {ok:true,json:async()=>({key:'c'.repeat(48)})};
+ });
+ Object.assign(c,{TY_HARD_DEADLINE:true,TY_VERIFY_CHILD:true,TY_READY_ONLY:true,TY_ORIGINAL_LANG:'en'});
+ const stereo={url:'https://fixture.example/stereo.m3u8',_provider:'izlelan/stereo',language:'en'};
+ const dual={url:'https://fixture.example/dual.m3u8',_provider:'izlelan/dual'};
+ const claimed={url:'https://fixture.example/claimed.m3u8',_provider:'izlelan/claimed',audioLanguage:'tr'};
+ const late={url:'https://fixture.example/late.m3u8',_provider:'izlelan/late'};
+ const group=(s,q,a)=>({s,video:[{url:s.url+'/v.m3u8',res:q,bw:2000000,group:'a',timeline:[4]}],
+   audio:a.map(lang=>({url:s.url+'/'+lang+'.m3u8',lang,group:'a',timeline:[4]})),subtitles:[],captions:[],master:true});
+ c.TY_PROBE_OK=new Map([group(stereo,'3840x2160',['en']),group(dual,'1920x1080',['en','tr']),group(claimed,'1280x720',['en'])].map(g=>[g.s.url+'|'+c.tyHeaderKey(g.s),g]));
+ const r=await c.tyMerge([stereo,dual,claimed,late],Date.now()+500);
+ assert.equal(r.length,1);assert.equal(network,0);
+ assert.deepEqual(payload.audio.map(a=>a.lang).sort(),['en','tr']);
+ const inventory=JSON.parse(JSON.stringify(c.TY_INVENTORY));
+ assert.deepEqual(inventory.find(x=>x.provider==='izlelan/claimed').audio,['en']);
+ assert(inventory.find(x=>x.provider==='izlelan/claimed').declaredAudio.includes('tr'));
+ assert(c.TY_MIX_STATS.languages.includes('tr'));
+});
+test('0.7.0 inventory ignores an audio group not attached to a verified video',()=>{
+ const c=iso();
+ const group={video:[{group:'original'}],audio:[{group:'original',lang:'en',url:'https://fixture.example/en.m3u8'},{group:'unused',lang:'tr',url:'https://fixture.example/tr.m3u8'}]};
+ assert.deepEqual([...c.tyAttachedAudio(group)].map(a=>a.lang),['en']);
 });

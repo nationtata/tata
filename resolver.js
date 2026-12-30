@@ -246,8 +246,9 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    if(remaining<400)return {stream:null,mix:null,stats:{phase:'metadata-deadline'}};
    ctx.TY_HARD_DEADLINE=true;ctx.TY_ADAPTIVE=true;ctx.TY_PROVIDER_LANES=10;ctx.TY_PROVIDER_EXTRA=4;ctx.TY_PROVIDER_EXPAND_MS=1000;
    ctx.TY_FAST_TOTAL_MS=remaining;
-   ctx.TY_FAST_SCAN_MS=Math.max(1,Math.min(6400,remaining-1800));
+   ctx.TY_FAST_SCAN_MS=Math.max(1,Math.min(7100,remaining-1800));
    ctx.TY_SCAN_MS=ctx.TY_FAST_SCAN_MS;
+   ctx.TY_READY_ONLY=true;
  }
  ctx.TY_VERIFY_CHILD=args[1]!=='channel';
  state.pin=()=>{};
@@ -371,7 +372,7 @@ function spawnWorker(){
 function warmPool(){keepWarm=true;const w=[...workers].find(x=>!x.dead)||spawnWorker();return w.readyPromise;}
 function shutdownWorkers(){keepWarm=false;for(const w of workers)w.proc.kill();}
 function runChild(args,onProgress=()=>{}){
- const start=Date.now(),hardDeadline=args[1]==='channel'?0:start+8500;
+ const start=Date.now(),hardDeadline=args[1]==='channel'?0:start+9500;
  const w=[...workers].find(x=>!x.dead&&!x.task&&x.ready)||[...workers].find(x=>!x.dead&&!x.task)||spawnWorker();
  return new Promise((resolve,reject)=>{
    const task={resolve,reject,onProgress,start,wasReady:w.ready,sentAt:0,timer:null};w.task=task;
@@ -402,7 +403,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.6.9','izlelan-1.14.678',...args]),now=Date.now();
+  const key=JSON.stringify(['0.7.0','izlelan-1.14.678',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);

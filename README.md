@@ -1,3 +1,11 @@
+# 0.7.0 — Tek istekte kesin teslim
+
+- Film/dizi istemcisi, 0.3.0 örneğindeki gibi bir GET isteğiyle API 10 üzerinden kesin sonucu bekler. İstemcide zamanlayıcı veya durum sorgusu yoktur; ortak sunucu işi ve başarılı sonuç önbelleği korunur.
+- Sunucu iş bütçesi 9,5 saniye; normal toplama penceresi en fazla 7,1 saniyedir. Ağ/soğuk başlangıç ve cihaz süreleri bu hedefin dışına çıkabilir.
+- Birleştirme aşamasında hazır ve doğrulanmış HLS grupları varsa geciken isteklere tekrar bekleyerek teslim süresinin harcanması engellenir. Eksik yetkili parçalar, birleştirilmemiş kaynaklar ve sağlayıcı beyanları doğrulanmış parçalardan ayrı kaydedilir.
+- Film/dizi taraması İzlelan ile sınırlıdır; canlı TV yolu değişmedi. Anime öncelikleri Fujitora, Lili, Beckman, Law ve Vivi. 403/401/451 cevaplarına saygı gösterilir; erişim kontrolleri aşılmaz.
+- HLS varsayılanları gerçek cihazlarda ayrıca doğrulanmalıdır. Tanımlı olmayan veya uyumsuz gömülü ses parçalarını ayrı ses dosyası gibi sunmaz.
+
 # Tek Yayın 0.6.9 (0.6.0 tabanı)
 
 Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v69/manifest.json

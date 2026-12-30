@@ -346,11 +346,14 @@ function tyNativeProfile(g){
   audio:tyUnique(audioGroups.flatMap(x=>x.tracks),x=>x.lang+'|'+x.name),
   subtitles:tyUnique(subtitleGroups.flatMap(x=>x.tracks),x=>x.url)};
 }
+function tyAttachedAudio(g){
+ return tyUnique(g.video.filter(v=>v.group).flatMap(v=>g.audio.filter(a=>a.group===v.group)),a=>a.group+'|'+a.url+'|'+a.lang+'|'+a.name);
+}
 function tyNativeChoice(g){
- var p=tyNativeProfile(g);
+ var p=tyNativeProfile(g),attached=tyAttachedAudio(g);
  return {s:g.s,video:p?p.videos.length:tyQualityProfile(g.video).length,variants:p?p.videos:g.video,
-  audio:p?p.audio.length:g.audio.length,subtitles:p?p.subtitles.length:g.subtitles.filter(tyTurkish).length,
-  audioTracks:p?p.audio:g.audio,profile:p};
+  audio:p?p.audio.length:attached.length,subtitles:p?p.subtitles.length:g.subtitles.filter(tyTurkish).length,
+  audioTracks:p?p.audio:attached,profile:p};
 }
 async function tySubmitProfile(payload,base){
  if(!payload)return null;
@@ -463,7 +466,7 @@ function tyHybridProfile(groups,timelines){
   if(members.length<2||new Set(members.map(x=>x.g.s.url)).size<2)continue;
   var external=tyUnique(members.flatMap(x=>x.native).filter(a=>tyHttps(a.url)&&tyAligned(a.timeline||timelines.get(a.url+'|'+ref.hdr),ref.timeline)),a=>a.url);
   function canonical(a){var l=tyLang(a.lang)||tyLang(a.name);return l==='original'?ref.original:l}
-  var sharedSubs=tyUnique(groups.filter(g=>!g.encrypted&&!g.variables&&tyHeaderKey(g.s)===ref.hdr).flatMap(g=>g.subtitles).filter(a=>{
+  var sharedSubs=tyUnique(groups.filter(g=>!g.encrypted&&!g.variables&&tyHeaderKey(g.s)===ref.hdr&&tySameCut(g.s,ref.g.s)).flatMap(g=>g.subtitles).filter(a=>{
    var t=a.timeline||timelines.get(a.url+'|'+ref.hdr);
    return tyTurkish(a)&&tyHttps(a.url)&&t&&Math.abs(t.at(-1)-ref.timeline.at(-1))<=0.25;
   }),a=>a.url);
@@ -516,13 +519,16 @@ async function tyMix(candidates,until){
  // A header partition may be safely combined by the same player request headers.
  var choices=tyUnique(candidates.filter(s=>tyHls(s)&&tyHttps(s.url)&&!Object.keys(tyHeaders(s)).some(k=>/cookie|authorization|token|key/i.test(k))),s=>s.url+'|'+tyHeaderKey(s));
  var probeUntil=TY_GLOBAL.TY_HARD_DEADLINE?until-650:until;
- var groups=TY_GLOBAL.TY_CHECKPOINT?[]:await tyPool(choices.sort(tyCompare),24,probeUntil,tyProbeHls);
+ var readyOnly=TY_GLOBAL.TY_CHECKPOINT||TY_GLOBAL.TY_READY_ONLY&&choices.some(s=>TY_PROBE_OK.has(s.url+'|'+tyHeaderKey(s)));
+ // The parallel probe pump has already collected verified picture/audio groups.
+ // Do not spend the last delivery window waiting on unrelated slow variants.
+ var groups=readyOnly?[]:await tyPool(choices.sort(tyCompare),24,probeUntil,tyProbeHls);
  var verified=choices.map(s=>TY_PROBE_OK.get(s.url+'|'+tyHeaderKey(s))).filter(Boolean);
  groups=tyUnique(TY_GLOBAL.TY_HARD_DEADLINE?verified.concat(groups):groups.concat(verified),g=>g.s.url+'|'+tyHeaderKey(g.s));
  TY_GLOBAL.TY_VALID_HLS=groups.filter(g=>g.video.length).map(g=>g.s);
  TY_GLOBAL.TY_NATIVE_COUNTS=groups.map(tyNativeChoice);
  TY_GLOBAL.TY_HLS_PROBED=groups.length;
- TY_GLOBAL.TY_INVENTORY=groups.map(g=>({provider:g.s._provider,qualities:[...new Set(g.video.map(tyResolution).filter(Boolean))],audio:[...new Set(g.audio.map(a=>tyLang(a.lang)||tyLang(a.name)).concat(tyAudioLanguages(g.s)).filter(Boolean))],turkishSubtitles:g.subtitles.filter(tyTurkish).length,embeddedAudio:g.audio.some(a=>!a.url)||!g.audio.length}));
+ TY_GLOBAL.TY_INVENTORY=groups.map(g=>({provider:g.s._provider,qualities:[...new Set(g.video.map(tyResolution).filter(Boolean))],audio:[...new Set(tyAttachedAudio(g).map(a=>tyLang(a.lang)||tyLang(a.name)).filter(Boolean))],declaredAudio:tyAudioLanguages(g.s),turkishSubtitles:g.subtitles.filter(tyTurkish).length,embeddedAudio:g.audio.some(a=>!a.url)||!g.audio.length}));
  var partitions=new Map();
  for(var g of groups){
   if(g.encrypted||g.variables)continue;
@@ -546,7 +552,7 @@ async function tyMix(candidates,until){
  var options=[];
  var allParts=Array.from(partitions.values());
  var tracks=tyUnique(allParts.flatMap(part=>part.flatMap(x=>[x.v,...x.as,...x.ss].map(track=>({track,headers:tyHeaders(x.g.s),key:track.url+'|'+tyHeaderKey(x.g.s)})))).concat(groups.filter(g=>!g.encrypted&&!g.variables).flatMap(g=>[...g.video,...g.audio,...g.subtitles].filter(x=>tyHttps(x.url)).map(track=>({track,headers:tyHeaders(g.s),key:track.url+'|'+tyHeaderKey(g.s)})))),x=>x.key);
- var trackChecks=await tyPool(TY_GLOBAL.TY_CHECKPOINT?tracks.filter(x=>x.track.timeline):tracks,16,until,async x=>{
+ var trackChecks=await tyPool(readyOnly?tracks.filter(x=>x.track.timeline):tracks,16,until,async x=>{
    var timeline=x.track.timeline||tyTimeline(await tyText(x.track.url,x.headers,true));
    return {key:x.key,timeline};
  });
@@ -644,6 +650,7 @@ async function tyMerge(rows,until){
  var best=list[0],mix=null;
  try{mix=await tyMix(list,until)}catch(e){}
  var nativeChoices=TY_GLOBAL.TY_NATIVE_COUNTS.filter(x=>x.video);
+ if(nativeChoices.some(x=>x.profile))nativeChoices=nativeChoices.filter(x=>x.profile);
  nativeChoices.sort((a,b)=>tyCompareProfiles({s:a.s,video:a.variants,audioTracks:a.audioTracks,subtitles:a.subtitles},{s:b.s,video:b.variants,audioTracks:b.audioTracks,subtitles:b.subtitles}));
  var richest=nativeChoices[0];
  if(mix&&richest&&tyCompareProfiles({s:richest.s,video:richest.variants,audioTracks:richest.audioTracks,subtitles:richest.subtitles},{s:mix.base,video:mix.variants,audioTracks:mix.audioTracks,subtitles:mix.subtitles})<0)mix=null;
@@ -834,7 +841,7 @@ async function tyAll(args){
  var full,animeOrdered=TY_GLOBAL.TY_ANIME===true;
  if(hard&&TY_GLOBAL.TY_PROVIDER_LANES){
    async function lane(){
-     while(!finished&&Date.now()<start+wait&&pos<items.length&&(adaptive||!coverage().complete)){
+     while(!finished&&Date.now()<start+wait-Math.min(50,Math.floor(wait/10))&&pos<items.length&&(adaptive||!coverage().complete)){
        if(TY_GLOBAL.TY_ANIME===true&&!animeOrdered){items.splice(pos,items.length-pos,...tyPrioritizeAnime(items.slice(pos)));animeOrdered=true}
        var p=items[pos++];await collect(p);
      }
