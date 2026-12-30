@@ -346,7 +346,7 @@ test('Polling client waits for a complete profile, not early partial result',asy
  const {createLookup}=require('./resolver');
  let started=0;
  const source={url:'https://fixture.example/master.m3u8',isHls:true,headers:{},subtitles:[]};
- const mix={videos:[{url:'https://fixture.example/720.m3u8',res:'1280x720'},{url:'https://fixture.example/1080.m3u8',res:'1920x1080'},{url:'https://fixture.example/2160.m3u8',res:'3840x2160'}],audio:[{url:'https://fixture.example/en.m3u8',lang:'en',name:'Orijinal (İngilizce)'},{url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Türkçe Dublaj'}],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr',name:'Türkçe'}]};
+ const mix={videos:[{url:'https://fixture.example/720.m3u8',res:'1280x720'},{url:'https://fixture.example/1080.m3u8',res:'1920x1080'},{url:'https://fixture.example/2160.m3u8',res:'3840x2160'}],audio:[{url:'https://fixture.example/en.m3u8',lang:'en',name:'Orijinal'},{url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Dublaj'}],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr',name:'Türkçe'}]};
  const lookup=createLookup(async(args,progress)=>{
    started++;progress(source,()=>{});
    await new Promise(r=>setTimeout(r,50));return {stream:source,mix,stats:{attempted:79,matched:10}};
