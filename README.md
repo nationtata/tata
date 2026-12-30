@@ -1,6 +1,6 @@
-# 0.7.4 — Erişim reddi veren anime kaynaklarının devre dışı bırakılması
+# 0.7.5 — Oynatıcıya giden ses kanalı etiketleri
 
-0.7.4, 0.7.3'ün ses seçimi adlarını, tek HTTP isteğini, tek yayını, sağlayıcı paketini ve tarama akışını korur. ISO 639-1, ISO 639-2/B ve BCP 47 ses dil etiketleri karşılaştırmadan önce ortak dile çevrilir. Japonca içerikte `jpn` parçası orijinal dil olarak tanınır; `en-US` parçası yanlışlıkla orijinal kabul edilmez. Oyuncuya giden seçilebilir ses adları yalnızca `Orijinal` ve `Dublaj` olur. Türkçe orijinal içerikte tek ses `Orijinal` adını alır. v70-v73 manifestleri/istemcileri geri dönüş için sabitlenmiştir. Yeni manifest `/v74/manifest.json` yolundadır.
+0.7.5, 0.7.4'ün 403 veren anime kaynaklarını devre dışı bırakma davranışını korur. HLS master playlist'lerinde ses kanalı adları yalnızca `Orijinal` ve `Dublaj` olarak gönderilir; dil ve sağlayıcı etiketleri oynatıcı adının önüne geçmesin diye audio rendition LANGUAGE etiketi `und` olarak verilir. Sağlayıcıdan kalan üçüncü dil parçaları master playlist'ine alınmaz. v70-v74 manifestleri/istemcileri geri dönüş için sabitlenmiştir. Yeni manifest `/v75/manifest.json` yolundadır.
 
 Anime aramalarında İzlelan ile Anthology içinden AniMOM, AsyaAnimeleri ve SeiCode taranır. Önceki günlüklerde kalıcı veya çoğunlukla 403 erişim reddi veren AnimeciX, AnimePraX, Anizium, Anizm, DiziWatch ve SonAnime anime taramasından çıkarılmıştır. Paket/registry içinde geri dönüş ve teşhis için tutulurlar. Normal film ve dizi aramalarında Anthology modülleri yüklenmez veya çağrılmaz. Anime modülleri Anthology `1.8.45` sürümünün commit `239c30a` kodundan SHA-256 ile pinlenmiştir. `Anthology+` genel motoru dışarıda bırakılmıştır; kaynak kodu anime dışı film sağlayıcılarını da çalıştırıyor.
 
