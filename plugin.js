@@ -118,6 +118,7 @@ async function tyRun(p,args,canRun,signal,info){
  return result;
 }
 var TY_ANIME_PRIORITY=['fujitora','lili','beckman','law','vivi'];
+var TY_ANIME_ACCESS_DENIED={anthology_animecix:1,anthology_animeprax:1,anthology_anizium:1,anthology_anizm:1,anthology_diziwatch:1,anthology_sonanime:1};
 function tyPrioritizeAnime(items){
  return items.slice().sort((a,b)=>{
    var x=TY_ANIME_PRIORITY.indexOf(a.id),y=TY_ANIME_PRIORITY.indexOf(b.id);
@@ -135,7 +136,7 @@ function tyOrder(type){
  return TY_LIST.filter(function(p){
    if(p.id==='anthology_tv'||p.types.indexOf(type)<0)return false;
    if(p.source==='izlelan')return true;
-   return p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&p.anime===true&&TY_GLOBAL.TY_ANIME===true;
+   return p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&p.anime===true&&!TY_ANIME_ACCESS_DENIED[p.id]&&TY_GLOBAL.TY_ANIME===true;
   }).sort(function(a,b){return score(a)-score(b)});
 }
 async function tyPool(items,n,until,fn){

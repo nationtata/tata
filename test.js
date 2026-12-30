@@ -26,7 +26,15 @@ test('Anthology Anime is excluded from normal searches and enabled for anime mov
  const c=iso();
  for(const type of ['movie','tv'])assert.equal(c.tyOrder(type).some(p=>p.source==='anthology'),false);
  c.TY_ANIME=true;
- for(const type of ['movie','tv'])assert.equal(c.tyOrder(type).filter(p=>p.source==='anthology').length,9);
+ for(const type of ['movie','tv'])assert.deepEqual(c.tyOrder(type).filter(p=>p.source==='anthology').map(p=>p.id).sort(),['anthology_animom','anthology_asyaanimeleri','anthology_seicode']);
+});
+test('0.7.4 excludes only the six Anime Anthology providers denied by access control',()=>{
+ const {activeProviders}=require('./resolver'),registry=require('./registry.json');
+ const anime=activeProviders(registry,'tv',true).filter(p=>p.source==='anthology').map(p=>p.id).sort();
+ assert.deepEqual(anime,['anthology_animom','anthology_asyaanimeleri','anthology_seicode']);
+ for(const id of ['anthology_animecix','anthology_animeprax','anthology_anizium','anthology_anizm','anthology_diziwatch','anthology_sonanime'])assert(registry.some(p=>p.id===id));
+ assert.equal(activeProviders(registry,'tv').length,45);assert.equal(activeProviders(registry,'movie').length,47);
+ assert(activeProviders(registry,'tv',true).some(p=>p.id==='law'));
 });
 test('Anthology Anime can be disabled without changing İzlelan routing',()=>{
  const {activeProviders}=require('./resolver'),registry=require('./registry.json');const previous=process.env.TY_ANTHOLOGY_ANIME;
@@ -750,7 +758,7 @@ test('0.6.9 wrapper sends anime hint, handles pending within one getStreams',asy
  assert.equal(result.length,1);assert.match(urls[0],/api\/9\/tv\/99\/2\/1\.json\?anime=1$/);assert.match(urls[1],/api\/9\/poll\//);
 });
 
-test('0.7.3, 0.7.2, 0.7.1 and 0.7.0 manifests preserve their versioned one-request clients',async t=>{
+test('0.7.4 and previous versioned manifests preserve their versioned one-request clients',async t=>{
  const {createLookup}=require('./resolver');
  let starts=0,requests=0,seen=[];
  const original={url:'https://fixture.example/verified.m3u8',name:'Tek Yayın'};
@@ -776,8 +784,10 @@ test('0.7.3, 0.7.2, 0.7.1 and 0.7.0 manifests preserve their versioned one-reque
  assert.equal(prior.version,'0.7.1');assert.equal(prior.scrapers[0].filename,'providers/tekyayin-071.js');assert.equal(await(await fetch(base+'/v71/'+prior.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v71.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
  const prior72=await(await fetch(base+'/v72/manifest.json')).json();
  assert.equal(prior72.version,'0.7.2');assert.equal(prior72.scrapers[0].filename,'providers/tekyayin-072.js');assert.equal(await(await fetch(base+'/v72/'+prior72.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v72.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
- const m=await(await fetch(base+'/v73/manifest.json')).json();
- assert.equal(m.version,'0.7.3');assert.equal(m.scrapers[0].filename,'providers/tekyayin-073.js');assert.equal(await(await fetch(base+'/v73/'+m.scrapers[0].filename)).text(),code);
+ const prior73=await(await fetch(base+'/v73/manifest.json')).json();
+ assert.equal(prior73.version,'0.7.3');assert.equal(prior73.scrapers[0].filename,'providers/tekyayin-073.js');assert.equal(await(await fetch(base+'/v73/'+prior73.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v73.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
+ const current=await(await fetch(base+'/v74/manifest.json')).json();
+ assert.equal(current.version,'0.7.4');assert.equal(current.scrapers[0].filename,'providers/tekyayin-074.js');assert.equal(await(await fetch(base+'/v74/'+current.scrapers[0].filename)).text(),code);
 });
 test('0.7.0 two simultaneous direct searches share a job and the same immutable playlist',async t=>{
  const {createLookup}=require('./resolver');let starts=0;
