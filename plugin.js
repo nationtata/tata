@@ -312,7 +312,7 @@ async function tySubmitProfile(payload,base){
  if(!r.ok)return null;
  var key=(await r.json()).key;
  if(!/^[a-f0-9]{48}$/.test(key))return null;
- return {url:TY_ORIGIN+'/v1/play/'+key+'.m3u8',audio:payload.audio.length,video:payload.videos.length,subtitles:payload.subtitles.length,base,variants:payload.videos,audioTracks:payload.audio};
+ return {url:TY_ORIGIN+'/v1/play/'+key+'.m3u8',audio:payload.audio.length,video:payload.videos.length,subtitles:payload.subtitles.length,base,variants:payload.videos,audioTracks:payload.audio,payload};
 }
 var TY_PROBES=new Map(),TY_PROBE_OK=new Map();
 async function tyProbeHls(s){
@@ -470,7 +470,7 @@ async function tyMix(candidates,until){
  // A header partition may be safely combined by the same player request headers.
  var choices=tyUnique(candidates.filter(s=>tyHls(s)&&tyHttps(s.url)&&!Object.keys(tyHeaders(s)).some(k=>/cookie|authorization|token|key/i.test(k))),s=>s.url+'|'+tyHeaderKey(s));
  var probeUntil=TY_GLOBAL.TY_HARD_DEADLINE?until-650:until;
- var groups=await tyPool(choices.sort(tyCompare),24,probeUntil,tyProbeHls);
+ var groups=TY_GLOBAL.TY_CHECKPOINT?[]:await tyPool(choices.sort(tyCompare),24,probeUntil,tyProbeHls);
  var verified=choices.map(s=>TY_PROBE_OK.get(s.url+'|'+tyHeaderKey(s))).filter(Boolean);
  groups=tyUnique(TY_GLOBAL.TY_HARD_DEADLINE?verified.concat(groups):groups.concat(verified),g=>g.s.url+'|'+tyHeaderKey(g.s));
  TY_GLOBAL.TY_VALID_HLS=groups.filter(g=>g.video.length).map(g=>g.s);
@@ -500,7 +500,7 @@ async function tyMix(candidates,until){
  var options=[];
  var allParts=Array.from(partitions.values());
  var tracks=tyUnique(allParts.flatMap(part=>part.flatMap(x=>[x.v,...x.as,...x.ss].map(track=>({track,headers:tyHeaders(x.g.s),key:track.url+'|'+tyHeaderKey(x.g.s)})))).concat(groups.filter(g=>!g.encrypted&&!g.variables).flatMap(g=>[...g.video,...g.audio,...g.subtitles].filter(x=>tyHttps(x.url)).map(track=>({track,headers:tyHeaders(g.s),key:track.url+'|'+tyHeaderKey(g.s)})))),x=>x.key);
- var trackChecks=await tyPool(tracks,16,until,async x=>{
+ var trackChecks=await tyPool(TY_GLOBAL.TY_CHECKPOINT?tracks.filter(x=>x.track.timeline):tracks,16,until,async x=>{
    var timeline=x.track.timeline||tyTimeline(await tyText(x.track.url,x.headers,true));
    return {key:x.key,timeline};
  });
@@ -606,6 +606,7 @@ async function tyMerge(rows,until){
  }
  if(TY_GLOBAL.TY_HARD_DEADLINE&&!mix&&TY_GLOBAL.TY_VALID_HLS.length&&!TY_GLOBAL.TY_VALID_HLS.includes(best))best=TY_GLOBAL.TY_VALID_HLS.slice().sort(tyCompare)[0];
  if(TY_GLOBAL.TY_VERIFY_CHILD&&!mix&&!TY_GLOBAL.TY_VALID_HLS.length){
+   if(TY_GLOBAL.TY_CHECKPOINT)return [];
    var direct=await tyPool(list.filter(s=>!tyHls(s)).slice(0,8),4,Math.min(until,Date.now()+3500),async s=>await tyVerifyDirect(s)?s:null);
    if(!direct.length)return [];
    best=direct.sort(tyCompare)[0];
@@ -613,6 +614,7 @@ async function tyMerge(rows,until){
  TY_GLOBAL.TY_SELECTED_PROVIDER=best._provider||null;
  var native=TY_GLOBAL.TY_NATIVE_COUNTS.find(x=>x.s===best);
  TY_GLOBAL.TY_BASE_COUNTS=native?{video:native.video,audio:native.audio,subtitles:native.subtitles,languages:[...new Set(native.audioTracks.map(a=>tyLang(a.lang)||tyLang(a.name)).filter(Boolean))],qualities:[...new Set(tyQualityProfile(native.variants).map(tyResolution).filter(Boolean))]}:null;
+ TY_GLOBAL.TY_SELECTED_PAYLOAD=mix?.payload||null;
  TY_GLOBAL.TY_MIX_STATS=mix?{video:mix.video,audio:mix.audio,subtitles:mix.subtitles,qualities:[...new Set((mix.variants||[]).map(tyResolution).filter(Boolean))],languages:[...new Set((mix.audioTracks||[]).map(a=>tyLang(a.lang)||tyLang(a.name)).filter(Boolean))]}:null;
  return [Object.assign({},best,{_provider:undefined,name:'Tek Yayın',title:'Tek Yayın',provider:'tek_yayin_nationtata',url:mix?mix.url:best.url,headers:tyHeaders(best),subtitles:subs})];
 }
@@ -666,6 +668,7 @@ async function tyAll(args){
  var items=tyOrder(args[1]),rows=[],start=Date.now(),hard=TY_GLOBAL.TY_HARD_DEADLINE===true;
  if(hard){
    var priority=args[1]==='tv'?['marco','clover','perona','loki','shakky','ace','kuma','roger','kalgara','teach','shanks','shiki','sengoku','bonclay','katakuri','vivi','shiryu','lili']:['bogard','marco','bonclay','clover','shakky','perona','loki','teach','kalgara','katakuri','shiki','ryuma','garp','shanks','buggy','koby'];
+   if(TY_GLOBAL.TY_ADAPTIVE)priority=args[1]==='tv'?['ace','loki','bonclay','katakuri','perona','bogard','mihawk','marco','kuma','roger','clover','shakky','kalgara','teach','shanks','shiki','sengoku','vivi','shiryu','lili']:['teach','kalgara','marco','bonclay','loki','perona','shiki','clover','katakuri','shanks','bogard','shakky','ace','hawkins','ryuma','garp','buggy','koby'];
    function rank(p){var i=priority.indexOf(p.id);return i<0?priority.length:i}
    items.sort((a,b)=>rank(a)-rank(b));
  }
@@ -674,6 +677,43 @@ async function tyAll(args){
  var fast=Number(TY_GLOBAL.TY_FAST_SCAN_MS)||0,fastEnd=start+(Number(TY_GLOBAL.TY_FAST_TOTAL_MS)||9000);
  var stats={eligible:items.length,attempted:0,matched:0,empty:0,timeouts:0,errors:0,anthology:0,izlelan:0,firstMatchMs:null};
  var perProvider=[],cancel=new Set(),activeCount=0,pos=0,finished=false;
+ var adaptive=hard&&TY_GLOBAL.TY_ADAPTIVE===true,checkpoint=null,checkpointProfile=null;
+ function profileOf(result){
+   var info=TY_GLOBAL.TY_MIX_STATS||TY_GLOBAL.TY_BASE_COUNTS||{};
+   var original=tyLang(TY_GLOBAL.TY_ORIGINAL_LANG);
+   var languages=(info.languages||[]).map(l=>l==='original'?original:l).filter(Boolean);
+   var qualities=(info.qualities||[]).filter(Boolean);
+   var payload=TY_GLOBAL.TY_SELECTED_PAYLOAD;
+   var subtitleCount=new Set([...(result?.subtitles||[]),...(payload?.subtitles||[])].map(x=>x.url).filter(Boolean)).size;
+   // Require every requested quality to share the intended audio choices.
+   var allQualitiesBilingual=!!payload&&payload.videos.every(v=>{
+     var tracks=payload.nativeGroups?payload.nativeGroups.audio.find(g=>g.id===v.ag)?.tracks||[]:payload.audio||[];
+     var langs=new Set(tracks.map(t=>tyLang(t.lang)||tyLang(t.name)).map(l=>l==='original'?original:l));
+     return !!original&&langs.has(original)&&(original==='tr'||langs.has('tr'));
+   });
+   return {original:!!original&&languages.includes(original),dub:languages.includes('tr'),originalLanguage:original,qualities,subtitleCount,allQualitiesBilingual,
+     score: (original&&languages.includes(original)?100000:0)+(languages.includes('tr')?10000:0)+qualities.filter(q=>[720,1080,2160].includes(q)).length*1000+Math.max(0,...qualities)/10+Math.min(100,subtitleCount)};
+ }
+ function completeProfile(p){
+   return p.allQualitiesBilingual&&p.original&&(p.originalLanguage==='tr'||p.dub)&&[720,1080,2160].every(q=>p.qualities.includes(q))&&p.subtitleCount>=4;
+ }
+ async function saveCheckpoint(snapshot){
+   if(!snapshot.length||!TY_PROBE_OK.size||Date.now()>=fastEnd-400)return false;
+   // Only completed child-playlist checks; never wait for a new network request.
+   var previous=TY_GLOBAL.TY_CHECKPOINT;TY_GLOBAL.TY_CHECKPOINT=true;
+   try{
+     var started=Date.now(),result=await tyMerge(snapshot,Math.min(fastEnd-250,Date.now()+350));
+     stats.checkpointMs=(stats.checkpointMs||0)+Date.now()-started;
+     if(!result.length)return false;
+     var p=profileOf(result[0]);
+     if(!checkpointProfile||p.score>=checkpointProfile.score){
+       checkpoint=result;checkpointProfile=p;
+       stats.checkpoints=(stats.checkpoints||0)+1;
+       if(typeof TY_GLOBAL.TY_SAVE_CHECKPOINT==='function')TY_GLOBAL.TY_SAVE_CHECKPOINT(result[0],p);
+     }
+     return completeProfile(p);
+   }catch{return false}finally{TY_GLOBAL.TY_CHECKPOINT=previous}
+ }
  function coverage(){
    var lang=tyLang(TY_GLOBAL.TY_ORIGINAL_LANG),audio=new Set(),qualities=new Set(),subs=new Set();
    for(var g of TY_PROBE_OK.values()){
@@ -712,7 +752,18 @@ async function tyAll(args){
     var job=tyRun(p,args,()=>active,controller?.signal);
     var result=typeof setTimeout==='undefined'?await job:await Promise.race([job,new Promise(resolve=>{
      stop=()=>{active=false;resolve(null);controller?.abort()};cancel.add(stop);
-     timer=setTimeout(stop,Math.max(1,start+wait-Date.now()));
+     if(adaptive){
+       var cutoff=begun+(args[1]==='movie'?4400:4000);
+       function consider(){
+         var remaining=start+wait-Date.now();
+         // Only release a long-running slot once the current verified fallback
+         // already covers core features; otherwise preserve the entire scan budget.
+         var enough=checkpointProfile&&checkpointProfile.original&&(checkpointProfile.originalLanguage==='tr'||checkpointProfile.dub)&&checkpointProfile.qualities.filter(q=>[720,1080,2160].includes(q)).length>=2&&checkpointProfile.subtitleCount>=4;
+         if(remaining<=0||(Date.now()>=cutoff&&enough&&items.indexOf(p)>=10)){stop();return}
+         timer=setTimeout(consider,Math.max(1,Math.min(remaining,Date.now()<cutoff?cutoff-Date.now():350)));
+       }
+       timer=setTimeout(consider,Math.max(1,Math.min(start+wait-begun,cutoff-begun)));
+     }else timer=setTimeout(stop,Math.max(1,start+wait-Date.now()));
     })]);
     if(!result){stats.timeouts++;info.outcome='timeout'}
     else if(result.length){if(stats.firstMatchMs==null)stats.firstMatchMs=Date.now()-start;stats.matched++;stats[p.source]++;info.outcome='match';info.results=result.length;for(var item of result)rows.push(item);if(typeof TY_GLOBAL.TY_PROGRESS==='function')TY_GLOBAL.TY_PROGRESS(rows)}
@@ -726,7 +777,7 @@ async function tyAll(args){
  var full;
  if(hard&&TY_GLOBAL.TY_PROVIDER_LANES){
    async function lane(){
-     while(!finished&&Date.now()<start+wait&&pos<items.length&&!coverage().complete){
+     while(!finished&&Date.now()<start+wait&&pos<items.length&&(adaptive||!coverage().complete)){
        var p=items[pos++];await collect(p);
      }
    }
@@ -734,7 +785,7 @@ async function tyAll(args){
    var jobs=Array.from({length:lanes},()=>lane());
    if(items.length>lanes&&typeof setTimeout==='function')jobs.push((async()=>{
      await new Promise(r=>setTimeout(r,Number(TY_GLOBAL.TY_PROVIDER_EXPAND_MS)||1900));
-     if(finished||Date.now()>=start+wait||coverage().complete)return;
+     if(finished||Date.now()>=start+wait||(!adaptive&&coverage().complete))return;
      await Promise.all(Array.from({length:Math.min(4,Number(TY_GLOBAL.TY_PROVIDER_EXTRA)||4)},()=>lane()));
    })());
    full=Promise.all(jobs);
@@ -748,7 +799,22 @@ async function tyAll(args){
  }));
  if(fast>0&&typeof setTimeout==='function'){
    var timer;
-   try{await Promise.race([full,new Promise(r=>{timer=setTimeout(r,fast)})])}finally{if(timer)clearTimeout(timer)}
+   if(adaptive){
+     var allDone=false;full.then(()=>{allDone=true},()=>{allDone=true});
+     var next=start+(Number(TY_GLOBAL.TY_CHECKPOINT_START_MS)||3000),step=Number(TY_GLOBAL.TY_CHECKPOINT_STEP_MS)||850;
+     while(!allDone&&Date.now()<start+fast){
+       var delay=Math.max(1,Math.min(next,start+fast)-Date.now());
+       try{await Promise.race([full,new Promise(r=>{timer=setTimeout(r,delay)})])}finally{if(timer)clearTimeout(timer)}
+       if(allDone||Date.now()>=start+fast)break;
+       if(await saveCheckpoint(rows.slice())){
+         finished=true;for(var stop of cancel)stop();stats.collectionMs=Date.now()-start;stats.mergeMs=0;
+         TY_GLOBAL.TY_USE_CHECKPOINT=true;report(rows.slice(),'early-complete');return checkpoint;
+       }
+       next=Date.now()+step;
+     }
+   }else{
+     try{await Promise.race([full,new Promise(r=>{timer=setTimeout(r,fast)})])}finally{if(timer)clearTimeout(timer)}
+   }
    // A real, verified result only: merge all candidates collected so far using
    // the unchanged 0.6.0 scoring, track alignment and child-playlist checks.
    // In hard deadline mode a late provider cannot extend the search.
@@ -758,12 +824,16 @@ async function tyAll(args){
      var mergeStart=Date.now();var quick=await tyMerge(snapshot,fastEnd);stats.mergeMs=Date.now()-mergeStart;
      if(quick.length){
        for(var stop of cancel)stop();
-       if(!hard)await full;report(snapshot,'fast');return quick;
+       if(!hard)await full;
+       if(adaptive&&checkpointProfile&&profileOf(quick[0]).score<checkpointProfile.score){
+         TY_GLOBAL.TY_USE_CHECKPOINT=true;report(snapshot,'checkpoint-better');return checkpoint;
+       }
+       report(snapshot,'fast');return quick;
      }
    }
    if(hard){
      for(var stop of cancel)stop();
-     report(snapshot,'deadline-empty');return [];
+     if(checkpoint)TY_GLOBAL.TY_USE_CHECKPOINT=true;report(snapshot,checkpoint?'checkpoint-fallback':'deadline-empty');return checkpoint||[];
    }
  }
  await full;

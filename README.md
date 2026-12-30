@@ -1,6 +1,6 @@
-# Tek Yayın 0.6.7 (0.6.0 tabanı)
+# Tek Yayın 0.6.8 (0.6.0 tabanı)
 
-Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v67/manifest.json
+Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v68/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.
 Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin sonuçlarını değiştirmez.
 
@@ -12,7 +12,7 @@ Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin 
 
 Render derlemesi 83 dosyayı SHA-256 ile doğrular ve modüllerin getStreams işlevlerini kontrol eder.
 Filmde 47, dizide 45 uygun İzlelan sağlayıcısı çağrılır. Anthology film/dizi taramasına katılmaz. Canlı TV modülü ve tüm paket kayıtları korunur. Film ve dizi için mutlak 8,5 saniyelik iş süresi, 9 saniyelik sunucu cevap süresi uygulanır. Canlı TV bu değişikliğin dışındadır.
-Render açılırken doğrulanmış sağlayıcı motoru önceden derlenir ve bir işçi hazır bekler. Her arama yeni VM context, ağ isteği grubu ve sonuç önbelleği kullanır; yalnızca derlenmiş kod, DNS ve TLS bağlantı havuzları yeniden kullanılır. Film/dizi aramasında geçmiş başarılı İzlelan sağlayıcılarından 8 eşzamanlı iş başlatılır; slot boşalınca sıradaki sağlayıcı alınır. 1,9 saniye sonra doğrulanmış özellikler hâlâ eksikse en fazla 4 ek slot açılır. Hiçbir anda 12 sağlayıcıdan fazlası eşzamanlı aranmaz. 47/45 kayıt korunur fakat süre ve bulunan özelliklere göre hepsi çağrılmayabilir. HLS video, ses, altyazı doğrulamaları taramayla birlikte yürür. 9 saniye sonunda oynatılabilir sonuç yoksa boş döner; yavaş parçalar uydurulmaz. Sunucu soğuk başlangıcı ve cihazın ağ gecikmesi ayrıca zaman alabilir. Hazır sonuç cache TTL kapsamında sabit kalır. Sağlayıcı süreleri, maksimum eşzamanlılık, VM, işçi bekleme, ilk eşleşme ve birleşim süreleri uygulama kayıtlarında tutulur.
+Render açılırken doğrulanmış sağlayıcı motoru önceden derlenir ve bir işçi hazır bekler. Her arama yeni VM context, ağ isteği grubu ve sonuç önbelleği kullanır; yalnızca derlenmiş kod, DNS ve TLS bağlantı havuzları yeniden kullanılır. Film/dizi aramasında geçmiş başarılı İzlelan sağlayıcılarından 10 eşzamanlı iş başlatılır; slot boşalınca sıradaki sağlayıcı alınır. 1 saniye sonra en fazla 4 ek slot açılır. Hiçbir anda 14 sağlayıcıdan fazlası eşzamanlı aranmaz. Öncelik sırası önceki ölçümlere göre güncellenmiştir (az sayıda örnek, kalıcı eleme yok). 47/45 kayıt korunur fakat süre ve bulunan özelliklere göre hepsi çağrılmayabilir. HLS video, ses, altyazı doğrulamaları taramayla birlikte yürür. 3 saniyeden itibaren zaten doğrulanmış HLS parçalarıyla ara birleşim hazırlanır; orijinal ses, varsa Türkçe dublaj, tüm hedef çözünürlükler ve en az dört farklı Türkçe altyazı doğrulandığında erken bitirilir. Eksik özellikler için tarama sürer. Son birleştirmeye yaklaşık 1,8 saniye ayrılır. İşçi zaman aşımında doğrulanmış ara birleşim varsa tek sonuç olarak geri döner; oynatılabilir doğrulanmış bir aday yoksa boş döner. Yavaş parçalar uydurulmaz. Sunucu soğuk başlangıcı ve cihazın ağ gecikmesi ayrıca zaman alabilir. Hazır sonuç cache TTL kapsamında sabit kalır. Sağlayıcı süreleri, maksimum eşzamanlılık, VM, işçi bekleme, ilk eşleşme ve birleşim süreleri uygulama kayıtlarında tutulur.
 Sunucu IMDb kimliklerini Cinemeta ile TMDB kimliklerine dönüştürür.
 Sunucu sadece izinli içeriklerin oynatılması için kullanılmalıdır.
 

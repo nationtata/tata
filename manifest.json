@@ -1,7 +1,7 @@
 {
   "name":"Tek Yayın",
-  "version":"0.6.7",
+  "version":"0.6.8",
   "author":"nationtata",
-  "description":"İzlelan • Hazır motor ve hızlı tek yayın",
-  "scrapers":[{"id":"tek_yayin_nationtata","name":"Tek Yayın","version":"0.6.7","filename":"providers/tekyayin-067.js","supportedTypes":["movie","tv","series","channel"],"enabled":true,"formats":["hls","m3u8","mp4","mkv"]}]
+  "description":"İzlelan • Uyarlanabilir hızlı tek yayın",
+  "scrapers":[{"id":"tek_yayin_nationtata","name":"Tek Yayın","version":"0.6.8","filename":"providers/tekyayin-068.js","supportedTypes":["movie","tv","series","channel"],"enabled":true,"formats":["hls","m3u8","mp4","mkv"]}]
 }

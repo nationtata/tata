@@ -163,7 +163,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  // deadline and abort controller. No provider or media result leaks across jobs.
  const get=(url,opts={})=>safeFetch(url,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(opts.tyPlaylist?6500:10000)]));
  const id=await mapId(args[0],args[1],get);const metadataMs=Date.now()-start;
- let mix=null,budget=1200;
+ let mix=null,checkpoint=null,budget=1200;
  let originalLanguage='';
  const memo=new Map();
  let memoBytes=0;
@@ -213,9 +213,9 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  if(hardDeadline&&args[1]!=='channel'){
    const remaining=hardDeadline-Date.now();
    if(remaining<400)return {stream:null,mix:null,stats:{phase:'metadata-deadline'}};
-   ctx.TY_HARD_DEADLINE=true;ctx.TY_PROVIDER_LANES=8;ctx.TY_PROVIDER_EXTRA=4;ctx.TY_PROVIDER_EXPAND_MS=1900;
+   ctx.TY_HARD_DEADLINE=true;ctx.TY_ADAPTIVE=true;ctx.TY_PROVIDER_LANES=10;ctx.TY_PROVIDER_EXTRA=4;ctx.TY_PROVIDER_EXPAND_MS=1000;
    ctx.TY_FAST_TOTAL_MS=remaining;
-   ctx.TY_FAST_SCAN_MS=Math.max(1,Math.min(7100,remaining-1250));
+   ctx.TY_FAST_SCAN_MS=Math.max(1,Math.min(6400,remaining-1800));
    ctx.TY_SCAN_MS=ctx.TY_FAST_SCAN_MS;
  }
  ctx.TY_VERIFY_CHILD=args[1]!=='channel';
@@ -234,6 +234,12 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    }
  }
  ctx.TY_PROGRESS=rows=>{latestRows=rows.slice();pump()};
+ ctx.TY_SAVE_CHECKPOINT=(raw,profile)=>{
+   const stream=normalize(raw);
+   const snapshot={stream,mix:stream.url.startsWith('https://local.example/')?structuredClone(mix):null,stats:{phase:'verified-checkpoint',profile,originalLanguage,ms:Date.now()-start}};
+   // This is an internal, fully verified fallback, not a provisional user result.
+   checkpoint=snapshot;publish({checkpoint:snapshot});
+ };
  ctx.TY_LIST=activeProviders(ctx.TY_LIST,args[1]).filter(p=>Object.hasOwn(ctx.TY_PACKED,p.id));
  let rows;
  if(args[1]==='channel'){
@@ -241,6 +247,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
     const items=await tv({type:'channel',id});
     rows=await ctx.tyMerge((Array.isArray(items)?items:[]).filter(x=>x&&ctx.tyValid(x.url)&&x.url.startsWith('https://')&&!x.drm),0);
  }else rows=await ctx.module.exports.getStreams(id,args[1],args[2],args[3]);
+ if(ctx.TY_USE_CHECKPOINT&&checkpoint) return {...checkpoint,stats:{...checkpoint.stats,...ctx.TY_STATS,phase:ctx.TY_STATS.phase}};
  const stream=rows[0]?normalize(rows[0]):null;
  let stats=ctx.TY_STATS;
  if(stats){
@@ -284,7 +291,9 @@ function spawnWorker(){
  function finish(error,value){
    const task=w.task;if(!task)return;
    clearTimeout(task.timer);w.task=null;
-   if(error)task.reject(error);else{
+   if(error&&task.checkpoint){
+     value=task.checkpoint;value.stats={...value.stats,phase:'worker-checkpoint',workerWarm:task.wasReady,workerWaitMs:(task.sentAt||Date.now())-task.start,workerInitMs:w.initMs};task.resolve(value);
+   }else if(error)task.reject(error);else{
      w.jobs++;
      if(value?.stats){value.stats.workerWarm=task.wasReady;value.stats.workerWaitMs=(task.sentAt||Date.now())-task.start;value.stats.workerInitMs=w.initMs;}
      task.resolve(value);
@@ -293,7 +302,9 @@ function spawnWorker(){
  }
  proc.on('message',m=>{
    if(m.kind==='ready'){clearTimeout(startup);w.ready=true;w.initMs=m.initMs||0;readyResolve(w)}
-   else if(m.kind==='progress'&&w.task){const value=m.value;w.task.onProgress(value.stream,()=>{if(proc.connected)proc.send({pin:value.pin},()=>{})},value.profile)}
+   else if(m.kind==='progress'&&w.task){const value=m.value;
+     if(value.checkpoint){w.task.checkpoint=value.checkpoint;w.task.onProgress(null,null,null,value.checkpoint)}
+     else w.task.onProgress(value.stream,()=>{if(proc.connected)proc.send({pin:value.pin},()=>{})},value.profile)}
    else if(m.kind==='result')finish(null,m.value);
    else if(m.kind==='error')finish(Error('worker'));
  });
@@ -346,12 +357,14 @@ function createLookup(run=runChild){
   if(inflight.size>=2||calls>=36)throw Error('busy');
   calls++;
   let notify,pin,settled=false,pinned=false;
-  const job={latest:null,latestProfile:null,first:new Promise(resolve=>{notify=resolve}),pinFirst(){pinned=true;pin?.()}};
-  job.final=run(args,(stream,lock,profile)=>{
+  const job={latest:null,latestProfile:null,checkpoint:null,pinnedCheckpoint:null,pinCheckpoint(){this.pinnedCheckpoint=this.checkpoint;return this.pinnedCheckpoint},first:new Promise(resolve=>{notify=resolve}),pinFirst(){pinned=true;pin?.()}};
+  job.final=run(args,(stream,lock,profile,checkpoint)=>{
+    if(checkpoint){job.checkpoint=checkpoint;return}
     if(!stream||pinned)return;
     job.latest=stream;job.latestProfile=profile;pin=lock;
     if(!settled){settled=true;notify(stream)}
   }).then(value=>{
+    value=job.pinnedCheckpoint||value;
     if(value.stream){
      if(cache.size>=64)cache.delete(cache.keys().next().value);
      const ttl=cacheTTL(value);if(ttl>0)cache.set(key,{value,until:Date.now()+ttl});

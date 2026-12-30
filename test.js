@@ -559,3 +559,69 @@ test('Bounded lanes continue into other providers when initial providers finish 
  c.tyMerge=async rows=>rows.slice(0,1);
  const result=await c.tyAll(['99','movie']);assert.equal(result.length,1);assert.equal(attempts.length,20);assert(c.TY_STATS.maxConcurrent<=12);assert.equal(c.TY_STATS.notStarted,0);
 });
+
+test('Adaptive profile finishes early only after verified 3 qualities, two languages and distinct Turkish subtitles',async()=>{
+ const c=iso();c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;
+ Object.assign(c,{TY_HARD_DEADLINE:true,TY_ADAPTIVE:true,TY_PROVIDER_LANES:3,TY_PROVIDER_EXTRA:1,TY_PROVIDER_EXPAND_MS:15,TY_FAST_SCAN_MS:500,TY_FAST_TOTAL_MS:900,TY_SCAN_MS:500,TY_CHECKPOINT_START_MS:35,TY_CHECKPOINT_STEP_MS:20,TY_ORIGINAL_LANG:'en'});
+ c.TY_LIST=[{id:'good',source:'izlelan',types:['movie']},...Array.from({length:5},(_,i)=>({id:'slow'+i,source:'izlelan',types:['movie']}))];
+ const stream={url:'https://fixture.example/good.m3u8',subtitles:Array.from({length:4},(_,i)=>({url:'https://fixture.example/'+i+'.vtt',lang:'tr'}))};
+ c.tyRun=async p=>p.id==='good'?[stream]:new Promise(()=>{});
+ c.TY_PROGRESS=()=>{vm.runInContext("TY_PROBE_OK.set('verified',{video:[],audio:[],subtitles:[]})",c)};
+ let captured;c.TY_SAVE_CHECKPOINT=(r,p)=>{captured=p};
+ c.tyMerge=async rows=>{
+    assert(c.TY_CHECKPOINT); c.TY_MIX_STATS={qualities:[720,1080,2160],languages:['en','tr'],subtitles:0};
+    c.TY_SELECTED_PAYLOAD={videos:[720,1080,2160].map(h=>({res:'1280x'+h})),audio:[{lang:'en'},{lang:'tr'}],subtitles:[]};
+    return [stream];
+ };
+ const started=Date.now(),r=await c.tyAll(['99','movie']);assert.equal(r.length,1);assert.equal(c.TY_STATS.phase,'early-complete');assert(captured.allQualitiesBilingual);assert.equal(captured.subtitleCount,4);assert(Date.now()-started<450);
+});
+test('Adaptive mode does not stop for incomplete subtitle/quality coverage; later compatible source is collected',async()=>{
+ const c=iso();c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;
+ Object.assign(c,{TY_HARD_DEADLINE:true,TY_ADAPTIVE:true,TY_PROVIDER_LANES:2,TY_PROVIDER_EXTRA:1,TY_PROVIDER_EXPAND_MS:10,TY_FAST_SCAN_MS:300,TY_FAST_TOTAL_MS:900,TY_SCAN_MS:300,TY_CHECKPOINT_START_MS:20,TY_CHECKPOINT_STEP_MS:20,TY_ORIGINAL_LANG:'en'});
+ c.TY_LIST=['first','later','slow'].map(id=>({id,source:'izlelan',types:['movie']}));
+ c.tyRun=async p=>{if(p.id==='slow')return new Promise(()=>{});if(p.id==='later')await new Promise(r=>setTimeout(r,75));return [{url:'https://fixture.example/'+p.id+'.m3u8'}]};
+ c.TY_PROGRESS=()=>vm.runInContext("TY_PROBE_OK.set('verified',{video:[],audio:[],subtitles:[]})",c);
+ c.tyMerge=async rows=>{
+   const full=rows.length===2;
+   c.TY_MIX_STATS={qualities:full?[720,1080,2160]:[720],languages:full?['en','tr']:['en'],subtitles:0};
+   c.TY_SELECTED_PAYLOAD={videos:[{}],audio:full?[{lang:'en'},{lang:'tr'}]:[{lang:'en'}],subtitles:[]};
+   return [{url:rows.at(-1).url,subtitles:Array.from({length:full?4:1},(_,i)=>({url:'https://fixture.example/'+i+'.vtt'}))}];
+ };
+ const r=await c.tyAll(['99','movie']);assert.equal(r[0].url,'https://fixture.example/later.m3u8');assert.equal(c.TY_STATS.matched,2);assert.equal(c.TY_STATS.phase,'early-complete');
+});
+test('Checkpoint HLS merge uses only already confirmed tracks and makes no external network calls',async()=>{
+ const c=iso(async(url,opt)=>{assert(url.endsWith('/v1/mix'));return {ok:true,json:async()=>({key:'c'.repeat(48)})}});
+ c.TY_HARD_DEADLINE=true;c.TY_VERIFY_CHILD=true;c.TY_CHECKPOINT=true;c.TY_ORIGINAL_LANG='en';
+ const source={url:'https://fixture.example/master.m3u8',language:'en'};
+ const g={s:source,video:[{url:'https://fixture.example/v.m3u8',res:'1280x720',bw:500000,timeline:[4],group:'a'}],audio:[{url:'https://fixture.example/a.m3u8',lang:'en',group:'a',timeline:[4]}],subtitles:[],captions:[],master:true};
+ c.TY_PROBE_OK= new Map([[source.url+'|'+c.tyHeaderKey(source),g]]);
+ const out=await c.tyMerge([source],Date.now()+500);
+ assert.equal(out.length,1);assert(out[0].url.includes('/v1/play/'));
+});
+test('Adaptive early release builds the actual synthetic verified HLS master with all requested features',async()=>{
+ const base='https://fixture.example/', playlist='#EXTM3U\n#EXTINF:4,\nfixture.ts\n#EXT-X-ENDLIST';
+ const master=['#EXTM3U','#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Original",LANGUAGE="en",URI="en.m3u8"','#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Dub",LANGUAGE="tr",URI="tr.m3u8"',...[720,1080,2160].flatMap(h=>['#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION='+Math.round(h*16/9)+'x'+h+',AUDIO="audio"',h+'.m3u8'])].join('\n');
+ let output;
+ const c=iso(async(url,opt)=>{
+   if(url.endsWith('/v1/mix')){output=JSON.parse(opt.body);compose(output);return {ok:true,json:async()=>({key:'a'.repeat(48)})}}
+   return {ok:true,text:async()=>url===base+'master.m3u8'?master:playlist};
+ });
+ c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;
+ Object.assign(c,{TY_HARD_DEADLINE:true,TY_ADAPTIVE:true,TY_VERIFY_CHILD:true,TY_PROVIDER_LANES:2,TY_PROVIDER_EXTRA:1,TY_PROVIDER_EXPAND_MS:10,TY_FAST_SCAN_MS:500,TY_FAST_TOTAL_MS:1000,TY_SCAN_MS:500,TY_CHECKPOINT_START_MS:70,TY_CHECKPOINT_STEP_MS:35,TY_ORIGINAL_LANG:'en'});
+ c.TY_LIST=[{id:'good',source:'izlelan',types:['movie']},{id:'slow',source:'izlelan',types:['movie']}];
+ c.tyRun=async p=>p.id==='good'?[{url:base+'master.m3u8',subtitles:Array.from({length:4},(_,i)=>({url:base+i+'.vtt',lang:'tr'}))}]:new Promise(()=>{});
+ c.TY_PROGRESS=rows=>rows.forEach(r=>c.tyProbeHls(r));
+ let profile;c.TY_SAVE_CHECKPOINT=(r,p)=>{profile=p};
+ const rows=await c.tyAll(['99','movie']);
+ assert.equal(c.TY_STATS.phase,'early-complete');assert.equal(rows.length,1);assert.equal(rows[0].subtitles.length,4);
+ assert.equal(output.videos.length,3);assert.deepEqual(output.audio.map(a=>a.lang).sort(),['en','tr']);assert(profile.allQualitiesBilingual);
+});
+test('A served checkpoint stays pinned for refresh/cache even if a different result finishes later',async()=>{
+ const {createLookup}=require('./resolver');
+ const saved={stream:{url:'https://fixture.example/verified.m3u8'},mix:null,stats:{phase:'verified-checkpoint'}};
+ const final={stream:{url:'https://fixture.example/other.m3u8'},mix:null};
+ const lookup=createLookup(async(args,progress)=>{progress(null,null,null,saved);await new Promise(r=>setTimeout(r,60));return final});
+ const args=['99','movie',null,null],job=lookup.begin(args);
+ assert.equal(job.checkpoint,saved);job.pinCheckpoint();
+ assert.equal(await job.final,saved);assert.equal(lookup.begin(args).value,saved);
+});

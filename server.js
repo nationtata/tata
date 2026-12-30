@@ -86,13 +86,13 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json'||route==='/v67/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
- if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,workers:workerStatus(),initialLanes:8,maxLanes:12,mode:"izlelan-warm"}));
- if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,workers:workerStatus(),initialLanes:8,maxLanes:12,mode:"izlelan-warm",providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0)}))},null,2));
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json'||route==='/v67/manifest.json'||route==='/v68/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan-adaptive"}));
+ if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan-adaptive",providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0)}))},null,2));
  // Short long-poll responses avoid one lengthy HTTP request. Tokens are
  // ephemeral and point only to an already running search, never a media URL.
- const poll=/^\/api\/([4567])\/poll\/([a-f0-9]{48})\.json$/.exec(route);
+ const poll=/^\/api\/([45678])\/poll\/([a-f0-9]{48})\.json$/.exec(route);
  if(poll){
    const entry=tickets.get(poll[2]);
    if(!entry||entry.until<Date.now())return send(404,'{"streams":[]}');
@@ -102,7 +102,7 @@ function handler(req,res,resolve=lookup){
    async function pollResult(){
      let timer;
      if(!entry.done){
-       try{await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,(poll[1]==='6'||poll[1]==='7')?3200:poll[1]==='5'?1250:2200)})])}finally{if(timer)clearTimeout(timer)}
+       try{await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,(poll[1]==='6'||poll[1]==='7'||poll[1]==='8')?3200:poll[1]==='5'?1250:2200)})])}finally{if(timer)clearTimeout(timer)}
      }
      if(entry.reply)return send(200,JSON.stringify(entry.reply));
      if(entry.done){
@@ -119,8 +119,8 @@ function handler(req,res,resolve=lookup){
    return;
  }
  async function initialResult(entry,token,ver){
-   if(ver==='6'||ver==='7'){
-     const hard=ver==='7'&&entry.type!=='channel';
+   if(ver==='6'||ver==='7'||ver==='8'){
+     const hard=(ver==='7'||ver==='8')&&entry.type!=='channel';
      let timer;
      try{if(!entry.done)await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,hard?Math.max(1,9000-(Date.now()-entry.start)):9000)})])}finally{if(timer)clearTimeout(timer)}
      if(entry.reply)return send(200,JSON.stringify(entry.reply));
@@ -130,12 +130,17 @@ function handler(req,res,resolve=lookup){
        console.log('lookup-first-response',entry.type,stream?'match':'empty',Date.now()-entry.start);
        return send(200,JSON.stringify(entry.reply));
      }
+     if(hard&&entry.job.checkpoint?.stream){
+       const {stream,mix,stats}=entry.job.pinCheckpoint?.()||entry.job.checkpoint;
+       entry.reply={streams:[renderedStream(stream,mix)],scan:{...stats,phase:'http-checkpoint'}};
+       console.log('lookup-checkpoint-response',entry.type,Date.now()-entry.start);return send(200,JSON.stringify(entry.reply));
+     }
      if(hard){console.log('lookup-deadline',entry.type,Date.now()-entry.start,entry.error?'worker-ended':'not-ready');return send(200,'{"streams":[]}')}
      if(entry.done&&entry.error)return send(502,'{"streams":[]}');
    }
    return send(ver!=='4'?200:202,JSON.stringify({ticket:token,pending:true}));
  }
- const search=/^\/api\/([4567])\//.exec(route);
+ const search=/^\/api\/([45678])\//.exec(route);
  if(search){
    const args=parseRoute(route.replace('/api/'+search[1]+'/','/api/3/'));
    if(!args)return send(400,'{"streams":[]}');

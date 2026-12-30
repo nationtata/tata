@@ -1,5 +1,5 @@
-// Tek Yayın 0.6.7 (0.6.0 tabanı) • Nuvio Full. Bounded polling, no local provider evaluation.
-var TY_API = '__ORIGIN__/api/7/';
+// Tek Yayın 0.6.8 (0.6.0 tabanı) • Nuvio Full. Bounded polling, no local provider evaluation.
+var TY_API = '__ORIGIN__/api/8/';
 async function getStreams(id,type,season,episode) {
   if (id && typeof id==='object') {
     var x=id;
@@ -48,7 +48,7 @@ async function readResult(route){
   try{
     // Movie/TV searches use a single bounded server request. Channels retain
     // the legacy polling behavior and remain outside this timing experiment.
-    if(TY_API.indexOf('/api/7/')>=0&&route.indexOf('channel/')!==0){
+    if(TY_API.indexOf('/api/8/')>=0&&route.indexOf('channel/')!==0){
       var request=readJSON(TY_API+route+'.json'),timer,result;
       if(typeof setTimeout==='function'&&typeof clearTimeout==='function'&&!(typeof globalThis!=='undefined'&&globalThis.__NUVIO_FAKE_SETTIMEOUT__)){
         try{result=await Promise.race([request,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),9500)})])}finally{if(timer)clearTimeout(timer)}
@@ -83,7 +83,7 @@ async function readResult(route){
     }
     var final=data&&!data.pending&&data.streams&&data.streams[0];
     return final&&typeof final.url==='string'&&/^https:\/\//i.test(final.url)?[final]:[];
-  }catch(e){console.log('Tek Yayin 0.6.7 network error');return []}
+  }catch(e){console.log('Tek Yayin 0.6.8 network error');return []}
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};
 if(typeof globalThis!=='undefined')globalThis.getStreams=getStreams;
