@@ -1,4 +1,4 @@
-// Tek Yayın 0.7.5 • Nuvio Full. One request, one final movie/TV result.
+// Tek Yayın 0.7.6 • Nuvio Full. One request, one final movie/TV result.
 var TY_API = '__ORIGIN__/api/10/';
 async function getStreams(id,type,season,episode) {
   var anime=false;
@@ -106,4 +106,3 @@ async function readResult(route,anime){
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};
 if(typeof globalThis!=='undefined')globalThis.getStreams=getStreams;
-
