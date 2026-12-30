@@ -1,8 +1,10 @@
-// Tek Yayın 0.6.8 (0.6.0 tabanı) • Nuvio Full. Bounded polling, no local provider evaluation.
-var TY_API = '__ORIGIN__/api/8/';
+// Tek Yayın 0.6.9 (0.6.0 tabanı) • Nuvio Full. Bounded polling, no local provider evaluation.
+var TY_API = '__ORIGIN__/api/9/';
 async function getStreams(id,type,season,episode) {
+  var anime=false;
   if (id && typeof id==='object') {
     var x=id;
+    anime=x.anime===true||x.isAnime===true;
     id=x.id||x.tmdbId||x.imdbId||x.videoId||x.rawTmdbId;
     type=x.type||x.mediaType||type;
     if(x.season!=null)season=x.season;
@@ -22,7 +24,8 @@ async function getStreams(id,type,season,episode) {
   if(parts.length===3){type='tv';season=parts[1];episode=parts[2]}
   else if(parts.length!==1)return [];
   if(!/^(tt)?[0-9]{1,12}$/.test(parts[0]))return [];
-  if(type==='series'||type==='show'||type==='anime'||type==='other')type='tv';
+  if(type==='anime'){anime=true;type=episode!=null?'tv':'movie'}
+  if(type==='series'||type==='show'||type==='other')type='tv';
   if(!type)type=episode!=null?'tv':'movie';
   if(type!=='movie'&&type!=='tv')return [];
   var route=type+'/'+parts[0];
@@ -30,7 +33,7 @@ async function getStreams(id,type,season,episode) {
     if(!/^\d{1,4}$/.test(String(season))||!/^\d{1,6}$/.test(String(episode))||+episode<1)return [];
     route+='/'+Number(season)+'/'+Number(episode);
   }
-  return readResult(route);
+  return readResult(route,anime);
 }
 // A bridge may expose status without a boolean ok. Pending HTTP 200
 // remains distinct from a completed empty result.
@@ -44,7 +47,7 @@ async function readJSON(url){
 async function tyWait(ms){
   if(typeof setTimeout==='function')await new Promise(resolve=>setTimeout(resolve,ms));
 }
-async function readResult(route){
+async function readResult(route,anime){
   try{
     // Movie/TV searches use a single bounded server request. Channels retain
     // the legacy polling behavior and remain outside this timing experiment.
@@ -56,13 +59,22 @@ async function readResult(route){
       var stream=result&&result.streams&&result.streams[0];
       return stream&&typeof stream.url==='string'&&/^https:\/\//i.test(stream.url)?[stream]:[];
     }
-    var deadline=Date.now()+54000;
+    // API 9 keeps a pending operation alive within the same plugin invocation.
+    // The legacy channel request deliberately retains its prior contract.
+    var modern=TY_API.indexOf('/api/9/')>=0&&route.indexOf('channel/')!==0;
+    var api=route.indexOf('channel/')===0?TY_API.replace('/api/9/','/api/8/'):TY_API;
+    var requestURL=api+route+'.json'+(modern&&anime?'?anime=1':'');
+    var deadline=Date.now()+(modern?22000:54000);
+    async function bounded(url){
+      if(!modern||typeof setTimeout!=='function'||typeof clearTimeout!=='function'||(typeof globalThis!=='undefined'&&globalThis.__NUVIO_FAKE_SETTIMEOUT__))return readJSON(url);
+      var timer;try{return await Promise.race([readJSON(url),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),Math.max(1,Math.min(9000,deadline-Date.now())))})])}finally{if(timer)clearTimeout(timer)}
+    }
     var data=null,misses=0,attempts=0;
     // Keep the initial request and poll loop within the same Nuvio search.
     // Recover a lost response by rejoining the same server job.
     while(Date.now()<deadline&&attempts++<120){
       if(!data){
-        data=await readJSON(TY_API+route+'.json');
+        data=await bounded(requestURL);
         if(!data){misses++;await tyWait(Math.min(1250,200*misses));continue}
         misses=0;
       }
@@ -73,7 +85,7 @@ async function readResult(route){
       }
       if(!/^[a-f0-9]{48}$/.test(data.ticket||'')){data=null;await tyWait(150);continue}
       var pollStart=Date.now();
-      var next=await readJSON(TY_API+'poll/'+data.ticket+'.json');
+      var next=await bounded(api+'poll/'+data.ticket+'.json');
       if(next){data=next;misses=0;if(data.pending&&Date.now()-pollStart<550)await tyWait(550-(Date.now()-pollStart))}
       else {
         misses++;
@@ -83,7 +95,7 @@ async function readResult(route){
     }
     var final=data&&!data.pending&&data.streams&&data.streams[0];
     return final&&typeof final.url==='string'&&/^https:\/\//i.test(final.url)?[final]:[];
-  }catch(e){console.log('Tek Yayin 0.6.8 network error');return []}
+  }catch(e){console.log('Tek Yayin 0.6.9 network error');return []}
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};
 if(typeof globalThis!=='undefined')globalThis.getStreams=getStreams;

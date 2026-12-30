@@ -60,22 +60,68 @@ function tyLoad(p,src,network){
  load.call(local,mod,mod.exports,local,local,local,typeof require==='function'?require:undefined,network||fetch);
  return mod.exports.getStreams||local.getStreams;
 }
-async function tyRun(p,args,canRun,signal){
- var src=TY_PACKED[p.id]?'':await tyText(p.url);
- function network(url,opts){
-   if(!canRun())return Promise.reject(Error('time budget'));
-   return fetch(url,Object.assign({},opts||{},signal?{tyProviderSignal:signal}:{}));
- } 
- var fn=tyLoad(p,src,network);
- if(typeof fn!=='function')return [];
- var list=await fn.apply(null,args);
- if(list&&!Array.isArray(list))list=list.streams;
- return (Array.isArray(list)?list:[]).map(function(s){
+// The identity contract is the typed provider request. Explicit contradictory
+// metadata is rejected; absence of redundant IDs is not a rejection.
+function tySameCut(a,b){
+ var x=a?.editionId??a?.cutId,y=b?.editionId??b?.cutId;
+ return x==null||y==null||String(x)===String(y);
+}
+function tyCandidateStatus(s,args){
+ if(!s||!tyValid(s.url)||!s.url.startsWith('https://'))return 'FORMAT_UNSUPPORTED';
+ if(s.drm||s.licenseUrl||s.clearKeys||(s.behaviorHints&&s.behaviorHints.clearKeys))return 'ACCESS_DENIED';
+ var tmdb=s.tmdbId??s.tmdb_id,imdb=s.imdbId??s.imdb_id;
+ if(tmdb!=null&&!/^tt/.test(args[0])&&String(tmdb)!==String(args[0]))return 'IDENTITY_MISMATCH';
+ if(imdb!=null&&TY_GLOBAL.TY_REQUEST_IMDB&&String(imdb)!==TY_GLOBAL.TY_REQUEST_IMDB)return 'IDENTITY_MISMATCH';
+ var kind=String(s.mediaType||s.media_type||'').toLowerCase().replace(/^(series|show)$/,'tv');
+ if(['movie','tv'].includes(kind)&&kind!==args[1])return 'IDENTITY_MISMATCH';
+ if(args[1]==='tv'&&((s.season!=null&&Number(s.season)!==args[2])||(s.episode!=null&&Number(s.episode)!==args[3])))return 'IDENTITY_MISMATCH';
+ return 'SUCCESS';
+}
+function tyNormalizeCandidates(raw,p,args,info){
+ var list=Array.isArray(raw)?raw:raw&&Array.isArray(raw.streams)?raw.streams:[];
+ info.raw=list.length;info.rejected={};info.contractOnly=0;info.explicitId=0;
+ return list.map(function(s){
    if(typeof s==='string')return {url:s};
    if(s&&s.url&&typeof s.url==='object')return Object.assign({},s,{url:s.url.url||s.url.href,headers:s.headers||s.url.headers});
    return s;
- }).filter(function(s){return s&&tyValid(s.url)&&s.url.startsWith('https://')&&!s.drm&&!s.licenseUrl&&!s.clearKeys&&!(s.behaviorHints&&s.behaviorHints.clearKeys)}).map(function(s){
-  return Object.assign({},s,{_provider:p.source+'/'+p.id});
+ }).filter(function(s){
+   var status=tyCandidateStatus(s,args);
+   if(status!=='SUCCESS'){info.rejected[status]=(info.rejected[status]||0)+1;return false}
+   if((!/^tt/.test(args[0])&&(s.tmdbId!=null||s.tmdb_id!=null))||((s.imdbId!=null||s.imdb_id!=null)&&TY_GLOBAL.TY_REQUEST_IMDB))info.explicitId++;
+   else info.contractOnly++;
+   return true;
+ }).map(function(s){return Object.assign({},s,{_provider:p.source+'/'+p.id})});
+}
+function tyProviderStatus(info){
+ if(info.outcome==='timeout')return 'TIMEOUT';
+ if(info.outcome==='match')return 'SUCCESS';
+ var n=info.network||{};
+ if(info.raw){var reasons=Object.keys(info.rejected||{});return reasons.length===1?reasons[0]:'FILTERED'}
+ if(n.denied)return 'ACCESS_DENIED';
+ if(n.timeout)return 'TIMEOUT';
+ if(n.failed||n.throttled)return 'NETWORK_ERROR';
+ if(info.outcome==='error')return 'EXECUTION_ERROR';
+ return 'NO_RESULT';
+}
+async function tyRun(p,args,canRun,signal,info){
+ info=info||{};var started=Date.now();
+ var src=TY_PACKED[p.id]?'':await tyText(p.url);
+ function network(url,opts){
+   if(!canRun())return Promise.reject(Error('time budget'));
+   return fetch(url,Object.assign({},opts||{},{tyProviderId:p.id},signal?{tyProviderSignal:signal}:{}));
+ }
+ var fn=tyLoad(p,src,network);
+ info.loadMs=Date.now()-started;
+ if(typeof fn!=='function')throw Error('provider export');
+ started=Date.now();var list=await fn.apply(null,args);info.executionMs=Date.now()-started;
+ started=Date.now();var result=tyNormalizeCandidates(list,p,args,info);info.filterMs=Date.now()-started;
+ return result;
+}
+var TY_ANIME_PRIORITY=['fujitora','lili','beckman','law','vivi'];
+function tyPrioritizeAnime(items){
+ return items.slice().sort((a,b)=>{
+   var x=TY_ANIME_PRIORITY.indexOf(a.id),y=TY_ANIME_PRIORITY.indexOf(b.id);
+   return (x<0?99:x)-(y<0?99:y);
  });
 }
 function tyOrder(type){
@@ -413,7 +459,7 @@ function tyHybridProfile(groups,timelines){
  }
  var best=null;
  for(var ref of pool){
-  var members=pool.filter(x=>x.hdr===ref.hdr&&x.original===ref.original&&tyAligned(x.timeline,ref.timeline));
+  var members=pool.filter(x=>x.hdr===ref.hdr&&x.original===ref.original&&tySameCut(x.g.s,ref.g.s)&&tyAligned(x.timeline,ref.timeline));
   if(members.length<2||new Set(members.map(x=>x.g.s.url)).size<2)continue;
   var external=tyUnique(members.flatMap(x=>x.native).filter(a=>tyHttps(a.url)&&tyAligned(a.timeline||timelines.get(a.url+'|'+ref.hdr),ref.timeline)),a=>a.url);
   function canonical(a){var l=tyLang(a.lang)||tyLang(a.name);return l==='original'?ref.original:l}
@@ -507,9 +553,10 @@ async function tyMix(candidates,until){
  var timelines=new Map(trackChecks.map(x=>[x.key,x.timeline]));
  for(var part of allParts){
   var base=part[0],headers=tyHeaders(base.g.s);
+  part=part.filter(x=>tySameCut(x.g.s,base.g.s));
   var videos=tyUnique(part.map(x=>x.v),x=>x.url);
   var audio=tyUnique(part.flatMap(x=>x.as),x=>x.url);
-  var subtitles=tyUnique(part.flatMap(x=>x.ss).concat(groups.filter(g=>tyHeaderKey(g.s)===tyHeaderKey(base.g.s)).flatMap(g=>g.subtitles.filter(x=>tyHttps(x.url)))),x=>x.url);
+  var subtitles=tyUnique(part.flatMap(x=>x.ss).concat(groups.filter(g=>tyHeaderKey(g.s)===tyHeaderKey(base.g.s)&&tySameCut(g.s,base.g.s)).flatMap(g=>g.subtitles.filter(x=>tyHttps(x.url)))),x=>x.url);
   if(videos.length+audio.length+subtitles.length<2)continue;
   var all=[...videos,...audio,...subtitles].filter(x=>{
    x.timeline=x.timeline||timelines.get(x.url+'|'+tyHeaderKey(base.g.s));
@@ -591,8 +638,9 @@ async function tyMerge(rows,until){
   var lang=t.lang||'tr';
   subs.push({id:'tek-'+subs.length,url:t.url,lang:lang,language:'Turkish',name:t.name||t.label||lang,headers:t.headers,format:t.format});
  }
- subs=tyUnique(subs,t=>t.url+'|'+t.lang+'|'+JSON.stringify(t.headers||{})).map((t,i)=>Object.assign(t,{id:'tek-'+i,name:'Türkçe '+(i+1)}));
+ subs=tyUnique(subs,t=>t.url+'|'+t.lang+'|'+tyHeaderKey(t)).map((t,i)=>Object.assign(t,{id:'tek-'+i,name:'Türkçe '+(i+1)}));
  var list=tyUnique(rows,s=>s.url+'|'+tyHeaderKey(s)).sort((a,b)=>(tyHls(b)-tyHls(a))||tyCompare(a,b));
+ TY_GLOBAL.TY_DECLARED_INVENTORY=list.map(s=>({provider:s._provider||null,format:tyHls(s)?'hls':'direct',declaredHeight:tyHeight(s)||null,declaredAudio:tyAudioLanguages(s),externalTurkishSubtitles:tySubtitles(s).length}));
  var best=list[0],mix=null;
  try{mix=await tyMix(list,until)}catch(e){}
  var nativeChoices=TY_GLOBAL.TY_NATIVE_COUNTS.filter(x=>x.video);
@@ -668,11 +716,16 @@ async function tyAll(args){
  var items=tyOrder(args[1]),rows=[],start=Date.now(),hard=TY_GLOBAL.TY_HARD_DEADLINE===true;
  if(hard){
    var priority=args[1]==='tv'?['marco','clover','perona','loki','shakky','ace','kuma','roger','kalgara','teach','shanks','shiki','sengoku','bonclay','katakuri','vivi','shiryu','lili']:['bogard','marco','bonclay','clover','shakky','perona','loki','teach','kalgara','katakuri','shiki','ryuma','garp','shanks','buggy','koby'];
-   if(TY_GLOBAL.TY_ADAPTIVE)priority=args[1]==='tv'?['ace','loki','bonclay','katakuri','perona','bogard','mihawk','marco','kuma','roger','clover','shakky','kalgara','teach','shanks','shiki','sengoku','vivi','shiryu','lili']:['teach','kalgara','marco','bonclay','loki','perona','shiki','clover','katakuri','shanks','bogard','shakky','ace','hawkins','ryuma','garp','buggy','koby'];
+   if(TY_GLOBAL.TY_ADAPTIVE)priority=args[1]==='tv'?['ace','loki','bonclay','katakuri','perona','bogard','mihawk','marco','kuma','roger','clover','shakky','kalgara','teach','shanks','shiki','sengoku','vivi','shiryu','lili']:['teach','kalgara','marco','pedro','kuzan','enel','loki','perona','bonclay','ace','clover','shiki','katakuri','rayleigh','shanks','bogard','shakky','hawkins','ryuma','garp','buggy','koby'];
    function rank(p){var i=priority.indexOf(p.id);return i<0?priority.length:i}
    items.sort((a,b)=>rank(a)-rank(b));
+   var history=TY_GLOBAL.TY_PROVIDER_HISTORY||{};
+   function historical(p){var h=history[p.id];return h&&h.samples>=5?Math.max(-4,Math.min(4,Math.round(4*h.successes/h.samples-2-(h.avgMs||0)/3500+2*h.dubs/h.samples))):0}
+   var order=items.slice();
+   items.sort((a,b)=>{var ia=order.indexOf(a),ib=order.indexOf(b);if(ia<10||ib<10)return ia-ib;return ia-historical(a)-(ib-historical(b))||ia-ib});
  }
- TY_GLOBAL.TY_BASE_ORDER=items;
+ if(TY_GLOBAL.TY_ANIME===true)items=tyPrioritizeAnime(items);
+ TY_GLOBAL.TY_BASE_ORDER=items.slice();
  var wait=TY_GLOBAL.TY_SCAN_MS||22000;
  var fast=Number(TY_GLOBAL.TY_FAST_SCAN_MS)||0,fastEnd=start+(Number(TY_GLOBAL.TY_FAST_TOTAL_MS)||9000);
  var stats={eligible:items.length,attempted:0,matched:0,empty:0,timeouts:0,errors:0,anthology:0,izlelan:0,firstMatchMs:null};
@@ -739,17 +792,21 @@ async function tyAll(args){
    stats.ms=Date.now()-start;
    stats.urls=new Set(snapshot.map(x=>x.url)).size;
    stats.hls=new Set(snapshot.filter(tyHls).map(x=>x.url)).size;
-   stats.providers=perProvider;
+   stats.providers=perProvider.map(p=>({...p,status:p.status==='PENDING'?'TIMEOUT':p.status,outcome:p.outcome==='pending'?'timeout':p.outcome}));
+   stats.rawResults=perProvider.reduce((sum,p)=>sum+(p.raw||0),0);
+   stats.acceptedResults=rows.length;
+   stats.providerStatuses={};for(var p of stats.providers)stats.providerStatuses[p.status]=(stats.providerStatuses[p.status]||0)+1;
+   stats.anime=TY_GLOBAL.TY_ANIME===true;
    stats.phase=phase;stats.collected=rows.length;stats.mergeCandidates=snapshot.length;stats.notStarted=items.length-stats.attempted;if(hard)stats.coverage=coverage();
    TY_GLOBAL.TY_STATS=stats;TY_GLOBAL.TY_ROWS=snapshot;
  }
  async function collect(p){
    var active=true,timer,controller=typeof AbortController==='function'?new AbortController():null;
-   var info={id:p.id,source:p.source,ms:0,results:0,outcome:'empty'};
+   var info={id:p.id,source:p.source,ms:0,results:0,outcome:'pending',status:'PENDING'};perProvider.push(info);
    stats.attempted++;activeCount++;stats.maxConcurrent=Math.max(stats.maxConcurrent||0,activeCount);
    var begun=Date.now(),stop;
    try{
-    var job=tyRun(p,args,()=>active,controller?.signal);
+    var job=tyRun(p,args,()=>active,controller?.signal,info);
     var result=typeof setTimeout==='undefined'?await job:await Promise.race([job,new Promise(resolve=>{
      stop=()=>{active=false;resolve(null);controller?.abort()};cancel.add(stop);
      if(adaptive){
@@ -767,17 +824,18 @@ async function tyAll(args){
     })]);
     if(!result){stats.timeouts++;info.outcome='timeout'}
     else if(result.length){if(stats.firstMatchMs==null)stats.firstMatchMs=Date.now()-start;stats.matched++;stats[p.source]++;info.outcome='match';info.results=result.length;for(var item of result)rows.push(item);if(typeof TY_GLOBAL.TY_PROGRESS==='function')TY_GLOBAL.TY_PROGRESS(rows)}
-    else stats.empty++;
+    else {stats.empty++;info.outcome='empty'}
    }catch(e){stats.errors++;info.outcome='error'}
-   finally{active=false;if(timer)clearTimeout(timer);cancel.delete(stop);controller?.abort();info.ms=Date.now()-begun;perProvider.push(info);activeCount--}
+   finally{active=false;if(timer)clearTimeout(timer);cancel.delete(stop);controller?.abort();info.ms=Date.now()-begun;info.network=typeof TY_GLOBAL.TY_PROVIDER_NETWORK==='function'?TY_GLOBAL.TY_PROVIDER_NETWORK(p.id):{};info.status=tyProviderStatus(info);activeCount--}
  }
  // On real movie/TV lookups launch a bounded number, not all 47 at once.
  // Each slot refills from the ordered list. If the compatible parts are still
  // missing, a second small group joins. Coverage is a scheduling hint only.
- var full;
+ var full,animeOrdered=TY_GLOBAL.TY_ANIME===true;
  if(hard&&TY_GLOBAL.TY_PROVIDER_LANES){
    async function lane(){
      while(!finished&&Date.now()<start+wait&&pos<items.length&&(adaptive||!coverage().complete)){
+       if(TY_GLOBAL.TY_ANIME===true&&!animeOrdered){items.splice(pos,items.length-pos,...tyPrioritizeAnime(items.slice(pos)));animeOrdered=true}
        var p=items[pos++];await collect(p);
      }
    }

@@ -86,13 +86,13 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json'||route==='/v67/manifest.json'||route==='/v68/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json'||route==='/v67/manifest.json'||route==='/v68/manifest.json'||route==='/v69/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan-adaptive"}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan-adaptive",providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0)}))},null,2));
  // Short long-poll responses avoid one lengthy HTTP request. Tokens are
  // ephemeral and point only to an already running search, never a media URL.
- const poll=/^\/api\/([45678])\/poll\/([a-f0-9]{48})\.json$/.exec(route);
+ const poll=/^\/api\/([456789])\/poll\/([a-f0-9]{48})\.json$/.exec(route);
  if(poll){
    const entry=tickets.get(poll[2]);
    if(!entry||entry.until<Date.now())return send(404,'{"streams":[]}');
@@ -102,7 +102,7 @@ function handler(req,res,resolve=lookup){
    async function pollResult(){
      let timer;
      if(!entry.done){
-       try{await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,(poll[1]==='6'||poll[1]==='7'||poll[1]==='8')?3200:poll[1]==='5'?1250:2200)})])}finally{if(timer)clearTimeout(timer)}
+       try{await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,(poll[1]==='6'||poll[1]==='7'||poll[1]==='8'||poll[1]==='9')?3200:poll[1]==='5'?1250:2200)})])}finally{if(timer)clearTimeout(timer)}
      }
      if(entry.reply)return send(200,JSON.stringify(entry.reply));
      if(entry.done){
@@ -119,10 +119,10 @@ function handler(req,res,resolve=lookup){
    return;
  }
  async function initialResult(entry,token,ver){
-   if(ver==='6'||ver==='7'||ver==='8'){
+   if(ver==='6'||ver==='7'||ver==='8'||ver==='9'){
      const hard=(ver==='7'||ver==='8')&&entry.type!=='channel';
      let timer;
-     try{if(!entry.done)await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,hard?Math.max(1,9000-(Date.now()-entry.start)):9000)})])}finally{if(timer)clearTimeout(timer)}
+     try{if(!entry.done)await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,ver==='9'?Math.max(1,5000-(Date.now()-entry.start)):hard?Math.max(1,9000-(Date.now()-entry.start)):9000)})])}finally{if(timer)clearTimeout(timer)}
      if(entry.reply)return send(200,JSON.stringify(entry.reply));
      if(entry.done&&!entry.error){
        const {stream,mix,stats}=entry.value||{};
@@ -140,10 +140,11 @@ function handler(req,res,resolve=lookup){
    }
    return send(ver!=='4'?200:202,JSON.stringify({ticket:token,pending:true}));
  }
- const search=/^\/api\/([45678])\//.exec(route);
+ const search=/^\/api\/([456789])\//.exec(route);
  if(search){
    const args=parseRoute(route.replace('/api/'+search[1]+'/','/api/3/'));
    if(!args)return send(400,'{"streams":[]}');
+   if(search[1]==='9'&&args[1]!=='channel'&&new URL(req.url,'http://local').searchParams.get('anime')==='1')args.push(true);
    if(req.method==='HEAD')return send(200,'');
    try{
      const job=resolve.begin?resolve.begin(args):{final:Promise.resolve().then(()=>resolve(args)),latest:null};
@@ -163,16 +164,16 @@ function handler(req,res,resolve=lookup){
      if(tickets.size>=256)tickets.delete(tickets.keys().next().value);
      const entry={job,type:args[1],start:Date.now(),until:Date.now()+120000,done:false,error:false,value:null,reply:null,polls:0,lastPoll:0};
      tickets.set(token,entry);jobTickets.set(job,token);
-     console.log('lookup-start',entry.type,'v'+search[1]);
+     console.log('lookup-start',entry.type,'v'+search[1],JSON.stringify({id:args[0],season:args[2],episode:args[3],anime:args[4]===true,job:entry.jobId=crypto.randomBytes(6).toString('hex')}));
      job.final.then(value=>{
        entry.value=value;entry.done=true;
        const stats=value?.stats;
-       console.log('lookup-complete',entry.type,'elapsed',Date.now()-entry.start,'polls',entry.polls,'lastPollMs',entry.lastPoll?entry.lastPoll-entry.start:-1);
+       console.log('lookup-complete',entry.type,entry.jobId,'elapsed',Date.now()-entry.start,'polls',entry.polls,'lastPollMs',entry.lastPoll?entry.lastPoll-entry.start:-1);
        if(stats){
         const {providers,inventory,...summary}=stats;
         console.log('scan-poll',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}));
         if(inventory?.length)console.log('track-inventory',JSON.stringify(inventory).slice(0,5000));
-        if(providers?.length)console.log('provider-timing',JSON.stringify(providers.map(p=>({id:p.id,ms:p.ms,outcome:p.outcome,results:p.results}))));
+        if(providers?.length)console.log('provider-timing',entry.jobId,JSON.stringify(providers));
        }
      }).catch(()=>{entry.done=true;entry.error=true;console.log('lookup-worker-ended',entry.type,Date.now()-entry.start)});
      initialResult(entry,token,search[1]).catch(()=>send(502,'{\"streams\":[]}'));return;

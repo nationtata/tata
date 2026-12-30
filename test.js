@@ -10,10 +10,10 @@ const iso=(fetch)=>{const ctx=vm.createContext({module:{exports:{}},require:k=>{
    throw Error('Module unavailable');
  },fetch,CryptoJS:{SHA256:hash}});vm.runInContext(engine,ctx);ctx.TY_ORIGIN=base;return ctx};
 test('Registry and call normalization',()=>{
- const c=iso();assert.equal(c.TY_LIST.length,83);
- assert.equal(c.tyOrder('movie').length,79);
- assert.equal(c.tyOrder('tv').length,77);
- assert.equal(new Set(c.TY_LIST.map(x=>x.url)).size,83);
+ const c=iso();assert.equal(c.TY_LIST.length,51);
+ assert.equal(c.tyOrder('movie').length,47);
+ assert.equal(c.tyOrder('tv').length,45);
+ assert.equal(new Set(c.TY_LIST.map(x=>x.url)).size,51);
  assert.equal(c.tyParse('1396','tv',null,null),null);
  assert.deepEqual([...c.tyParse('tv:1396:2:3')],['1396','tv',2,3]);
  assert.deepEqual([...c.tyParse('1396','series',0,2)],['1396','tv',0,2]);
@@ -90,7 +90,7 @@ test('Render: verify and prepare bundled modules',{skip:process.env.RENDER!=='tr
  const pack=require('./bundle');
  await pack.prepare();
  const packed=pack.getPack();
- assert.equal(packed.ids.length,83);
+ assert.equal(packed.ids.length,51);
  const ctx=iso();
  vm.runInContext(packed.js,ctx);
  for(const id of packed.ids){
@@ -137,9 +137,9 @@ test('All eligible providers run even after first result; same-source variants a
  for(const p of c.TY_LIST){
   c.TY_PACKED[p.id]=(module)=>{module.exports.getStreams=async()=>{
     called.push(p.id);
-    if(p.id!=='setfilmizle'&&p.id!=='bonclay')return [];
+    if(p.id!=='pedro'&&p.id!=='bonclay')return [];
     const root='https://'+p.id+'.example/';
-    const lang=p.id==='setfilmizle'?'tr':'en';
+    const lang=p.id==='pedro'?'tr':'en';
     const rows=[];
     for(const h of (lang==='tr'?['3840x2160','1920x1080']:['1280x720'])){
      const url=root+h+'.m3u8';
@@ -151,9 +151,9 @@ test('All eligible providers run even after first result; same-source variants a
   }}
  }
  const rows=await c.module.exports.getStreams('99','movie');
- assert.equal(called.length,79);
- assert.equal(new Set(called).size,79);
- assert.equal(c.TY_STATS.attempted,79);
+ assert.equal(called.length,47);
+ assert.equal(new Set(called).size,47);
+ assert.equal(c.TY_STATS.attempted,47);
  assert.equal(c.TY_STATS.matched,2);
  assert.equal(rows.length,1);
  assert.equal(rows[0].subtitles.length,1);
@@ -162,7 +162,7 @@ test('All eligible providers run even after first result; same-source variants a
  assert.equal(c.TY_MIX_STATS.subtitles,1);
  called.length=0;
  await c.module.exports.getStreams('99','tv',2,1);
- assert.equal(called.length,77);
+ assert.equal(called.length,45);
 });
 test('Separate request headers cannot be merged; mismatched timing rejected',async()=>{
  const c=iso(async()=>{throw Error('Not available')});
@@ -502,7 +502,7 @@ test('0.6.7 film and TV scan selects only matching İzlelan modules; live TV ent
   assert(active.every(p=>p.source==='izlelan'&&p.types.includes(type)));
  }
  assert.deepEqual(activeProviders(registry,'channel').map(p=>p.id),['anthology_tv']);
- assert.equal(registry.length,83);
+ assert.equal(registry.length,51);
 });
 
 
@@ -624,4 +624,60 @@ test('A served checkpoint stays pinned for refresh/cache even if a different res
  const args=['99','movie',null,null],job=lookup.begin(args);
  assert.equal(job.checkpoint,saved);job.pinCheckpoint();
  assert.equal(await job.final,saved);assert.equal(lookup.begin(args).value,saved);
+});
+
+test('0.6.9 distinguishes raw, rejected and accepted provider results without title matching',()=>{
+ const c=iso();const info={};const p={id:'fixture',source:'izlelan'};
+ const rows=c.tyNormalizeCandidates([
+  {url:'https://fixture.example/wrong.m3u8',tmdbId:100},
+  {url:'https://fixture.example/wrong-episode.m3u8',season:2,episode:1},
+  {url:'https://fixture.example/movie.m3u8',mediaType:'movie'},
+  {url:'https://fixture.example/denied.m3u8',drm:true},
+  {url:'file:///no'},
+  {url:'https://fixture.example/verified.m3u8',tmdbId:99,season:1,episode:1},
+  {url:'https://fixture.example/plain.m3u8'}
+ ],p,['99','tv',1,1],info);
+ assert.equal(info.raw,7);assert.equal(rows.length,2);
+ assert.equal(info.rejected.IDENTITY_MISMATCH,3);assert.equal(info.rejected.ACCESS_DENIED,1);
+ assert.equal(info.rejected.FORMAT_UNSUPPORTED,1);assert.equal(info.explicitId,1);assert.equal(info.contractOnly,1);
+ assert.equal(c.tyProviderStatus({outcome:'empty',network:{denied:1}}),'ACCESS_DENIED');
+ assert.equal(c.tyProviderStatus({outcome:'empty',network:{ok:1}}),'NO_RESULT');
+ assert.equal(c.tyProviderStatus({outcome:'empty',raw:2,rejected:{IDENTITY_MISMATCH:2}}),'IDENTITY_MISMATCH');
+ assert.equal(c.tyProviderStatus({outcome:'error',network:{failed:1}}),'NETWORK_ERROR');
+ assert.equal(c.tySameCut({editionId:'theater'},{editionId:'extended'}),false);
+});
+test('0.6.9 anime pool prioritizes all five eligible rules for movies and episodes',()=>{
+ const c=iso();
+ for(const type of ['movie','tv']){
+   const order=c.tyPrioritizeAnime(c.tyOrder(type));
+   assert.equal(JSON.stringify(order.slice(0,5).map(x=>x.id)),JSON.stringify(['fujitora','lili','beckman','law','vivi']));
+   assert.equal(order.length,type==='movie'?47:45);
+ }
+});
+test('0.6.9 first request pending, then poll both clients join one job and preserve result',async t=>{
+ const {createLookup}=require('./resolver');
+ let starts=0,finish;
+ const stream={url:'https://fixture.example/one.m3u8',name:'Tek Yayın'};
+ const lookup=createLookup(async()=>{starts++;return new Promise(r=>{finish=()=>r({stream,stats:{phase:'synthetic'}})})});
+ const srv=http.createServer((req,res)=>handler(req,res,lookup));
+ await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
+ const base='http://127.0.0.1:'+srv.address().port+'/api/9/';
+ const start=Date.now();
+ const a=await(await fetch(base+'movie/99.json')).json();
+ assert.equal(a.pending,true);assert.match(a.ticket,/^[0-9a-f]{48}$/);
+ assert(Date.now()-start<6500);
+ const b=await(await fetch(base+'movie/99.json')).json();assert.equal(b.ticket,a.ticket);
+ finish();
+ const result=await(await fetch(base+'poll/'+a.ticket+'.json')).json();
+ assert.equal(result.streams[0].url,stream.url);assert.equal(starts,1);
+ const again=await(await fetch(base+'movie/99.json')).json();assert.equal(again.streams[0].url,stream.url);assert.equal(starts,1);
+});
+test('0.6.9 wrapper sends anime hint, handles pending within one getStreams',async()=>{
+ let urls=[];const ticket='f'.repeat(48);
+ const c=vm.createContext({module:{exports:{}},fetch:async url=>{
+   urls.push(url);return {status:200,json:async()=>urls.length===1?{ticket,pending:true}:{streams:[{url:'https://fixture.example/one.m3u8'}]}};
+ }});
+ vm.runInContext(code,c);
+ const result=await c.module.exports.getStreams({tmdbId:'99',type:'anime',season:2,episode:1});
+ assert.equal(result.length,1);assert.match(urls[0],/api\/9\/tv\/99\/2\/1\.json\?anime=1$/);assert.match(urls[1],/api\/9\/poll\//);
 });

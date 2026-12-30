@@ -1,17 +1,17 @@
-# Tek Yayın 0.6.8 (0.6.0 tabanı)
+# Tek Yayın 0.6.9 (0.6.0 tabanı)
 
-Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v68/manifest.json
+Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v69/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.
 Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin sonuçlarını değiştirmez.
 
 ## Sağlayıcılar ve tam tarama
 
-- Anthology 1.8.45, 33 modül paketli ancak film/dizi taramasında devre dışı
+- Anthology film/dizi için kaldırıldı; yalnızca önceki canlı TV modülü (1.8.45) ayrı kaldı
 - İzlelan 1.14.678, 50 modül
 - [Paket denetimi](https://tek-yayin-nationtata.onrender.com/providers.json)
 
-Render derlemesi 83 dosyayı SHA-256 ile doğrular ve modüllerin getStreams işlevlerini kontrol eder.
-Filmde 47, dizide 45 uygun İzlelan sağlayıcısı çağrılır. Anthology film/dizi taramasına katılmaz. Canlı TV modülü ve tüm paket kayıtları korunur. Film ve dizi için mutlak 8,5 saniyelik iş süresi, 9 saniyelik sunucu cevap süresi uygulanır. Canlı TV bu değişikliğin dışındadır.
+Render derlemesi 51 dosyayı SHA-256 ile doğrular ve modüllerin getStreams işlevlerini kontrol eder.
+Filmde 47, dizide 45 uygun İzlelan sağlayıcısı çağrılır. Anthology film/dizi taramasına katılmaz. Canlı TV modülü korunur. Film/dizi iş bütçesi 8,5 saniyedir. API 9 yaklaşık 5 saniye içinde sonuç hazır değilse aynı iş için bekleme bileti döndürür; plugin hazır sonucu aynı aramada alır. Olağan hedef 10 saniyedir, iletişim hatasındaki kurtarma bütçesi 22 saniye; ücretsiz Render soğuk açılışında hedef garanti edilmez. Canlı TV bu değişikliğin dışındadır.
 Render açılırken doğrulanmış sağlayıcı motoru önceden derlenir ve bir işçi hazır bekler. Her arama yeni VM context, ağ isteği grubu ve sonuç önbelleği kullanır; yalnızca derlenmiş kod, DNS ve TLS bağlantı havuzları yeniden kullanılır. Film/dizi aramasında geçmiş başarılı İzlelan sağlayıcılarından 10 eşzamanlı iş başlatılır; slot boşalınca sıradaki sağlayıcı alınır. 1 saniye sonra en fazla 4 ek slot açılır. Hiçbir anda 14 sağlayıcıdan fazlası eşzamanlı aranmaz. Öncelik sırası önceki ölçümlere göre güncellenmiştir (az sayıda örnek, kalıcı eleme yok). 47/45 kayıt korunur fakat süre ve bulunan özelliklere göre hepsi çağrılmayabilir. HLS video, ses, altyazı doğrulamaları taramayla birlikte yürür. 3 saniyeden itibaren zaten doğrulanmış HLS parçalarıyla ara birleşim hazırlanır; orijinal ses, varsa Türkçe dublaj, tüm hedef çözünürlükler ve en az dört farklı Türkçe altyazı doğrulandığında erken bitirilir. Eksik özellikler için tarama sürer. Son birleştirmeye yaklaşık 1,8 saniye ayrılır. İşçi zaman aşımında doğrulanmış ara birleşim varsa tek sonuç olarak geri döner; oynatılabilir doğrulanmış bir aday yoksa boş döner. Yavaş parçalar uydurulmaz. Sunucu soğuk başlangıcı ve cihazın ağ gecikmesi ayrıca zaman alabilir. Hazır sonuç cache TTL kapsamında sabit kalır. Sağlayıcı süreleri, maksimum eşzamanlılık, VM, işçi bekleme, ilk eşleşme ve birleşim süreleri uygulama kayıtlarında tutulur.
 Sunucu IMDb kimliklerini Cinemeta ile TMDB kimliklerine dönüştürür.
 Sunucu sadece izinli içeriklerin oynatılması için kullanılmalıdır.
@@ -41,3 +41,19 @@ Bu yerel paketleme aracı Render'da uzaktaki sağlayıcılara otomatik uygulanma
 Node.js 22 veya üzeri. npm install sonrasında node -e "require('./bundle').prepare()" ve npm test, ardından npm start.
 Render derlemesi node --test test.js ile hazırlığı da yapar.
 Otomatik testler üretilmiş HLS listeleri ile tüm uygun modüllerin çağrılmasını, birleştirme, giriş doğrulama ve API davranışını denetler.
+
+
+## 0.6.9 tanılama ve doğruluk
+
+- Sağlayıcı ham sonuç adedi, kabul/ret sayıları, yükleme/çalıştırma/filtre süreleri, anonim HTTP durum sayıları ve hata kategorileri ayrı tutulur. Sağlayıcı kendi hatasını yakalayıp boş dizi döndürürse ağ kaydı yoksa kök neden bilinmez.
+- Açık TMDB/IMDb, tür, sezon, bölüm uyuşmazlığı elenir. Kimlik döndürmeyen sağlayıcıya doğru tür ve kimlikle yapılan çağrı bir sözleşme kanıtıdır, bağımsız içerik doğrulaması değildir.
+- Anime ipucu veya güvenilir TMDB metadata tespiti halinde Fujitora, Lili, Beckman, Law, Vivi öne çıkar; geç metadata gelirse bekleyen sıra güncellenir. Diğerleri elenmez.
+- Yerel işçi ölçümlerinde en az 5 tamamlanan örnek sonrası sınırlı öncelik uyarlaması uygulanır; işçi yeniden başlatılırsa istatistik sıfırlanır. Önbellek sürüm ve paket revizyonunu içerir.
+- İzinli kaynaklarda ayrılabilen HLS parçaları birleştirilir; açık farklı kurgu kimlikleri uyumsuz kabul edilir. Medya dosyası veya segment içeriği sunucu tarafından indirilmez; ağ denetimi playlist metni/HEAD ile sınırlıdır. Native dosyadaki fiziksel ses/altyazı ayrıştırması ayrı yerel paketleme aracında yapılır.
+- Sağlayıcı açıklamaları ayrı beyan envanterinde, doğrulanabilir HLS parçaları ayrı teknik envanterde tutulur. Dublaj beyanı / doğrulama / seçilen profil farkı raporlanır; manifest doğrulaması gerçek cihaz oynatımı anlamına gelmez.
+- Aynı altyazı URL'si ve eşdeğer istek başlıkları tekilleştirilir. Farklı URL'lerin içerik eşitliği ve harici/yerleşik çift gösterimi henüz kesin olarak doğrulanamaz.
+- Önceki sürüme geri dönmek için 83423d4ab0c3eca185910684a3ced608ad9cd409 kaydı korunur. Pinned İzlelan 1.14.678 paketi güncel CDN manifestinin canlı doğrulamasının yerine geçmez.
+
+## Kabul testleri
+
+Yerel otomatik testler: 51 başarılı, 1 Render paketleme testi yerelde atlandı. Sentetik FFmpeg testinde 720/1080/2160 video, İngilizce ve Türkçe ses, iki Türkçe altyazı alternatifi üretildi; beş medya varyantı decode edildi. Cihazda gerçek içerik testi ve toplam ağ gecikmesi ölçülmeden gerçek performans veya eksiksiz kaynak iddiası yapılamaz. Signal One ve benzer örnekler için test sonrasında job kimliğiyle provider-timing / scan-poll kayıtları karşılaştırılmalıdır.
