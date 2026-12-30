@@ -495,7 +495,7 @@ test('API 6 waits in first HTTP request, returns ready result without polling an
 });
 
 
-test('0.6.6 film and TV scan selects only matching İzlelan modules; live TV entry is preserved',()=>{
+test('0.6.7 film and TV scan selects only matching İzlelan modules; live TV entry is preserved',()=>{
  const {activeProviders}=require('./resolver');const registry=require('./registry.json');
  for(const [type,n] of [['movie',47],['tv',45]]){
   const active=activeProviders(registry,type);assert.equal(active.length,n);
@@ -534,4 +534,28 @@ test('API 7 single HTTP response never reports a pending job after nine seconds'
 test('API 7 Nuvio wrapper makes one request and does not poll a slow provider job',async()=>{
  let calls=0;const c=vm.createContext({module:{exports:{}},fetch:async()=>{calls++;return {status:200,json:async()=>({streams:[{url:'https://fixture.example/main.m3u8'}]})}}});
  vm.runInContext(code,c);const result=await c.module.exports.getStreams('99','movie');assert.equal(result.length,1);assert.equal(calls,1);
+});
+
+
+test('Warm worker pool precompiles once and reuses same worker for separate local invalid-id jobs without network',async t=>{
+ const {warmPool,shutdownWorkers,workerStatus,createLookup}=require('./resolver');t.after(shutdownWorkers);
+ const first=await warmPool();assert.equal(first.ready,true);const pid=first.proc.pid;
+ assert.equal(workerStatus().idle,1);
+ const lookup=createLookup();
+ const a=await lookup(['invalid','movie',null,null]);assert.equal(a.stream,null);
+ const b=await lookup(['invalid2','movie',null,null]);assert.equal(b.stream,null);
+ const again=await warmPool();assert.equal(again.proc.pid,pid);assert.equal(again.jobs,2);assert.equal(workerStatus().idle,1);
+});
+test('8 initial and 4 optional lanes bound the number of stalled provider searches',async()=>{
+ const c=iso();c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;c.TY_HARD_DEADLINE=true;c.TY_PROVIDER_LANES=8;c.TY_PROVIDER_EXTRA=4;c.TY_PROVIDER_EXPAND_MS=25;c.TY_FAST_SCAN_MS=80;c.TY_FAST_TOTAL_MS=100;c.TY_SCAN_MS=80;
+ c.TY_LIST=Array.from({length:47},(_,i)=>({id:'p'+i,types:['movie'],source:'izlelan'}));
+ const attempts=[];c.tyRun=async p=>{attempts.push(p.id);return new Promise(()=>{})};
+ const result=await c.tyAll(['99','movie']);assert.equal(result.length,0);assert.equal(attempts.length,12);assert.equal(c.TY_STATS.attempted,12);assert.equal(c.TY_STATS.maxConcurrent,12);assert.equal(c.TY_STATS.notStarted,35);
+});
+test('Bounded lanes continue into other providers when initial providers finish empty',async()=>{
+ const c=iso();c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;c.TY_HARD_DEADLINE=true;c.TY_PROVIDER_LANES=8;c.TY_PROVIDER_EXTRA=4;c.TY_PROVIDER_EXPAND_MS=25;c.TY_FAST_SCAN_MS=100;c.TY_FAST_TOTAL_MS=200;c.TY_SCAN_MS=100;
+ c.TY_LIST=Array.from({length:20},(_,i)=>({id:'p'+i,types:['movie'],source:'izlelan'}));
+ const attempts=[];c.tyRun=async p=>{attempts.push(p.id);return p.id==='p19'?[{url:'https://fixture.example/movie.m3u8'}]:[]};
+ c.tyMerge=async rows=>rows.slice(0,1);
+ const result=await c.tyAll(['99','movie']);assert.equal(result.length,1);assert.equal(attempts.length,20);assert(c.TY_STATS.maxConcurrent<=12);assert.equal(c.TY_STATS.notStarted,0);
 });

@@ -1,7 +1,7 @@
 {
   "name":"Tek Yayın",
-  "version":"0.6.6",
+  "version":"0.6.7",
   "author":"nationtata",
-  "description":"İzlelan • 10 saniye hedefli tek yayın",
-  "scrapers":[{"id":"tek_yayin_nationtata","name":"Tek Yayın","version":"0.6.6","filename":"providers/tekyayin-066.js","supportedTypes":["movie","tv","series","channel"],"enabled":true,"formats":["hls","m3u8","mp4","mkv"]}]
+  "description":"İzlelan • Hazır motor ve hızlı tek yayın",
+  "scrapers":[{"id":"tek_yayin_nationtata","name":"Tek Yayın","version":"0.6.7","filename":"providers/tekyayin-067.js","supportedTypes":["movie","tv","series","channel"],"enabled":true,"formats":["hls","m3u8","mp4","mkv"]}]
 }

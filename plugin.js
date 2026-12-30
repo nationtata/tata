@@ -665,7 +665,7 @@ TY_GLOBAL.getStreams=getStreams;
 async function tyAll(args){
  var items=tyOrder(args[1]),rows=[],start=Date.now(),hard=TY_GLOBAL.TY_HARD_DEADLINE===true;
  if(hard){
-   var priority=args[1]==='tv'?['marco','clover','perona','loki','shakky','ace','kalgara','teach','shanks','shiki','sengoku','bonclay','katakuri','kuma','roger','vivi','shiryu','lili']:['bogard','marco','perona','loki','kalgara','teach','katakuri','shiki','ryuma','garp','bonclay','shanks','shakky','clover','buggy','koby'];
+   var priority=args[1]==='tv'?['marco','clover','perona','loki','shakky','ace','kuma','roger','kalgara','teach','shanks','shiki','sengoku','bonclay','katakuri','vivi','shiryu','lili']:['bogard','marco','bonclay','clover','shakky','perona','loki','teach','kalgara','katakuri','shiki','ryuma','garp','shanks','buggy','koby'];
    function rank(p){var i=priority.indexOf(p.id);return i<0?priority.length:i}
    items.sort((a,b)=>rank(a)-rank(b));
  }
@@ -673,19 +673,40 @@ async function tyAll(args){
  var wait=TY_GLOBAL.TY_SCAN_MS||22000;
  var fast=Number(TY_GLOBAL.TY_FAST_SCAN_MS)||0,fastEnd=start+(Number(TY_GLOBAL.TY_FAST_TOTAL_MS)||9000);
  var stats={eligible:items.length,attempted:0,matched:0,empty:0,timeouts:0,errors:0,anthology:0,izlelan:0,firstMatchMs:null};
- var perProvider=[],cancel=new Set();
+ var perProvider=[],cancel=new Set(),activeCount=0,pos=0,finished=false;
+ function coverage(){
+   var lang=tyLang(TY_GLOBAL.TY_ORIGINAL_LANG),audio=new Set(),qualities=new Set(),subs=new Set();
+   for(var g of TY_PROBE_OK.values()){
+     if(!g.video.length)continue;
+     for(var v of g.video){var h=tyResolution(v);if(h)qualities.add(h)}
+     for(var a of g.audio){var l=tyLang(a.lang)||tyLang(a.name);if(l)audio.add(l==='original'?lang||l:l)}
+     if(!g.audio.length)for(var l of tyAudioLanguages(g.s))if(l)audio.add(l==='original'?lang||l:l);
+     for(var sub of g.subtitles)if(tyTurkish(sub)&&sub.url)subs.add(sub.url);
+   }
+   for(var row of rows)for(var sub of tySubtitles(row))subs.add(sub.url);
+   var original=!!lang&&audio.has(lang),dub=audio.has('tr'),inventoryComplete=original&&(lang==='tr'||dub)&&[720,1080,2160].every(q=>qualities.has(q))&&subs.size>=4;
+   // Mere union of parts is not proof they can actually be combined. Stop
+   // adding lanes early only if a verified native profile already qualifies.
+   var complete=inventoryComplete&&[...TY_PROBE_OK.values()].some(g=>{
+     try{var p=tyNativeProfile(g);if(!p)return false;
+       var h=new Set(p.videos.map(tyResolution)),a=new Set(p.audio.map(x=>tyLang(x.lang)||tyLang(x.name)));
+       return [720,1080,2160].every(q=>h.has(q))&&a.has(lang)&&(lang==='tr'||a.has('tr'));
+     }catch{return false}
+   });
+   return {original,dub,qualities:[...qualities].sort((a,b)=>b-a),turkishSubtitles:subs.size,inventoryComplete,complete};
+ }
  function report(snapshot,phase){
    stats.ms=Date.now()-start;
    stats.urls=new Set(snapshot.map(x=>x.url)).size;
    stats.hls=new Set(snapshot.filter(tyHls).map(x=>x.url)).size;
    stats.providers=perProvider;
-   stats.phase=phase;stats.collected=rows.length;stats.mergeCandidates=snapshot.length;
+   stats.phase=phase;stats.collected=rows.length;stats.mergeCandidates=snapshot.length;stats.notStarted=items.length-stats.attempted;if(hard)stats.coverage=coverage();
    TY_GLOBAL.TY_STATS=stats;TY_GLOBAL.TY_ROWS=snapshot;
  }
  async function collect(p){
    var active=true,timer,controller=typeof AbortController==='function'?new AbortController():null;
    var info={id:p.id,source:p.source,ms:0,results:0,outcome:'empty'};
-   stats.attempted++;
+   stats.attempted++;activeCount++;stats.maxConcurrent=Math.max(stats.maxConcurrent||0,activeCount);
    var begun=Date.now(),stop;
    try{
     var job=tyRun(p,args,()=>active,controller?.signal);
@@ -697,11 +718,27 @@ async function tyAll(args){
     else if(result.length){if(stats.firstMatchMs==null)stats.firstMatchMs=Date.now()-start;stats.matched++;stats[p.source]++;info.outcome='match';info.results=result.length;for(var item of result)rows.push(item);if(typeof TY_GLOBAL.TY_PROGRESS==='function')TY_GLOBAL.TY_PROGRESS(rows)}
     else stats.empty++;
    }catch(e){stats.errors++;info.outcome='error'}
-   finally{active=false;if(timer)clearTimeout(timer);cancel.delete(stop);controller?.abort();info.ms=Date.now()-begun;perProvider.push(info)}
+   finally{active=false;if(timer)clearTimeout(timer);cancel.delete(stop);controller?.abort();info.ms=Date.now()-begun;perProvider.push(info);activeCount--}
  }
- // Prioritize historically successful modules without removing other İzlelan modules.
- // Network pools and the common cutoff still bound the work.
- var full=Promise.all(items.map(async(p,i)=>{
+ // On real movie/TV lookups launch a bounded number, not all 47 at once.
+ // Each slot refills from the ordered list. If the compatible parts are still
+ // missing, a second small group joins. Coverage is a scheduling hint only.
+ var full;
+ if(hard&&TY_GLOBAL.TY_PROVIDER_LANES){
+   async function lane(){
+     while(!finished&&Date.now()<start+wait&&pos<items.length&&!coverage().complete){
+       var p=items[pos++];await collect(p);
+     }
+   }
+   var lanes=Math.max(1,Math.min(items.length,Number(TY_GLOBAL.TY_PROVIDER_LANES)||8));
+   var jobs=Array.from({length:lanes},()=>lane());
+   if(items.length>lanes&&typeof setTimeout==='function')jobs.push((async()=>{
+     await new Promise(r=>setTimeout(r,Number(TY_GLOBAL.TY_PROVIDER_EXPAND_MS)||1900));
+     if(finished||Date.now()>=start+wait||coverage().complete)return;
+     await Promise.all(Array.from({length:Math.min(4,Number(TY_GLOBAL.TY_PROVIDER_EXTRA)||4)},()=>lane()));
+   })());
+   full=Promise.all(jobs);
+ }else full=Promise.all(items.map(async(p,i)=>{
    if(typeof setTimeout==='function'){
     if(hard&&i>=16)await new Promise(r=>setTimeout(r,850+Math.floor((i-16)/8)*550));
     else if(!fast&&i>=12)await new Promise(r=>setTimeout(r,250+Math.floor((i-12)/12)*150));
@@ -716,7 +753,7 @@ async function tyAll(args){
    // the unchanged 0.6.0 scoring, track alignment and child-playlist checks.
    // In hard deadline mode a late provider cannot extend the search.
    // Non-hard legacy tests may still use the original fallback window.
-   var snapshot=rows.slice();stats.collectionMs=Date.now()-start;
+   finished=true;var snapshot=rows.slice();stats.collectionMs=Date.now()-start;
    if(snapshot.length&&Date.now()<fastEnd){
      var mergeStart=Date.now();var quick=await tyMerge(snapshot,fastEnd);stats.mergeMs=Date.now()-mergeStart;
      if(quick.length){

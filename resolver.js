@@ -141,9 +141,28 @@ function activeProviders(list,type){
  if(type==='channel')return list.filter(p=>p.id==='anthology_tv');
  return list.filter(p=>p.source==='izlelan'&&p.types.includes(type));
 }
+let compiledEngine,composeMix;
+function prepareWorker(){
+ if(!compiledEngine){
+   const {engine,compose}=require('./server');
+   compiledEngine=new vm.Script(engine,{filename:'tek-yayin-packed.js'});composeMix=compose;
+   try{require('cheerio')}catch{} // warm the installed HTML adapter, if present
+ }
+ return compiledEngine;
+}
 async function resolveOne(args,state={},publish=()=>{},hardDeadline=0){
- const {engine,compose}=require('./server');
- const id=await mapId(args[0],args[1]);
+ const controller=new AbortController(),timers=new Set();
+ function schedule(fn,ms,...rest){if(controller.signal.aborted)return null;const timer=setTimeout(()=>{timers.delete(timer);fn(...rest)},ms);timers.add(timer);return timer}
+ function unschedule(timer){clearTimeout(timer);timers.delete(timer)}
+ try{return await resolveOneInner(args,state,publish,hardDeadline,controller.signal,schedule,unschedule)}
+ finally{controller.abort();for(const timer of timers)clearTimeout(timer);timers.clear()}
+}
+async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedule,unschedule){
+ const start=Date.now(),script=prepareWorker();
+ // Shared DNS/TLS pools are warm, but each lookup owns a new sandbox, memo,
+ // deadline and abort controller. No provider or media result leaks across jobs.
+ const get=(url,opts={})=>safeFetch(url,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(opts.tyPlaylist?6500:10000)]));
+ const id=await mapId(args[0],args[1],get);const metadataMs=Date.now()-start;
  let mix=null,budget=1200;
  let originalLanguage='';
  const memo=new Map();
@@ -151,18 +170,19 @@ async function resolveOne(args,state={},publish=()=>{},hardDeadline=0){
  const registry=require('./registry.json');
  const moduleURLs=new Set(registry.map(x=>x.url));
  async function network(url,opts){
+   if(jobSignal.aborted)throw Error('deadline');
    if(--budget<0)throw Error('limit');
    if(url==='https://local.example/v1/mix'){
-     const obj=JSON.parse(opts.body);compose(obj);mix=obj;
+     const obj=JSON.parse(opts.body);composeMix(obj);mix=obj;
      return {ok:true,json:async()=>({key:'0'.repeat(48)})};
    }
    if(moduleURLs.has(url))throw Error('not bundled');
    const signal=opts?.tyProviderSignal;
    if(signal?.aborted)throw Error('deadline');
-   if(opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return abortable(safeFetch(url,opts),signal);
+   if(opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return abortable(get(url,opts),signal);
    const key=JSON.stringify([url,[...new Headers(opts?.headers||{}).entries()],!!opts?.tyPlaylist,opts?.redirect||'follow']);
    if(!memo.has(key)){
-     memo.set(key,safeFetch(url,opts).then(async r=>{
+     memo.set(key,get(url,opts).then(async r=>{
        const b=Buffer.from(await r.arrayBuffer());
        if(b.length>300000||memoBytes+b.length>5000000)memo.delete(key);
        else memoBytes+=b.length;
@@ -186,14 +206,14 @@ async function resolveOne(args,state={},publish=()=>{},hardDeadline=0){
  const ctx=vm.createContext({module:{exports:{}},require:k=>{
     if(['cheerio','react-native-cheerio','cheerio-without-node-native'].includes(k))return require('cheerio');
     throw Error('Unavailable module');
- },fetch:network,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout,clearTimeout,console:{log(){},warn(){},error(){}}},
+ },fetch:network,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout:schedule,clearTimeout:unschedule,console:{log(){},warn(){},error(){}}},
  {codeGeneration:{strings:false,wasm:false}});
- vm.runInContext(engine,ctx,{timeout:4500});
+ const vmStart=Date.now();script.runInContext(ctx,{timeout:4500});const vmMs=Date.now()-vmStart;
  ctx.TY_SCAN=true;ctx.TY_FAST_SCAN_MS=6200;ctx.TY_FAST_TOTAL_MS=8900;ctx.TY_ORIGIN='https://local.example';
  if(hardDeadline&&args[1]!=='channel'){
    const remaining=hardDeadline-Date.now();
    if(remaining<400)return {stream:null,mix:null,stats:{phase:'metadata-deadline'}};
-   ctx.TY_HARD_DEADLINE=true;
+   ctx.TY_HARD_DEADLINE=true;ctx.TY_PROVIDER_LANES=8;ctx.TY_PROVIDER_EXTRA=4;ctx.TY_PROVIDER_EXPAND_MS=1900;
    ctx.TY_FAST_TOTAL_MS=remaining;
    ctx.TY_FAST_SCAN_MS=Math.max(1,Math.min(7100,remaining-1250));
    ctx.TY_SCAN_MS=ctx.TY_FAST_SCAN_MS;
@@ -203,6 +223,7 @@ async function resolveOne(args,state={},publish=()=>{},hardDeadline=0){
  const checked=new Map(),running=new Set(),attempted=new Set();
  let latestRows=[];
  function pump(){
+   if(jobSignal.aborted)return;
    const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.tyCompare(a,b));
    for(const candidate of options){
      if(running.size>=(hardDeadline?16:8))break;
@@ -224,9 +245,9 @@ async function resolveOne(args,state={},publish=()=>{},hardDeadline=0){
  let stats=ctx.TY_STATS;
  if(stats){
    const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
-   stats.calls=1200-budget;
+   stats.calls=1200-budget;stats.metadataMs=metadataMs;stats.vmMs=vmMs;
    stats.originalLanguage=originalLanguage||null;
-   stats.playableManifests=checked.size;
+   stats.playableManifests=ctx.TY_PROBE_OK?.size||checked.size;
    stats.native=ctx.TY_BASE_COUNTS;
    stats.manifests=ctx.TY_HLS_PROBED;
    stats.inventory=ctx.TY_INVENTORY||[];
@@ -236,30 +257,65 @@ async function resolveOne(args,state={},publish=()=>{},hardDeadline=0){
  }
  return {stats,stream,mix:stream?.url.startsWith('https://local.example/')?mix:null};
 }
+// A precompiled warm child handles one isolated lookup at a time. Recycle
+// after 32 jobs, on error or hard timeout; never share a VM context.
 if(require.main===module){
- const state={};
- process.on('message',args=>{
-   if(Array.isArray(args)||Array.isArray(args?.args)){
-     const input=Array.isArray(args)?args:args.args;
-     resolveOne(input,state,value=>process.send({kind:'progress',value}),args.hardDeadline||0).then(value=>process.send({kind:'result',value},()=>process.exit(0))).catch(()=>process.exit(1));
-   }else if(typeof args?.pin==='string')state.pin?.(args.pin);
+ let active=false,state={};
+ process.on('disconnect',()=>process.exit(0));
+ process.on('message',message=>{
+   if(Array.isArray(message?.args)&&!active){
+     active=true;state={};
+     resolveOne(message.args,state,value=>process.send({kind:'progress',value}),message.hardDeadline||0).then(value=>{
+       active=false;process.send({kind:'result',value});
+     }).catch(()=>{active=false;process.send({kind:'error'})});
+   }else if(typeof message?.pin==='string')state.pin?.(message.pin);
  });
+ process.nextTick(()=>{try{const started=Date.now();prepareWorker();process.send({kind:'ready',initMs:Date.now()-started})}catch{process.exit(1)}});
 }
+const workers=new Set();let keepWarm=false;
+function workerStatus(){return {total:workers.size,ready:[...workers].filter(w=>w.ready).length,idle:[...workers].filter(w=>w.ready&&!w.task).length,busy:[...workers].filter(w=>w.task).length}}
+function spawnWorker(){
+ const proc=fork(__filename,[],{env:{NODE_ENV:'production'},silent:true,execArgv:['--max-old-space-size=128','--disable-proto=throw']});
+ proc.stdout.resume();proc.stderr.resume();
+ const w={proc,ready:false,task:null,jobs:0,dead:false,initMs:0};workers.add(w);
+ let readyResolve,readyReject;
+ w.readyPromise=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject});w.readyPromise.catch(()=>{});
+ const startup=setTimeout(()=>proc.kill(),15000);
+ function finish(error,value){
+   const task=w.task;if(!task)return;
+   clearTimeout(task.timer);w.task=null;
+   if(error)task.reject(error);else{
+     w.jobs++;
+     if(value?.stats){value.stats.workerWarm=task.wasReady;value.stats.workerWaitMs=(task.sentAt||Date.now())-task.start;value.stats.workerInitMs=w.initMs;}
+     task.resolve(value);
+   }
+   if(error||w.jobs>=32){w.dead=true;workers.delete(w);proc.kill();if(keepWarm&&!workers.size)setTimeout(()=>warmPool().catch(()=>{}),120).unref();}
+ }
+ proc.on('message',m=>{
+   if(m.kind==='ready'){clearTimeout(startup);w.ready=true;w.initMs=m.initMs||0;readyResolve(w)}
+   else if(m.kind==='progress'&&w.task){const value=m.value;w.task.onProgress(value.stream,()=>{if(proc.connected)proc.send({pin:value.pin},()=>{})},value.profile)}
+   else if(m.kind==='result')finish(null,m.value);
+   else if(m.kind==='error')finish(Error('worker'));
+ });
+ function detach(error){
+   if(w.dead)return;w.dead=true;clearTimeout(startup);workers.delete(w);if(!w.ready)readyReject(error);finish(error);
+   if(keepWarm&&!workers.size)setTimeout(()=>warmPool().catch(()=>{}),150).unref();
+ }
+ proc.once('error',detach);proc.once('exit',()=>detach(Error('worker exit')));
+ return w;
+}
+function warmPool(){keepWarm=true;const w=[...workers].find(x=>!x.dead)||spawnWorker();return w.readyPromise;}
+function shutdownWorkers(){keepWarm=false;for(const w of workers)w.proc.kill();}
 function runChild(args,onProgress=()=>{}){
+ const start=Date.now(),hardDeadline=args[1]==='channel'?0:start+8500;
+ const w=[...workers].find(x=>!x.dead&&!x.task&&x.ready)||[...workers].find(x=>!x.dead&&!x.task)||spawnWorker();
  return new Promise((resolve,reject)=>{
-  const hardDeadline=args[1]==='channel'?0:Date.now()+8400;
-  const proc=fork(__filename,[],{env:{NODE_ENV:'production'},silent:true,execArgv:['--max-old-space-size=128','--disable-proto=throw']});
-  proc.stdout.resume();proc.stderr.resume();
-  const timer=setTimeout(()=>proc.kill('SIGKILL'),hardDeadline?Math.max(1,hardDeadline-Date.now()+350):44000);
-  proc.on('message',message=>{
-    if(message.kind==='progress'){
-      const value=message.value;
-      onProgress(value.stream,()=>{if(proc.connected)proc.send({pin:value.pin},()=>{})},value.profile);
-    }else if(message.kind==='result'){clearTimeout(timer);resolve(message.value)}
-  });
-  proc.once('error',e=>{clearTimeout(timer);reject(e)});
-  proc.once('exit',()=>{clearTimeout(timer);reject(Error('worker'))});
-  proc.send({args,hardDeadline});
+   const task={resolve,reject,onProgress,start,wasReady:w.ready,sentAt:0,timer:null};w.task=task;
+   task.timer=setTimeout(()=>w.proc.kill('SIGKILL'),hardDeadline?Math.max(1,hardDeadline-Date.now()+250):44000);
+   w.readyPromise.then(()=>{
+     if(w.task!==task||w.dead)return;
+     task.sentAt=Date.now();w.proc.send({args,hardDeadline},e=>{if(e)w.proc.kill()});
+   }).catch(()=>{if(w.task===task&&!w.dead)w.proc.kill()});
  });
 }
 function cacheTTL(value,now=Date.now()){
@@ -310,4 +366,4 @@ function createLookup(run=runChild){
  lookup.begin=begin;
  return lookup;
 }
-module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders};
+module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus};
