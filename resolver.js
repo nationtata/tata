@@ -335,10 +335,16 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    const verifiedQualities=[...new Set(stats.inventory.flatMap(i=>i.qualities))];
    stats.mergeStatus=stream?(usedCheckpoint?'CHECKPOINT':stats.merged?'MERGED':'FALLBACK'):'NOT_PLAYABLE';
    stats.omittedVerifiedQualities=verifiedQualities.filter(q=>!selectedQualities.includes(q));
+   stats.omittedQualityDetails=stats.omittedVerifiedQualities.map(quality=>{
+     const candidates=stats.inventory.filter(i=>i.qualities.includes(quality)).map(i=>({provider:i.provider,timelineVerified:(i.timelineVerifiedQualities||[]).includes(quality),encrypted:i.encrypted===true,playlistVariables:i.playlistVariables===true}));
+     const reason=candidates.length&&candidates.every(i=>i.encrypted)?'ENCRYPTED_PLAYLIST':candidates.length&&candidates.every(i=>!i.timelineVerified)?'TIMELINE_NOT_VERIFIED':'NOT_SELECTED_AFTER_COMPATIBILITY_AND_PROFILE_RANKING';
+     return {quality,candidates,reason};
+   });
    stats.dubDeclared=stats.declaredInventory.some(i=>i.declaredAudio.includes('tr'));
    stats.dubVerified=stats.inventory.some(i=>i.audio.includes('tr'));
    stats.dubSelected=usedCheckpoint?!!selected?.dub:!!selected?.languages?.includes('tr');
-   stats.featureStatus=stats.dubVerified&&!stats.dubSelected?'INCOMPATIBLE_TRACKS':stats.dubDeclared&&!stats.dubVerified?'UNVERIFIED_TRACKS':'NO_CONFIRMED_OMISSION';
+   stats.anthologyContribution={providerMatches:stats.sourceBreakdown?.anthology?.matched||0,declaredResults:stats.declaredInventory.filter(i=>String(i.provider||'').startsWith('anthology/')).length,verifiedGroups:stats.inventory.filter(i=>String(i.provider||'').startsWith('anthology/')).length,selectedBase:String(stats.selectedProvider||'').startsWith('anthology/')};
+   stats.featureStatus=stats.dubVerified&&!stats.dubSelected?'TURKISH_AUDIO_NOT_SELECTED':stats.dubDeclared&&!stats.dubVerified?'TURKISH_AUDIO_UNVERIFIED':stats.omittedVerifiedQualities.length?'VERIFIED_QUALITY_NOT_SELECTED':'NO_CONFIRMED_OMISSION';
    stats.checkpointProfile=usedCheckpoint?checkpoint.stats.profile:undefined;
    if(args[1]!=='channel'){
      const map=providerHistory.get(args[1])||new Map();
@@ -439,7 +445,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.7.1','izlelan-1.14.678',...args]),now=Date.now();
+  const key=JSON.stringify(['0.7.2','izlelan-1.14.678','anthology-1.8.45',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);

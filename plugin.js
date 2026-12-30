@@ -559,7 +559,7 @@ async function tyMix(candidates,until){
  TY_GLOBAL.TY_VALID_HLS=groups.filter(g=>g.video.length).map(g=>g.s);
  TY_GLOBAL.TY_NATIVE_COUNTS=groups.map(tyNativeChoice);
  TY_GLOBAL.TY_HLS_PROBED=groups.length;
- TY_GLOBAL.TY_INVENTORY=groups.map(g=>({provider:g.s._provider,qualities:[...new Set(g.video.map(tyResolution).filter(Boolean))],audio:[...new Set(tyAttachedAudio(g).map(a=>tyLang(a.lang)||tyLang(a.name)).filter(Boolean))],declaredAudio:tyAudioLanguages(g.s),turkishSubtitles:g.subtitles.filter(tyTurkish).length,embeddedAudio:g.audio.some(a=>!a.url)||!g.audio.length}));
+ TY_GLOBAL.TY_INVENTORY=groups.map(g=>({provider:g.s._provider,qualities:[...new Set(g.video.map(tyResolution).filter(Boolean))],timelineVerifiedQualities:[...new Set(g.video.filter(v=>Array.isArray(v.timeline)&&v.timeline.length).map(tyResolution).filter(Boolean))],audio:[...new Set(tyAttachedAudio(g).map(a=>tyLang(a.lang)||tyLang(a.name)).filter(Boolean))],declaredAudio:tyAudioLanguages(g.s),turkishSubtitles:g.subtitles.filter(tyTurkish).length,embeddedAudio:g.audio.some(a=>!a.url)||!g.audio.length,encrypted:!!g.encrypted,playlistVariables:!!g.variables}));
  var partitions=new Map();
  for(var g of groups){
   if(g.encrypted||g.variables)continue;
@@ -833,7 +833,7 @@ async function tyAll(args){
    stats.providers=perProvider.map(p=>({...p,status:p.status==='PENDING'?'TIMEOUT':p.status,outcome:p.outcome==='pending'?'timeout':p.outcome}));
    stats.rawResults=perProvider.reduce((sum,p)=>sum+(p.raw||0),0);
    stats.acceptedResults=rows.length;
-   stats.providerStatuses={};for(var p of stats.providers)stats.providerStatuses[p.status]=(stats.providerStatuses[p.status]||0)+1;
+   stats.providerStatuses={};stats.sourceBreakdown={};for(var p of stats.providers){stats.providerStatuses[p.status]=(stats.providerStatuses[p.status]||0)+1;var source=stats.sourceBreakdown[p.source]||(stats.sourceBreakdown[p.source]={providers:0,matched:0,empty:0,timeouts:0,errors:0,rawResults:0,acceptedResults:0,statuses:{},network:{requests:0,ok:0,denied:0,throttled:0,timeout:0,failed:0}});source.providers++;source[p.outcome==='match'?'matched':p.outcome==='timeout'?'timeouts':p.outcome==='error'?'errors':'empty']++;source.rawResults+=p.raw||0;source.acceptedResults+=p.results||0;source.statuses[p.status]=(source.statuses[p.status]||0)+1;for(var k of Object.keys(source.network))source.network[k]+=p.network?.[k]||0;}
    stats.anime=TY_GLOBAL.TY_ANIME===true;
    stats.phase=phase;stats.collected=rows.length;stats.mergeCandidates=snapshot.length;stats.notStarted=items.length-stats.attempted;if(hard)stats.coverage=coverage();
    TY_GLOBAL.TY_STATS=stats;TY_GLOBAL.TY_ROWS=snapshot;

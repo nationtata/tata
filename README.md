@@ -1,10 +1,12 @@
-# 0.7.1 — Ses dili normalizasyonu ve geri dönüş sürümü
+# 0.7.2 — Kaynak bazlı teşhis ve profil kaybı raporu
 
-0.7.1, 0.7.0'daki tek HTTP isteği, tek yayın, sağlayıcı paketi ve tarama akışını korur. ISO 639-1, ISO 639-2/B ve BCP 47 ses dil etiketleri karşılaştırmadan önce ortak dile çevrilir. Japonca içerikte `jpn` parçası orijinal dil olarak tanınır; `en-US` parçası yanlışlıkla orijinal kabul edilmez. Eski `v70` manifesti ve istemci dosyası geri dönüş için saklanmıştır. Yeni manifest `/v71/manifest.json` yolundadır.
+0.7.2, 0.7.1'deki tek HTTP isteği, tek yayın, sağlayıcı paketi ve tarama akışını korur. ISO 639-1, ISO 639-2/B ve BCP 47 ses dil etiketleri karşılaştırmadan önce ortak dile çevrilir. Japonca içerikte `jpn` parçası orijinal dil olarak tanınır; `en-US` parçası yanlışlıkla orijinal kabul edilmez. v70 ve v71 manifestleri/istemcileri geri dönüş için sabitlenmiştir. Yeni manifest `/v72/manifest.json` yolundadır.
 
 Anime aramalarında İzlelan ve yalnızca dokuz Anthology Anime modülü aynı tarama bütçesinde eşzamanlı başlar. Normal film ve dizi aramalarında Anthology modülleri yüklenmez veya çağrılmaz. Anime modülleri Anthology `1.8.45` sürümünün commit `239c30a` kodundan SHA-256 ile pinlenmiştir. `Anthology+` genel motoru dışarıda bırakılmıştır; kaynak kodu anime dışı film sağlayıcılarını da çalıştırıyor. Çalışan anime modülleri: AnimeciX, AnimePraX, AniMOM, Anizium, Anizm, AsyaAnimeleri, DiziWatch, SeiCode ve SonAnime.
 
 Geri dönüş için Render ortamında `TY_ANTHOLOGY_ANIME=false` ayarı Anthology Anime modüllerini anime taramalarından çıkarır; ayar tanımsızsa entegrasyon açıktır.
+
+Her tarama `sourceBreakdown` ile kaynak bazında sağlayıcı sonucu, hata sınıfı, ağ durumu ve ham/kabul edilen sonuç sayılarını raporlar. Anime taramalarında `anthologyContribution` ham sonuçları, doğrulanmış grupları ve seçilmiş taban kaynağını ayırır. `omittedQualityDetails`, doğrulanmış olup son profile alınmayan çözünürlükleri sağlayıcı ve zaman çizelgesi doğrulama durumu ile yazar. `featureStatus` artık dublaj kaybının yanında profil dışında kalan doğrulanmış çözünürlüğü de işaretler.
 
 0.7.0'dan kalan teknik ve oynatıcı kısıtları aşağıda belgelenmiştir; bu sürüm bunları cihaz üzerinde kendiliğinden doğrulanmış saymaz.
 

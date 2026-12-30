@@ -49,19 +49,19 @@ test('Anime scan starts İzlelan and Anthology in parallel under one bounded lan
  assert.equal(c.TY_STATS.maxConcurrent,4);
  assert(calls.filter(x=>x.at<=calls[0].at+10).some(x=>x.source==='izlelan')&&calls.filter(x=>x.at<=calls[0].at+10).some(x=>x.source==='anthology'));
 });
-test('An Anthology provider exception does not stop İzlelan anime results',async()=>{
+test('An Anthology provider exception does not stop İzlelan anime results and is attributed in diagnostics',async()=>{
  const c=iso();c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.TY_ANIME=true;c.TY_HARD_DEADLINE=true;c.TY_ADAPTIVE=false;c.TY_PROVIDER_LANES=2;c.TY_PROVIDER_EXTRA=1;c.TY_PROVIDER_EXPAND_MS=1000;c.TY_SCAN_MS=400;c.TY_FAST_SCAN_MS=0;c.TY_FAST_TOTAL_MS=700;
  const good={url:'https://fixture.example/izlelan.mp4',quality:'720p'};
  c.TY_LIST=[{id:'iz',source:'izlelan',types:['movie']},{id:'anth',source:'anthology',group:'ANTHOLOGY_ANIME',anime:true,types:['movie']}];
  c.tyRun=async p=>{if(p.source==='anthology')throw Error('synthetic provider failure');return [good]};
- const rows=await c.tyAll(['99','movie']);assert.equal(rows.length,1);assert.equal(rows[0].url,good.url);
+ const rows=await c.tyAll(['99','movie']);assert.equal(rows.length,1);assert.equal(rows[0].url,good.url);assert.equal(c.TY_STATS.sourceBreakdown.izlelan.matched,1);assert.equal(c.TY_STATS.sourceBreakdown.anthology.errors,1);
 });
-test('An İzlelan provider exception does not stop Anthology anime results',async()=>{
+test('An İzlelan provider exception does not stop Anthology anime results and is attributed in diagnostics',async()=>{
  const c=iso();c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.TY_ANIME=true;c.TY_HARD_DEADLINE=true;c.TY_ADAPTIVE=false;c.TY_PROVIDER_LANES=2;c.TY_PROVIDER_EXTRA=1;c.TY_PROVIDER_EXPAND_MS=1000;c.TY_SCAN_MS=400;c.TY_FAST_SCAN_MS=0;c.TY_FAST_TOTAL_MS=700;
  const good={url:'https://fixture.example/anthology.mp4',quality:'720p'};
  c.TY_LIST=[{id:'iz',source:'izlelan',types:['tv']},{id:'anth',source:'anthology',group:'ANTHOLOGY_ANIME',anime:true,types:['tv']}];
  c.tyRun=async p=>{if(p.source==='izlelan')throw Error('synthetic provider failure');return [good]};
- const rows=await c.tyAll(['99','tv',1,1]);assert.equal(rows.length,1);assert.equal(rows[0].url,good.url);
+ const rows=await c.tyAll(['99','tv',1,1]);assert.equal(rows.length,1);assert.equal(rows[0].url,good.url);assert.equal(c.TY_STATS.sourceBreakdown.izlelan.errors,1);assert.equal(c.TY_STATS.sourceBreakdown.anthology.matched,1);
 });
 test('One HLS, merged audio and subtitles, matching timelines only',async()=>{
  const master=(h,lang)=>'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="ag",LANGUAGE="'+lang+'",NAME="'+lang+'",URI="a.m3u8"\n#EXT-X-STREAM-INF:RESOLUTION='+h+',BANDWIDTH=950000,AUDIO="ag"\nv.m3u8';
@@ -734,7 +734,7 @@ test('0.6.9 wrapper sends anime hint, handles pending within one getStreams',asy
  assert.equal(result.length,1);assert.match(urls[0],/api\/9\/tv\/99\/2\/1\.json\?anime=1$/);assert.match(urls[1],/api\/9\/poll\//);
 });
 
-test('0.7.1 and 0.7.0 manifests deliver the same completed one-request plugin',async t=>{
+test('0.7.2, 0.7.1 and 0.7.0 manifests preserve their versioned one-request clients',async t=>{
  const {createLookup}=require('./resolver');
  let starts=0,requests=0,seen=[];
  const original={url:'https://fixture.example/verified.m3u8',name:'Tek Yayın'};
@@ -756,8 +756,10 @@ test('0.7.1 and 0.7.0 manifests deliver the same completed one-request plugin',a
  assert.equal(diag.scan.phase,'synthetic');assert.equal(starts,1);
  const legacy=await(await fetch(base+'/v70/manifest.json')).json();
  assert.equal(legacy.version,'0.7.0');assert.equal(await(await fetch(base+'/v70/'+legacy.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v70.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
- const m=await(await fetch(base+'/v71/manifest.json')).json();
- assert.equal(m.version,'0.7.1');assert.equal(m.scrapers[0].filename,'providers/tekyayin-071.js');assert.equal(await(await fetch(base+'/v71/'+m.scrapers[0].filename)).text(),code);
+ const prior=await(await fetch(base+'/v71/manifest.json')).json();
+ assert.equal(prior.version,'0.7.1');assert.equal(prior.scrapers[0].filename,'providers/tekyayin-071.js');assert.equal(await(await fetch(base+'/v71/'+prior.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v71.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
+ const m=await(await fetch(base+'/v72/manifest.json')).json();
+ assert.equal(m.version,'0.7.2');assert.equal(m.scrapers[0].filename,'providers/tekyayin-072.js');assert.equal(await(await fetch(base+'/v72/'+m.scrapers[0].filename)).text(),code);
 });
 test('0.7.0 two simultaneous direct searches share a job and the same immutable playlist',async t=>{
  const {createLookup}=require('./resolver');let starts=0;
