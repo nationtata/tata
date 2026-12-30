@@ -178,7 +178,7 @@ test('All eligible providers run even after first result; same-source variants a
    assert(master.includes('RESOLUTION=3840x2160'));
    assert(master.includes('RESOLUTION=1920x1080'));
    assert(master.includes('RESOLUTION=1280x720'));
-   assert(master.includes('LANGUAGE="tr"')&&master.includes('LANGUAGE="en"'));
+   assert(master.includes('LANGUAGE="tr"')&&master.includes('TYPE=AUDIO')&&master.includes('LANGUAGE="und"'));
    return {ok:true,json:async()=>({key:'b'.repeat(48)})}
   }
   assert(url in fixture,url);
