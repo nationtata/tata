@@ -178,7 +178,7 @@ test('All eligible providers run even after first result; same-source variants a
    assert(master.includes('RESOLUTION=3840x2160'));
    assert(master.includes('RESOLUTION=1920x1080'));
    assert(master.includes('RESOLUTION=1280x720'));
-   assert(master.includes('LANGUAGE="tr"')&&master.includes('TYPE=AUDIO')&&master.includes('LANGUAGE="und"'));
+   assert(master.includes('LANGUAGE="tr"')&&master.includes('LANGUAGE="en"'));
    return {ok:true,json:async()=>({key:'b'.repeat(48)})}
   }
   assert(url in fixture,url);
@@ -253,7 +253,7 @@ test('Legacy API also waits for full scan and reuses cached result',async t=>{
  const {createLookup}=require('./resolver');
  let started=0;
  const initial={url:'https://fixture.example/first.m3u8',isHls:true,headers:{Referer:'https://fixture.example/'},subtitles:[]};
- const mix={videos:[{url:'https://fixture.example/1080.m3u8',res:'1920x1080',captions:[{instream:'CC1',lang:'tr',name:'Turkish'}]},{url:'https://fixture.example/720.m3u8',res:'1280x720'}],audio:[{url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Dublaj'},{url:'https://fixture.example/en.m3u8',lang:'en',name:'Orijinal',preferred:true}],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr'}]};
+ const mix={videos:[{url:'https://fixture.example/1080.m3u8',res:'1920x1080',captions:[{instream:'CC1',lang:'tr',name:'Turkish'}]},{url:'https://fixture.example/720.m3u8',res:'1280x720'}],audio:[{url:'https://fixture.example/tr.m3u8',lang:'tr'},{url:'https://fixture.example/en.m3u8',lang:'en'}],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr'}]};
  const lookup=createLookup(async(args,progress)=>{
    started++;progress(initial,()=>{});await new Promise(r=>setTimeout(r,30));return {stream:initial,mix};
  });
@@ -291,30 +291,6 @@ test('Audio choices are named only Original or Dub and unknown foreign tracks ar
 test('Composed audio groups never expose provider or track names',()=>{
  const playlist=compose({videos:[{url:'https://fixture.example/video.m3u8',res:'1920x1080',ag:'a0'}],audio:[{url:'https://fixture.example/ja.m3u8',lang:'ja',name:'Orijinal',preferred:true},{url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Dublaj'}]});
  assert(playlist.includes('NAME="Orijinal"'));assert(playlist.includes('NAME="Dublaj"'));assert(!/Breaking_Bad|Track 1|English Dub/.test(playlist));
-});
-test('HLS audio renditions force canonical names and never expose language or provider labels',()=>{
- const playlist=compose({videos:[{url:'https://fixture.example/video.m3u8',res:'1920x1080',ag:'a0'}],audio:[
-  {url:'https://fixture.example/en.m3u8',lang:'en',name:'Orijinal',preferred:true},
-  {url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Dublaj'},
-  {url:'https://fixture.example/fr.m3u8',lang:'fr',name:'Fransızca'}
- ]});
- assert.match(playlist,/TYPE=AUDIO[^\n]*NAME="Orijinal"[^\n]*LANGUAGE="und"/);
- assert.match(playlist,/TYPE=AUDIO[^\n]*NAME="Dublaj"[^\n]*LANGUAGE="und"/);
- assert(!playlist.includes('LANGUAGE="en"'));assert(!playlist.includes('LANGUAGE="tr"'));
- assert(!playlist.includes('Fransızca'));assert(!playlist.includes('fr.m3u8'));
-});
-test('Unlabelled default HLS audio is proxied as Orijinal and unidentified alternatives are hidden',()=>{
- const c=iso();c.TY_ORIGINAL_LANG='en';
- const profile=c.tyNativeProfile({s:{url:'https://fixture.example/master.m3u8'},master:true,
-  video:[{url:'https://fixture.example/video.m3u8',res:'1920x1080',group:'a'}],
-  audio:[
-   {url:'https://fixture.example/track1.m3u8',lang:'und',name:'Track 1',group:'a',preferred:true},
-   {url:'https://fixture.example/track2.m3u8',lang:'und',name:'The Further Mis Adventures of Cliff Booth (2026)',group:'a'}
-  ],subtitles:[],captions:[]});
- assert(profile);assert.equal(profile.audio.length,1);assert.equal(profile.audio[0].name,'Orijinal');
- const playlist=compose(profile);
- assert(playlist.includes('NAME="Orijinal"'));assert(!playlist.includes('Track 1'));
- assert(!playlist.includes('Cliff Booth'));assert(!playlist.includes('track2.m3u8'));
 });
 test('ISO 639-2 and BCP 47 audio labels resolve to the true original language',()=>{
  const c=iso();c.TY_ORIGINAL_LANG='ja';
@@ -782,7 +758,7 @@ test('0.6.9 wrapper sends anime hint, handles pending within one getStreams',asy
  assert.equal(result.length,1);assert.match(urls[0],/api\/9\/tv\/99\/2\/1\.json\?anime=1$/);assert.match(urls[1],/api\/9\/poll\//);
 });
 
-test('0.7.6, 0.7.5, 0.7.4 and previous versioned manifests preserve their versioned one-request clients',async t=>{
+test('0.7.4 and previous versioned manifests preserve their versioned one-request clients',async t=>{
  const {createLookup}=require('./resolver');
  let starts=0,requests=0,seen=[];
  const original={url:'https://fixture.example/verified.m3u8',name:'Tek Yayın'};
@@ -810,12 +786,8 @@ test('0.7.6, 0.7.5, 0.7.4 and previous versioned manifests preserve their versio
  assert.equal(prior72.version,'0.7.2');assert.equal(prior72.scrapers[0].filename,'providers/tekyayin-072.js');assert.equal(await(await fetch(base+'/v72/'+prior72.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v72.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
  const prior73=await(await fetch(base+'/v73/manifest.json')).json();
  assert.equal(prior73.version,'0.7.3');assert.equal(prior73.scrapers[0].filename,'providers/tekyayin-073.js');assert.equal(await(await fetch(base+'/v73/'+prior73.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v73.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
- const prior74=await(await fetch(base+'/v74/manifest.json')).json();
- assert.equal(prior74.version,'0.7.4');assert.equal(prior74.scrapers[0].filename,'providers/tekyayin-074.js');assert.equal(await(await fetch(base+'/v74/'+prior74.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v74.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
- const prior75=await(await fetch(base+'/v75/manifest.json')).json();
- assert.equal(prior75.version,'0.7.5');assert.equal(prior75.scrapers[0].filename,'providers/tekyayin-075.js');assert.equal(await(await fetch(base+'/v75/'+prior75.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v75.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
- const current=await(await fetch(base+'/v76/manifest.json')).json();
- assert.equal(current.version,'0.7.6');assert.equal(current.scrapers[0].filename,'providers/tekyayin-076.js');assert.equal(await(await fetch(base+'/v76/'+current.scrapers[0].filename)).text(),code);
+ const current=await(await fetch(base+'/v74/manifest.json')).json();
+ assert.equal(current.version,'0.7.4');assert.equal(current.scrapers[0].filename,'providers/tekyayin-074.js');assert.equal(await(await fetch(base+'/v74/'+current.scrapers[0].filename)).text(),code);
 });
 test('0.7.0 two simultaneous direct searches share a job and the same immutable playlist',async t=>{
  const {createLookup}=require('./resolver');let starts=0;
@@ -852,3 +824,4 @@ test('0.7.0 inventory ignores an audio group not attached to a verified video',(
  const group={video:[{group:'original'}],audio:[{group:'original',lang:'en',url:'https://fixture.example/en.m3u8'},{group:'unused',lang:'tr',url:'https://fixture.example/tr.m3u8'}]};
  assert.deepEqual([...c.tyAttachedAudio(group)].map(a=>a.lang),['en']);
 });
+

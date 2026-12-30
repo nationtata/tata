@@ -446,7 +446,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.7.5','izlelan-1.14.678','anthology-1.8.45','anime-403-disabled','canonical-audio-labels',...args]),now=Date.now();
+  const key=JSON.stringify(['0.7.4','izlelan-1.14.678','anthology-1.8.45','anime-403-disabled',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);

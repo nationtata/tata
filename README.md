@@ -1,6 +1,6 @@
-# 0.7.6 — Etiketsiz ses kanallarını temizle
+# 0.7.4 — Erişim reddi veren anime kaynaklarının devre dışı bırakılması
 
-0.7.6, 0.7.5'in HLS ses adlarını kanonikleştirme davranışını korur. HLS ses parçalarında dil bilgisi ve ad yoksa, TMDB orijinal dili biliniyorken yalnızca varsayılan/ilk etiketsiz parça `Orijinal` olarak sunulur; diğer etiketsiz parçalar oynatıcıya gönderilmez. Böylece `Track 1`, bölüm veya film başlığı gibi ham etiketlerin ses listesine sızması önlenir. 0.7.5 ve önceki manifestler/istemciler sabitlenmiştir. Yeni manifest `/v76/manifest.json` yolundadır.
+0.7.4, 0.7.3'ün ses seçimi adlarını, tek HTTP isteğini, tek yayını, sağlayıcı paketini ve tarama akışını korur. ISO 639-1, ISO 639-2/B ve BCP 47 ses dil etiketleri karşılaştırmadan önce ortak dile çevrilir. Japonca içerikte `jpn` parçası orijinal dil olarak tanınır; `en-US` parçası yanlışlıkla orijinal kabul edilmez. Oyuncuya giden seçilebilir ses adları yalnızca `Orijinal` ve `Dublaj` olur. Türkçe orijinal içerikte tek ses `Orijinal` adını alır. v70-v73 manifestleri/istemcileri geri dönüş için sabitlenmiştir. Yeni manifest `/v74/manifest.json` yolundadır.
 
 Anime aramalarında İzlelan ile Anthology içinden AniMOM, AsyaAnimeleri ve SeiCode taranır. Önceki günlüklerde kalıcı veya çoğunlukla 403 erişim reddi veren AnimeciX, AnimePraX, Anizium, Anizm, DiziWatch ve SonAnime anime taramasından çıkarılmıştır. Paket/registry içinde geri dönüş ve teşhis için tutulurlar. Normal film ve dizi aramalarında Anthology modülleri yüklenmez veya çağrılmaz. Anime modülleri Anthology `1.8.45` sürümünün commit `239c30a` kodundan SHA-256 ile pinlenmiştir. `Anthology+` genel motoru dışarıda bırakılmıştır; kaynak kodu anime dışı film sağlayıcılarını da çalıştırıyor.
 
@@ -75,3 +75,4 @@ Otomatik testler üretilmiş HLS listeleri ile tüm uygun modüllerin çağrılm
 ## Kabul testleri
 
 Yerel otomatik testler: 51 başarılı, 1 Render paketleme testi yerelde atlandı. Sentetik FFmpeg testinde 720/1080/2160 video, İngilizce ve Türkçe ses, iki Türkçe altyazı alternatifi üretildi; beş medya varyantı decode edildi. Cihazda gerçek içerik testi ve toplam ağ gecikmesi ölçülmeden gerçek performans veya eksiksiz kaynak iddiası yapılamaz. Signal One ve benzer örnekler için test sonrasında job kimliğiyle provider-timing / scan-poll kayıtları karşılaştırılmalıdır.
+

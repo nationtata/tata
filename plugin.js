@@ -339,18 +339,6 @@ function tyNativeProfile(g){
   if(!tyHttps(v.url))continue;
   var raw=g.audio.filter(a=>a.group===v.group);
   var audio=tyAudioProfile(raw,original);
-  // Some providers publish usable audio renditions but omit LANGUAGE and
-  // give them generic names such as "Track 1". When TMDB identifies the
-  // title's original language, retain only the default/first unknown track
-  // and expose it as the original. Other unidentified tracks cannot be
-  // safely presented as Turkish dubs.
-  if(v.group&&raw.length&&original&&!audio.some(a=>{
-   var lang=tyLang(a.lang)||tyLang(a.name);return lang==='original'||lang===original;
-  })){
-   var unknown=raw.filter(a=>!tyLang(a.lang)&&!tyLang(a.name));
-   var fallback=unknown.find(a=>a.preferred)||unknown[0];
-   if(fallback)audio=[Object.assign({},fallback,{lang:'original',preferred:true})];
-  }
   if(v.group&&(!raw.length||!audio.length))continue;
   if(!v.group&&!raw.length){
    // Only describe in-band audio when the provider explicitly identifies a single language.
@@ -974,3 +962,4 @@ async function tyAll(args){
  var snapshot=rows.slice();report(snapshot,fast?'full-fallback':'full');
  return tyMerge(snapshot,Date.now()+7500);
 }
+
