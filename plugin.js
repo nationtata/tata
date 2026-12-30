@@ -333,11 +333,21 @@ async function tyProbeHls(s){
     var codec=v.codecs||'';
     return tyHttps(v.url)&&(!codec||/avc|hev|hvc|vp9|vp09|av01|mp4v/i.test(codec))&&(!codec||v.group||/mp4a|ac-3|ec-3|opus|flac|alac|mp3/i.test(codec));
    }).sort((a,b)=>(+b.bw||0)-(+a.bw||0));
-   var validAudio=new Set(),checks=new Map();
+   var incremental=TY_GLOBAL.TY_HARD_DEADLINE===true;
+   var validAudio=new Set(),checks=new Map(),readyVideos=new Set(),readySubs=new Set(),allAudio=parsed.audio.slice(),allSubs=parsed.subtitles.slice();
+   function publishVerified(){
+    if(!incremental||!readyVideos.size)return;
+    var vv=Array.from(readyVideos),groups=new Set(vv.map(v=>v.sub));
+    TY_PROBE_OK.set(key,{s,video:vv,audio:allAudio.filter(a=>validAudio.has(a)),subtitles:allSubs.filter(a=>readySubs.has(a)&&groups.has(a.group)),captions:parsed.captions,master,variables:/#EXT-X-DEFINE:/.test(body),encrypted:/#EXT-X-(?:SESSION-KEY|KEY)/.test(body)});
+   }
+   function firstValid(jobs){
+    if(!jobs.length)return Promise.resolve(false);
+    return new Promise(resolve=>{var n=jobs.length;for(var job of jobs)Promise.resolve(job).then(ok=>{if(ok)resolve(true);else if(--n===0)resolve(false)},()=>{if(--n===0)resolve(false)})});
+   }
    async function verifyAudio(a){
-    if(!a.url){validAudio.add(a);return true}
+    if(!a.url){validAudio.add(a);publishVerified();return true}
     if(!checks.has(a.url))checks.set(a.url,tyText(a.url,tyHeaders(s),true).then(b=>b.startsWith('#EXTM3U')&&/#EXTINF:[0-9.]+/.test(b)?{timeline:tyTimeline(b)}:false).catch(()=>false));
-    var verified=await checks.get(a.url);if(verified){a.timeline=verified.timeline;validAudio.add(a);return true}return false;
+    var verified=await checks.get(a.url);if(verified){a.timeline=verified.timeline;validAudio.add(a);publishVerified();return true}return false;
    }
    var groupChecks=new Map();
    function verifyGroup(group){
@@ -350,18 +360,18 @@ async function tyProbeHls(s){
       return score(b)-score(a);
     }).slice(0,16);
     // Start every relevant track check in parallel with the picture.
-    var check=Promise.all(candidates.map(verifyAudio)).then(valid=>valid.some(Boolean));
+    var jobs=candidates.map(verifyAudio);var check=incremental?firstValid(jobs):Promise.all(jobs).then(valid=>valid.some(Boolean));
     groupChecks.set(group,check);return check;
    }
    async function verifyVideo(v){
     var [child,hasAudio]=await Promise.all([tyText(v.url,tyHeaders(s),true),verifyGroup(v.group)]);
     if(!hasAudio||!child.startsWith('#EXTM3U')||!/#EXTINF:[0-9.]+/.test(child)||!child.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')))return null;
-    v.timeline=tyTimeline(child);return v;
+    v.timeline=tyTimeline(child);readyVideos.add(v);publishVerified();return v;
    }
    async function checkVideos(list){return (await Promise.all(list.slice(0,16).map(v=>verifyVideo(v).catch(()=>null)))).filter(Boolean)}
    var subChecks=parsed.subtitles.filter(a=>tyTurkish(a)&&tyHttps(a.url)).slice(0,20);
    var checkedSubs=Promise.all(subChecks.map(async a=>{
-    try{var text=await tyText(a.url,tyHeaders(s),true);if(!text.startsWith('#EXTM3U')||!/#EXTINF:[0-9.]+/.test(text))return null;a.timeline=tyTimeline(text);return a}catch{return null}
+    try{var text=await tyText(a.url,tyHeaders(s),true);if(!text.startsWith('#EXTM3U')||!/#EXTINF:[0-9.]+/.test(text))return null;a.timeline=tyTimeline(text);readySubs.add(a);publishVerified();return a}catch{return null}
    }));
    var preferred=tyQualityProfile(choices);
    var playable=await checkVideos(preferred);
@@ -374,7 +384,7 @@ async function tyProbeHls(s){
   }
   return {s,video:parsed.video,audio:parsed.audio,subtitles:parsed.subtitles,captions:parsed.captions,master,variables:/#EXT-X-DEFINE:/.test(body),encrypted:/#EXT-X-(?:SESSION-KEY|KEY)/.test(body)};
  })().catch(()=>null);
- TY_PROBES.set(key,task);task.then(result=>{if(result)TY_PROBE_OK.set(key,result)});
+ TY_PROBES.set(key,task);task.then(result=>{if(result&&(!TY_GLOBAL.TY_HARD_DEADLINE||!TY_PROBE_OK.has(key)))TY_PROBE_OK.set(key,result)});
  return task;
 }
 // Build a single master across separate and explicitly identified in-band
@@ -459,8 +469,10 @@ async function tyMix(candidates,until){
  // All returned HLS URLs are considered, including multiple qualities of one provider.
  // A header partition may be safely combined by the same player request headers.
  var choices=tyUnique(candidates.filter(s=>tyHls(s)&&tyHttps(s.url)&&!Object.keys(tyHeaders(s)).some(k=>/cookie|authorization|token|key/i.test(k))),s=>s.url+'|'+tyHeaderKey(s));
- var groups=await tyPool(choices.sort(tyCompare),24,until,tyProbeHls);
- groups=tyUnique(groups.concat(choices.map(s=>TY_PROBE_OK.get(s.url+'|'+tyHeaderKey(s))).filter(Boolean)),g=>g.s.url+'|'+tyHeaderKey(g.s));
+ var probeUntil=TY_GLOBAL.TY_HARD_DEADLINE?until-650:until;
+ var groups=await tyPool(choices.sort(tyCompare),24,probeUntil,tyProbeHls);
+ var verified=choices.map(s=>TY_PROBE_OK.get(s.url+'|'+tyHeaderKey(s))).filter(Boolean);
+ groups=tyUnique(TY_GLOBAL.TY_HARD_DEADLINE?verified.concat(groups):groups.concat(verified),g=>g.s.url+'|'+tyHeaderKey(g.s));
  TY_GLOBAL.TY_VALID_HLS=groups.filter(g=>g.video.length).map(g=>g.s);
  TY_GLOBAL.TY_NATIVE_COUNTS=groups.map(tyNativeChoice);
  TY_GLOBAL.TY_HLS_PROBED=groups.length;
@@ -592,6 +604,7 @@ async function tyMerge(rows,until){
   best=richest.s;
   try{mix=await tySubmitProfile(richest.profile,best)}catch(e){}
  }
+ if(TY_GLOBAL.TY_HARD_DEADLINE&&!mix&&TY_GLOBAL.TY_VALID_HLS.length&&!TY_GLOBAL.TY_VALID_HLS.includes(best))best=TY_GLOBAL.TY_VALID_HLS.slice().sort(tyCompare)[0];
  if(TY_GLOBAL.TY_VERIFY_CHILD&&!mix&&!TY_GLOBAL.TY_VALID_HLS.length){
    var direct=await tyPool(list.filter(s=>!tyHls(s)).slice(0,8),4,Math.min(until,Date.now()+3500),async s=>await tyVerifyDirect(s)?s:null);
    if(!direct.length)return [];
@@ -650,11 +663,16 @@ TY_GLOBAL.getStreams=getStreams;
 // All eligible providers share one bounded collection window. Socket concurrency is
 // limited in the server transport, so slow providers do not block the next batch.
 async function tyAll(args){
- var items=tyOrder(args[1]),rows=[],start=Date.now();
+ var items=tyOrder(args[1]),rows=[],start=Date.now(),hard=TY_GLOBAL.TY_HARD_DEADLINE===true;
+ if(hard){
+   var priority=args[1]==='tv'?['marco','clover','perona','loki','shakky','ace','kalgara','teach','shanks','shiki','sengoku','bonclay','katakuri','kuma','roger','vivi','shiryu','lili']:['bogard','marco','perona','loki','kalgara','teach','katakuri','shiki','ryuma','garp','bonclay','shanks','shakky','clover','buggy','koby'];
+   function rank(p){var i=priority.indexOf(p.id);return i<0?priority.length:i}
+   items.sort((a,b)=>rank(a)-rank(b));
+ }
  TY_GLOBAL.TY_BASE_ORDER=items;
  var wait=TY_GLOBAL.TY_SCAN_MS||22000;
  var fast=Number(TY_GLOBAL.TY_FAST_SCAN_MS)||0,fastEnd=start+(Number(TY_GLOBAL.TY_FAST_TOTAL_MS)||9000);
- var stats={eligible:items.length,attempted:0,matched:0,empty:0,timeouts:0,errors:0,anthology:0,izlelan:0};
+ var stats={eligible:items.length,attempted:0,matched:0,empty:0,timeouts:0,errors:0,anthology:0,izlelan:0,firstMatchMs:null};
  var perProvider=[],cancel=new Set();
  function report(snapshot,phase){
    stats.ms=Date.now()-start;
@@ -672,32 +690,43 @@ async function tyAll(args){
    try{
     var job=tyRun(p,args,()=>active,controller?.signal);
     var result=typeof setTimeout==='undefined'?await job:await Promise.race([job,new Promise(resolve=>{
-     stop=()=>{active=false;controller?.abort();resolve(null)};cancel.add(stop);
+     stop=()=>{active=false;resolve(null);controller?.abort()};cancel.add(stop);
      timer=setTimeout(stop,Math.max(1,start+wait-Date.now()));
     })]);
     if(!result){stats.timeouts++;info.outcome='timeout'}
-    else if(result.length){stats.matched++;stats[p.source]++;info.outcome='match';info.results=result.length;for(var item of result)rows.push(item);if(typeof TY_GLOBAL.TY_PROGRESS==='function')TY_GLOBAL.TY_PROGRESS(rows)}
+    else if(result.length){if(stats.firstMatchMs==null)stats.firstMatchMs=Date.now()-start;stats.matched++;stats[p.source]++;info.outcome='match';info.results=result.length;for(var item of result)rows.push(item);if(typeof TY_GLOBAL.TY_PROGRESS==='function')TY_GLOBAL.TY_PROGRESS(rows)}
     else stats.empty++;
    }catch(e){stats.errors++;info.outcome='error'}
    finally{active=false;if(timer)clearTimeout(timer);cancel.delete(stop);controller?.abort();info.ms=Date.now()-begun;perProvider.push(info)}
  }
- // Attempt every eligible provider immediately in the fast path. The server's
- // existing bounded HTTPS pools still control actual network concurrency.
- var full=Promise.all(items.map(async(p,i)=>{if(!fast&&i>=12&&typeof setTimeout==='function')await new Promise(r=>setTimeout(r,250+Math.floor((i-12)/12)*150));return collect(p)}));
+ // Prioritize historically successful modules without removing other İzlelan modules.
+ // Network pools and the common cutoff still bound the work.
+ var full=Promise.all(items.map(async(p,i)=>{
+   if(typeof setTimeout==='function'){
+    if(hard&&i>=16)await new Promise(r=>setTimeout(r,850+Math.floor((i-16)/8)*550));
+    else if(!fast&&i>=12)await new Promise(r=>setTimeout(r,250+Math.floor((i-12)/12)*150));
+   }
+   if(hard&&Date.now()>=start+wait)return;
+   return collect(p)
+ }));
  if(fast>0&&typeof setTimeout==='function'){
    var timer;
    try{await Promise.race([full,new Promise(r=>{timer=setTimeout(r,fast)})])}finally{if(timer)clearTimeout(timer)}
    // A real, verified result only: merge all candidates collected so far using
    // the unchanged 0.6.0 scoring, track alignment and child-playlist checks.
-   // Slow providers are not an additional filter. If the snapshot cannot be
-   // played, keep the original collection job alive and try the full window.
-   var snapshot=rows.slice();
+   // In hard deadline mode a late provider cannot extend the search.
+   // Non-hard legacy tests may still use the original fallback window.
+   var snapshot=rows.slice();stats.collectionMs=Date.now()-start;
    if(snapshot.length&&Date.now()<fastEnd){
-     var quick=await tyMerge(snapshot,fastEnd);
+     var mergeStart=Date.now();var quick=await tyMerge(snapshot,fastEnd);stats.mergeMs=Date.now()-mergeStart;
      if(quick.length){
        for(var stop of cancel)stop();
-       await full;report(snapshot,'fast');return quick;
+       if(!hard)await full;report(snapshot,'fast');return quick;
      }
+   }
+   if(hard){
+     for(var stop of cancel)stop();
+     report(snapshot,'deadline-empty');return [];
    }
  }
  await full;

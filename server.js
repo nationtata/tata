@@ -86,13 +86,13 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
- if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,mode:"izlelan-only"}));
- if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,mode:"izlelan-only",providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0)}))},null,2));
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,mode:"izlelan-deadline"}));
+ if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,mode:"izlelan-deadline",providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0)}))},null,2));
  // Short long-poll responses avoid one lengthy HTTP request. Tokens are
  // ephemeral and point only to an already running search, never a media URL.
- const poll=/^\/api\/([456])\/poll\/([a-f0-9]{48})\.json$/.exec(route);
+ const poll=/^\/api\/([4567])\/poll\/([a-f0-9]{48})\.json$/.exec(route);
  if(poll){
    const entry=tickets.get(poll[2]);
    if(!entry||entry.until<Date.now())return send(404,'{"streams":[]}');
@@ -102,7 +102,7 @@ function handler(req,res,resolve=lookup){
    async function pollResult(){
      let timer;
      if(!entry.done){
-       try{await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,poll[1]==='6'?3200:poll[1]==='5'?1250:2200)})])}finally{if(timer)clearTimeout(timer)}
+       try{await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,(poll[1]==='6'||poll[1]==='7')?3200:poll[1]==='5'?1250:2200)})])}finally{if(timer)clearTimeout(timer)}
      }
      if(entry.reply)return send(200,JSON.stringify(entry.reply));
      if(entry.done){
@@ -119,9 +119,10 @@ function handler(req,res,resolve=lookup){
    return;
  }
  async function initialResult(entry,token,ver){
-   if(ver==='6'){
+   if(ver==='6'||ver==='7'){
+     const hard=ver==='7'&&entry.type!=='channel';
      let timer;
-     try{if(!entry.done)await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,9000)})])}finally{if(timer)clearTimeout(timer)}
+     try{if(!entry.done)await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,hard?Math.max(1,9000-(Date.now()-entry.start)):9000)})])}finally{if(timer)clearTimeout(timer)}
      if(entry.reply)return send(200,JSON.stringify(entry.reply));
      if(entry.done&&!entry.error){
        const {stream,mix,stats}=entry.value||{};
@@ -129,11 +130,12 @@ function handler(req,res,resolve=lookup){
        console.log('lookup-first-response',entry.type,stream?'match':'empty',Date.now()-entry.start);
        return send(200,JSON.stringify(entry.reply));
      }
+     if(hard){console.log('lookup-deadline',entry.type,Date.now()-entry.start,entry.error?'worker-ended':'not-ready');return send(200,'{"streams":[]}')}
      if(entry.done&&entry.error)return send(502,'{"streams":[]}');
    }
    return send(ver!=='4'?200:202,JSON.stringify({ticket:token,pending:true}));
  }
- const search=/^\/api\/([456])\//.exec(route);
+ const search=/^\/api\/([4567])\//.exec(route);
  if(search){
    const args=parseRoute(route.replace('/api/'+search[1]+'/','/api/3/'));
    if(!args)return send(400,'{"streams":[]}');
@@ -165,8 +167,9 @@ function handler(req,res,resolve=lookup){
         const {providers,inventory,...summary}=stats;
         console.log('scan-poll',JSON.stringify({...summary,matchedProviders:providers?.filter(p=>p.outcome==='match').map(p=>p.id)}));
         if(inventory?.length)console.log('track-inventory',JSON.stringify(inventory).slice(0,5000));
+        if(providers?.length)console.log('provider-timing',JSON.stringify(providers.map(p=>({id:p.id,ms:p.ms,outcome:p.outcome,results:p.results}))));
        }
-     }).catch(()=>{entry.done=true;entry.error=true});
+     }).catch(()=>{entry.done=true;entry.error=true;console.log('lookup-worker-ended',entry.type,Date.now()-entry.start)});
      initialResult(entry,token,search[1]).catch(()=>send(502,'{\"streams\":[]}'));return;
    }catch(e){return send(e.message==='busy'?503:502,'{"streams":[]}')}
  }

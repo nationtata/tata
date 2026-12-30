@@ -1,6 +1,6 @@
-# Tek Yayın 0.6.5 (0.6.0 tabanı)
+# Tek Yayın 0.6.6 (0.6.0 tabanı)
 
-Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v65/manifest.json
+Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v66/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.
 Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin sonuçlarını değiştirmez.
 
@@ -11,8 +11,8 @@ Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin 
 - [Paket denetimi](https://tek-yayin-nationtata.onrender.com/providers.json)
 
 Render derlemesi 83 dosyayı SHA-256 ile doğrular ve modüllerin getStreams işlevlerini kontrol eder.
-Filmde 47, dizide 45 uygun İzlelan sağlayıcısı çağrılır. Anthology film/dizi taramasına katılmaz. Canlı TV modülü ve tüm paket kayıtları korunur. Bu karşılaştırma sürümünde 0.6.4 arama süreleri, ağ havuzları ve birleştirme kuralları değişmemiştir.
-Tüm uygun sağlayıcılar eşzamanlı başlatılır. Hedef: 6,2 saniye içinde dönen adayları 8,9 saniyeye kadar doğrulayıp birleştirmek. 0.6.0 seçim ve birleştirme kuralları korunur. Hızlı sonuç doğrulanamazsa ilk arama aynı iş üzerinden 22 saniyelik kapsamlı taramaya devam eder. Nuvio ilk HTTP çağrısında 9 saniyeye kadar bekler, gerekirse 200 durum kodlu sorgularla aynı işi takip eder. Hızlı sonuç sonraki aramalarda önbellekten aynen döner; geç sağlayıcılardan daha fazla parça alabileceği garanti edilmez. Tamamlanan sonuç en fazla on dakika önbellekte tutulur. Başarısız ve zaman aşımına uğrayan sağlayıcılar teşhis kaydında belirtilir. Bir modülün çağrılması başarılı sonuç vereceği anlamına gelmez.
+Filmde 47, dizide 45 uygun İzlelan sağlayıcısı çağrılır. Anthology film/dizi taramasına katılmaz. Canlı TV modülü ve tüm paket kayıtları korunur. Film ve dizi için mutlak 8,4 saniyelik iş süresi, 9 saniyelik sunucu cevap süresi uygulanır. Canlı TV bu değişikliğin dışındadır.
+Geçmiş başarılı İzlelan sağlayıcıları önce, kalanlar kısa aralıklarla başlatılır. Uygun kaynaklardan doğrulanmış ses, altyazı ve çözünürlük parçaları süre dolmadan toplanır. HLS child doğrulaması tamamlanan parçalar beklemeden envantere girer; yavaş parçaları beklemek zorunlu değildir. Film/dizi aramasında uzun tam tarama geri dönüşü kaldırılmıştır. Süre içinde oynatılabilir bir aday doğrulanmadıysa sonuç boş döner; eksik parçalar uydurulmaz. Sunucu soğuk başlangıcı, ağ ve cihaz gecikmeleri toplam kullanıcı süresini artırabilir. Hazır sonuç cache TTL kapsamında sabit kalır. Sağlayıcı süreleri ve ilk eşleşme/birleşim süreleri uygulama kayıtlarında tutulur.
 Sunucu IMDb kimliklerini Cinemeta ile TMDB kimliklerine dönüştürür.
 Sunucu sadece izinli içeriklerin oynatılması için kullanılmalıdır.
 

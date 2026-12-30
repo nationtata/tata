@@ -439,7 +439,7 @@ test('First search waits beyond old 23-poll limit; status-only bridge accepts pe
   if(url.includes('/poll/')){polls++;return {status:200,json:async()=>polls<=35?{ticket:token,pending:true}:{streams:[stream]}}}
   starts++;return {status:200,json:async()=>({ticket:token,pending:true})};
  }});
- vm.runInContext(code,c);
+ vm.runInContext(code,c);c.TY_API="https://tek.test/api/6/";
  const rows=await c.module.exports.getStreams('99','movie');
  assert.equal(rows.length,1);assert.equal(rows[0].url,stream.url);
  assert.equal(starts,1);assert.equal(polls,36);
@@ -455,7 +455,7 @@ test('First search recovers from temporary start and poll failures without a man
   starts++;if(starts===1)return {status:503,json:async()=>({})};
   return {status:200,json:async()=>({ticket:token,pending:true})};
  }});
- vm.runInContext(code,c);
+ vm.runInContext(code,c);c.TY_API="https://tek.test/api/6/";
  const rows=await c.module.exports.getStreams('99','tv',1,1);
  assert.equal(rows.length,1);assert.equal(rows[0].url,stream.url);
  assert.equal(starts,3);assert.equal(polls,3);
@@ -495,7 +495,7 @@ test('API 6 waits in first HTTP request, returns ready result without polling an
 });
 
 
-test('0.6.5 film and TV scan selects only matching İzlelan modules; live TV entry is preserved',()=>{
+test('0.6.6 film and TV scan selects only matching İzlelan modules; live TV entry is preserved',()=>{
  const {activeProviders}=require('./resolver');const registry=require('./registry.json');
  for(const [type,n] of [['movie',47],['tv',45]]){
   const active=activeProviders(registry,type);assert.equal(active.length,n);
@@ -503,4 +503,35 @@ test('0.6.5 film and TV scan selects only matching İzlelan modules; live TV ent
  }
  assert.deepEqual(activeProviders(registry,'channel').map(p=>p.id),['anthology_tv']);
  assert.equal(registry.length,83);
+});
+
+
+test('Hard deadline does not wait for a missing late provider',async()=>{
+ const c=iso();c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;
+ c.TY_HARD_DEADLINE=true;c.TY_FAST_SCAN_MS=20;c.TY_FAST_TOTAL_MS=50;c.TY_SCAN_MS=20;
+ c.TY_LIST=[{id:'slow',types:['movie'],source:'izlelan'}];c.tyRun=async()=>new Promise(()=>{});
+ const start=Date.now();const rows=await c.tyAll(['99','movie']);assert.equal(rows.length,0);assert.equal(c.TY_STATS.phase,'deadline-empty');assert(Date.now()-start<500);
+});
+test('Hard deadline uses verified tracks while incomplete picture, audio, and subtitle checks remain pending',async()=>{
+ const root='https://fixture.example/',vod='#EXTM3U\n#EXTINF:4,\nsynthetic.ts\n#EXT-X-ENDLIST';
+ const master=['#EXTM3U','#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="Original",URI="en.m3u8"','#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="tr",NAME="Turkish",URI="tr.m3u8"','#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="fr",NAME="French",URI="slow-fr.m3u8"','#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="tr",NAME="Turkish",URI="s.m3u8"','#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="tr",NAME="Slow",URI="slow-s.m3u8"',... [720,1080,2160].flatMap(h=>[`#EXT-X-STREAM-INF:BANDWIDTH=${h*1000},RESOLUTION=${Math.round(h*16/9)}x${h},AUDIO="a",SUBTITLES="s"`,h+'.m3u8'])].join('\n');
+ let saved;
+ const c=iso(async(url,opt)=>{
+  if(url.endsWith('/v1/mix')){saved=JSON.parse(opt.body);return {ok:true,json:async()=>({key:'a'.repeat(48)})}}
+  if(url.includes('slow-')||url.endsWith('/2160.m3u8'))return new Promise(()=>{});
+  return {ok:true,text:async()=>url.endsWith('/master.m3u8')?master:vod};
+ });
+ c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.TY_HARD_DEADLINE=true;c.TY_ORIGINAL_LANG='en';c.TY_VERIFY_CHILD=true;
+ const start=Date.now();const rows=await c.tyMerge([{url:root+'master.m3u8'}],start+1250);
+ assert.equal(rows.length,1);assert(saved);assert.deepEqual(saved.videos.map(v=>c.tyResolution(v)).sort((a,b)=>a-b),[720,1080]);assert.deepEqual(saved.audio.map(x=>x.lang).sort(),['en','tr']);assert.equal(saved.subtitles.length,1);assert(Date.now()-start<1500);
+});
+test('API 7 single HTTP response never reports a pending job after nine seconds',async t=>{
+ const {createLookup}=require('./resolver');const lookup=createLookup(async()=>new Promise(()=>{}));
+ const srv=http.createServer((req,res)=>handler(req,res,lookup));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
+ const start=Date.now();const response=await fetch('http://127.0.0.1:'+srv.address().port+'/api/7/movie/99.json');const result=await response.json();
+ assert.equal(response.status,200);assert.deepEqual(result,{streams:[]});assert(Date.now()-start<10000);
+});
+test('API 7 Nuvio wrapper makes one request and does not poll a slow provider job',async()=>{
+ let calls=0;const c=vm.createContext({module:{exports:{}},fetch:async()=>{calls++;return {status:200,json:async()=>({streams:[{url:'https://fixture.example/main.m3u8'}]})}}});
+ vm.runInContext(code,c);const result=await c.module.exports.getStreams('99','movie');assert.equal(result.length,1);assert.equal(calls,1);
 });

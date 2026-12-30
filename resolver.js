@@ -141,7 +141,7 @@ function activeProviders(list,type){
  if(type==='channel')return list.filter(p=>p.id==='anthology_tv');
  return list.filter(p=>p.source==='izlelan'&&p.types.includes(type));
 }
-async function resolveOne(args,state={},publish=()=>{}){
+async function resolveOne(args,state={},publish=()=>{},hardDeadline=0){
  const {engine,compose}=require('./server');
  const id=await mapId(args[0],args[1]);
  let mix=null,budget=1200;
@@ -190,6 +190,14 @@ async function resolveOne(args,state={},publish=()=>{}){
  {codeGeneration:{strings:false,wasm:false}});
  vm.runInContext(engine,ctx,{timeout:4500});
  ctx.TY_SCAN=true;ctx.TY_FAST_SCAN_MS=6200;ctx.TY_FAST_TOTAL_MS=8900;ctx.TY_ORIGIN='https://local.example';
+ if(hardDeadline&&args[1]!=='channel'){
+   const remaining=hardDeadline-Date.now();
+   if(remaining<400)return {stream:null,mix:null,stats:{phase:'metadata-deadline'}};
+   ctx.TY_HARD_DEADLINE=true;
+   ctx.TY_FAST_TOTAL_MS=remaining;
+   ctx.TY_FAST_SCAN_MS=Math.max(1,Math.min(7100,remaining-1250));
+   ctx.TY_SCAN_MS=ctx.TY_FAST_SCAN_MS;
+ }
  ctx.TY_VERIFY_CHILD=args[1]!=='channel';
  state.pin=()=>{};
  const checked=new Map(),running=new Set(),attempted=new Set();
@@ -197,7 +205,7 @@ async function resolveOne(args,state={},publish=()=>{}){
  function pump(){
    const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.tyCompare(a,b));
    for(const candidate of options){
-     if(running.size>=8)break;
+     if(running.size>=(hardDeadline?16:8))break;
      const k=candidate.url+'|'+ctx.tyHeaderKey(candidate);
      if(attempted.has(k))continue;
      attempted.add(k);running.add(k);
@@ -231,16 +239,18 @@ async function resolveOne(args,state={},publish=()=>{}){
 if(require.main===module){
  const state={};
  process.on('message',args=>{
-   if(Array.isArray(args)){
-     resolveOne(args,state,value=>process.send({kind:'progress',value})).then(value=>process.send({kind:'result',value},()=>process.exit(0))).catch(()=>process.exit(1));
+   if(Array.isArray(args)||Array.isArray(args?.args)){
+     const input=Array.isArray(args)?args:args.args;
+     resolveOne(input,state,value=>process.send({kind:'progress',value}),args.hardDeadline||0).then(value=>process.send({kind:'result',value},()=>process.exit(0))).catch(()=>process.exit(1));
    }else if(typeof args?.pin==='string')state.pin?.(args.pin);
  });
 }
 function runChild(args,onProgress=()=>{}){
  return new Promise((resolve,reject)=>{
+  const hardDeadline=args[1]==='channel'?0:Date.now()+8400;
   const proc=fork(__filename,[],{env:{NODE_ENV:'production'},silent:true,execArgv:['--max-old-space-size=128','--disable-proto=throw']});
   proc.stdout.resume();proc.stderr.resume();
-  const timer=setTimeout(()=>proc.kill('SIGKILL'),44000);
+  const timer=setTimeout(()=>proc.kill('SIGKILL'),hardDeadline?Math.max(1,hardDeadline-Date.now()+350):44000);
   proc.on('message',message=>{
     if(message.kind==='progress'){
       const value=message.value;
@@ -249,7 +259,7 @@ function runChild(args,onProgress=()=>{}){
   });
   proc.once('error',e=>{clearTimeout(timer);reject(e)});
   proc.once('exit',()=>{clearTimeout(timer);reject(Error('worker'))});
-  proc.send(args);
+  proc.send({args,hardDeadline});
  });
 }
 function cacheTTL(value,now=Date.now()){
