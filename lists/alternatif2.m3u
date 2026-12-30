@@ -259,11 +259,6 @@ https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2F
 
 
 -
-#EXTINF:-1 tvg-name="NATIONAL GEOGRAPHIC" group-title="Belgesel",NATIONAL GEOGRAPHIC
-
-
-
--
 #EXTINF:-1 tvg-name="BBC EARTH" group-title="Belgesel",BBC EARTH
 
 
@@ -279,11 +274,6 @@ https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2F
 
 
 -
-#EXTINF:-1 tvg-name="DISCOVERY CHANNEL" group-title="Belgesel",DISCOVERY CHANNEL
-
-
-
--
 #EXTINF:-1 tvg-name="DMAX" group-title="Belgesel",DMAX
 
 
@@ -295,11 +285,6 @@ https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2F
 
 -
 #EXTINF:-1 tvg-name="CARTOON NETWORK" group-title="Çocuk",CARTOON NETWORK
-
-
-
--
-#EXTINF:-1 tvg-name="NICKELODEON" group-title="Çocuk",NICKELODEON
 
 
 
