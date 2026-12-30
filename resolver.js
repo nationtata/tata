@@ -15,8 +15,8 @@ function web(s){
  return u;
 }
 // Pool public HTTPS connections, and revalidate every redirect destination.
-const agent=new https.Agent({keepAlive:true,maxSockets:6,maxTotalSockets:32,maxFreeSockets:8,timeout:12000});
-const playlistAgent=new https.Agent({keepAlive:true,maxSockets:5,maxTotalSockets:16,maxFreeSockets:6,timeout:10000});
+const agent=new https.Agent({keepAlive:true,maxSockets:8,maxTotalSockets:64,maxFreeSockets:12,timeout:12000});
+const playlistAgent=new https.Agent({keepAlive:true,maxSockets:6,maxTotalSockets:32,maxFreeSockets:8,timeout:10000});
 const dnsMemo=new Map();
 async function publicIP(host){
  const hit=dnsMemo.get(host);
@@ -183,7 +183,7 @@ async function resolveOne(args,state={},publish=()=>{}){
  },fetch:network,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout,clearTimeout,console:{log(){},warn(){},error(){}}},
  {codeGeneration:{strings:false,wasm:false}});
  vm.runInContext(engine,ctx,{timeout:4500});
- ctx.TY_SCAN=true;ctx.TY_ORIGIN='https://local.example';
+ ctx.TY_SCAN=true;ctx.TY_FAST_SCAN_MS=6200;ctx.TY_FAST_TOTAL_MS=8900;ctx.TY_ORIGIN='https://local.example';
  ctx.TY_VERIFY_CHILD=args[1]!=='channel';
  state.pin=()=>{};
  const checked=new Map(),running=new Set(),attempted=new Set();

@@ -360,6 +360,18 @@ test('Movie profile: separate sources provide 720/1080/2160, exactly two audio l
  assert.equal(saved.audio.length,2);assert.deepEqual(saved.audio.map(a=>a.lang).sort(),['en','tr']);
  assert.equal(saved.subtitles.length,2);assert(saved.subtitles.every(a=>a.lang==='tr'));
  const master=compose(saved);assert.match(master,/NAME="Orijinal \(İngilizce\)"/);assert.match(master,/NAME="Türkçe Dublaj"/);
+ // Exercise fast collection with independent audio/quality/subtitle sources,
+ // including a slower provider which must not stall the ready profile.
+ c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;
+ c.TY_FAST_SCAN_MS=60;c.TY_FAST_TOTAL_MS=260;c.TY_SCAN_MS=600;
+ const x=make('x',[720,1080],['en','tr'],['tr','tr']);
+ const y=make('y',[2160],['en'],['tr','tr','tr']);
+ c.TY_LIST=[{id:'x',types:['movie'],source:'anthology'},{id:'y',types:['movie'],source:'izlelan'},{id:'slow',types:['movie'],source:'izlelan'}];
+ const attempted=[];c.tyRun=async p=>{attempted.push(p.id);return p.id==='x'?[x]:p.id==='y'?[y]:new Promise(()=>{})};
+ const quick=await c.tyAll(['99','movie']);
+ assert.equal(quick.length,1);assert.equal(c.TY_STATS.phase,'fast');assert.equal(c.TY_STATS.attempted,3);assert.equal(attempted.length,3);
+ assert.deepEqual([...new Set(saved.videos.map(v=>c.tyResolution(v)))].sort((a,b)=>a-b),[720,1080,2160]);
+ assert.deepEqual(saved.audio.map(a=>a.lang).sort(),['en','tr']);assert.equal(saved.subtitles.length,5);
 });
 test('Hybrid profile: explicit in-band original 2160p and separate 720/1080 dual-language tracks',async()=>{
  const root='https://fixture.example/',vod='#EXTM3U\n#EXTINF:4,\ncolor1.ts\n#EXTINF:4,\ncolor2.ts\n#EXT-X-ENDLIST';
@@ -461,4 +473,23 @@ test('HTTP 200 polling joins the same job, waits for completion, and returns a w
  const poll=fetch(root+'/api/5/poll/'+first.ticket+'.json');finish();
  const result=await (await poll).json();assert.equal(result.streams[0].url,stream.url);
  const cached=await (await fetch(url)).json();assert.equal(cached.pending,undefined);assert.equal(cached.streams[0].url,stream.url);assert.equal(starts,1);
+});
+
+
+test('Slow source still returns in the original search when fast snapshot is empty',async()=>{
+ const c=iso(async()=>({ok:true,text:async()=> '#EXTM3U\n#EXTINF:4,\nfixture.ts\n#EXT-X-ENDLIST'}));
+ c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;c.TY_VERIFY_CHILD=true;
+ c.TY_FAST_SCAN_MS=10;c.TY_FAST_TOTAL_MS=25;c.TY_SCAN_MS=200;
+ c.TY_LIST=[{id:'slow',types:['movie'],source:'anthology'}];
+ let attempted=0;c.tyRun=async()=>{attempted++;await new Promise(r=>setTimeout(r,45));return [{url:'https://fixture.example/late.m3u8',quality:'720p'}]};
+ const rows=await c.tyAll(['99','movie']);assert.equal(rows.length,1);assert.equal(c.TY_STATS.phase,'full-fallback');assert.equal(attempted,1);
+});
+test('API 6 waits in first HTTP request, returns ready result without polling and caches it',async t=>{
+ const {createLookup}=require('./resolver');let starts=0;
+ const stream={url:'https://fixture.example/first.m3u8',title:'Tek Yayın',subtitles:[]};
+ const lookup=createLookup(async()=>{starts++;await new Promise(r=>setTimeout(r,60));return {stream,stats:{phase:'fast'}}});
+ const srv=http.createServer((req,res)=>handler(req,res,lookup));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
+ const url='http://127.0.0.1:'+srv.address().port+'/api/6/movie/99.json';
+ const result=await(await fetch(url)).json();assert.equal(result.pending,undefined);assert.equal(result.streams[0].url,stream.url);
+ const again=await(await fetch(url)).json();assert.equal(again.streams[0].url,stream.url);assert.equal(starts,1);
 });

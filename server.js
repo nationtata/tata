@@ -85,13 +85,13 @@ function handler(req,res,resolve=lookup){
    res.end(content);
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json')return send(200,JSON.stringify(manifest));
- if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json')return send(200,JSON.stringify(manifest));
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
  // Short long-poll responses avoid one lengthy HTTP request. Tokens are
  // ephemeral and point only to an already running search, never a media URL.
- const poll=/^\/api\/([45])\/poll\/([a-f0-9]{48})\.json$/.exec(route);
+ const poll=/^\/api\/([456])\/poll\/([a-f0-9]{48})\.json$/.exec(route);
  if(poll){
    const entry=tickets.get(poll[2]);
    if(!entry||entry.until<Date.now())return send(404,'{"streams":[]}');
@@ -101,7 +101,7 @@ function handler(req,res,resolve=lookup){
    async function pollResult(){
      let timer;
      if(!entry.done){
-       try{await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,poll[1]==='5'?1250:2200)})])}finally{if(timer)clearTimeout(timer)}
+       try{await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,poll[1]==='6'?3200:poll[1]==='5'?1250:2200)})])}finally{if(timer)clearTimeout(timer)}
      }
      if(entry.reply)return send(200,JSON.stringify(entry.reply));
      if(entry.done){
@@ -112,12 +112,27 @@ function handler(req,res,resolve=lookup){
        console.log('lookup-poll',entry.type,stream?'match':'empty',Date.now()-entry.start,'polls',entry.polls);
        return send(200,JSON.stringify(entry.reply));
      }
-     return send(poll[1]==='5'?200:202,JSON.stringify({ticket:poll[2],pending:true}));
+     return send(poll[1]!=='4'?200:202,JSON.stringify({ticket:poll[2],pending:true}));
    }
    pollResult().catch(()=>send(502,'{"streams":[]}'));
    return;
  }
- const search=/^\/api\/([45])\//.exec(route);
+ async function initialResult(entry,token,ver){
+   if(ver==='6'){
+     let timer;
+     try{if(!entry.done)await Promise.race([entry.job.final.catch(()=>{}),new Promise(r=>{timer=setTimeout(r,9000)})])}finally{if(timer)clearTimeout(timer)}
+     if(entry.reply)return send(200,JSON.stringify(entry.reply));
+     if(entry.done&&!entry.error){
+       const {stream,mix,stats}=entry.value||{};
+       entry.reply={streams:stream?[renderedStream(stream,mix)]:[],scan:stats||undefined};
+       console.log('lookup-first-response',entry.type,stream?'match':'empty',Date.now()-entry.start);
+       return send(200,JSON.stringify(entry.reply));
+     }
+     if(entry.done&&entry.error)return send(502,'{"streams":[]}');
+   }
+   return send(ver!=='4'?200:202,JSON.stringify({ticket:token,pending:true}));
+ }
+ const search=/^\/api\/([456])\//.exec(route);
  if(search){
    const args=parseRoute(route.replace('/api/'+search[1]+'/','/api/3/'));
    if(!args)return send(400,'{"streams":[]}');
@@ -134,7 +149,7 @@ function handler(req,res,resolve=lookup){
       const old=tickets.get(existing);
       console.log('lookup-resume',args[1]);
       if(old.reply)return send(200,JSON.stringify(old.reply));
-      return send(search[1]==='5'?200:202,JSON.stringify({ticket:existing,pending:true}));
+      initialResult(old,existing,search[1]).catch(()=>send(502,'{\"streams\":[]}'));return;
      }
      const token=crypto.randomBytes(24).toString('hex');
      if(tickets.size>=256)tickets.delete(tickets.keys().next().value);
@@ -151,7 +166,7 @@ function handler(req,res,resolve=lookup){
         if(inventory?.length)console.log('track-inventory',JSON.stringify(inventory).slice(0,5000));
        }
      }).catch(()=>{entry.done=true;entry.error=true});
-     return send(search[1]==='5'?200:202,JSON.stringify({ticket:token,pending:true}));
+     initialResult(entry,token,search[1]).catch(()=>send(502,'{\"streams\":[]}'));return;
    }catch(e){return send(e.message==='busy'?503:502,'{"streams":[]}')}
  }
  if(route.startsWith('/api/3/')){

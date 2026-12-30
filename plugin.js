@@ -653,30 +653,54 @@ async function tyAll(args){
  var items=tyOrder(args[1]),rows=[],start=Date.now();
  TY_GLOBAL.TY_BASE_ORDER=items;
  var wait=TY_GLOBAL.TY_SCAN_MS||22000;
+ var fast=Number(TY_GLOBAL.TY_FAST_SCAN_MS)||0,fastEnd=start+(Number(TY_GLOBAL.TY_FAST_TOTAL_MS)||9000);
  var stats={eligible:items.length,attempted:0,matched:0,empty:0,timeouts:0,errors:0,anthology:0,izlelan:0};
- var perProvider=[];
+ var perProvider=[],cancel=new Set();
+ function report(snapshot,phase){
+   stats.ms=Date.now()-start;
+   stats.urls=new Set(snapshot.map(x=>x.url)).size;
+   stats.hls=new Set(snapshot.filter(tyHls).map(x=>x.url)).size;
+   stats.providers=perProvider;
+   stats.phase=phase;stats.collected=rows.length;stats.mergeCandidates=snapshot.length;
+   TY_GLOBAL.TY_STATS=stats;TY_GLOBAL.TY_ROWS=snapshot;
+ }
  async function collect(p){
    var active=true,timer,controller=typeof AbortController==='function'?new AbortController():null;
    var info={id:p.id,source:p.source,ms:0,results:0,outcome:'empty'};
    stats.attempted++;
-   var begun=Date.now();
+   var begun=Date.now(),stop;
    try{
     var job=tyRun(p,args,()=>active,controller?.signal);
     var result=typeof setTimeout==='undefined'?await job:await Promise.race([job,new Promise(resolve=>{
-     timer=setTimeout(()=>resolve(null),Math.max(1,start+wait-Date.now()));
+     stop=()=>{active=false;controller?.abort();resolve(null)};cancel.add(stop);
+     timer=setTimeout(stop,Math.max(1,start+wait-Date.now()));
     })]);
     if(!result){stats.timeouts++;info.outcome='timeout'}
     else if(result.length){stats.matched++;stats[p.source]++;info.outcome='match';info.results=result.length;for(var item of result)rows.push(item);if(typeof TY_GLOBAL.TY_PROGRESS==='function')TY_GLOBAL.TY_PROGRESS(rows)}
     else stats.empty++;
    }catch(e){stats.errors++;info.outcome='error'}
-   finally{active=false;if(timer)clearTimeout(timer);controller?.abort();info.ms=Date.now()-begun;perProvider.push(info)}
+   finally{active=false;if(timer)clearTimeout(timer);cancel.delete(stop);controller?.abort();info.ms=Date.now()-begun;perProvider.push(info)}
  }
- await Promise.all(items.map(async(p,i)=>{if(i>=12&&typeof setTimeout==='function')await new Promise(r=>setTimeout(r,250+Math.floor((i-12)/12)*150));return collect(p)}));
- stats.ms=Date.now()-start;
- stats.urls=new Set(rows.map(x=>x.url)).size;
- stats.hls=new Set(rows.filter(tyHls).map(x=>x.url)).size;
- stats.providers=perProvider;
- TY_GLOBAL.TY_STATS=stats;
- TY_GLOBAL.TY_ROWS=rows;
- return tyMerge(rows,Date.now()+7500);
+ // Attempt every eligible provider immediately in the fast path. The server's
+ // existing bounded HTTPS pools still control actual network concurrency.
+ var full=Promise.all(items.map(async(p,i)=>{if(!fast&&i>=12&&typeof setTimeout==='function')await new Promise(r=>setTimeout(r,250+Math.floor((i-12)/12)*150));return collect(p)}));
+ if(fast>0&&typeof setTimeout==='function'){
+   var timer;
+   try{await Promise.race([full,new Promise(r=>{timer=setTimeout(r,fast)})])}finally{if(timer)clearTimeout(timer)}
+   // A real, verified result only: merge all candidates collected so far using
+   // the unchanged 0.6.0 scoring, track alignment and child-playlist checks.
+   // Slow providers are not an additional filter. If the snapshot cannot be
+   // played, keep the original collection job alive and try the full window.
+   var snapshot=rows.slice();
+   if(snapshot.length&&Date.now()<fastEnd){
+     var quick=await tyMerge(snapshot,fastEnd);
+     if(quick.length){
+       for(var stop of cancel)stop();
+       await full;report(snapshot,'fast');return quick;
+     }
+   }
+ }
+ await full;
+ var snapshot=rows.slice();report(snapshot,fast?'full-fallback':'full');
+ return tyMerge(snapshot,Date.now()+7500);
 }

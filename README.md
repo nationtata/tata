@@ -1,6 +1,6 @@
-# Tek Yayın 0.6.3 (0.6.0 tabanı)
+# Tek Yayın 0.6.4 (0.6.0 tabanı)
 
-Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v63/manifest.json
+Tek Nuvio JavaScript plugin kurulumu: https://tek-yayin-nationtata.onrender.com/v64/manifest.json
 Android, TV ve telefon için JavaScript plugin çalıştırabilen Nuvio sürümü gerekir.
 Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin sonuçlarını değiştirmez.
 
@@ -12,7 +12,7 @@ Her arama en fazla bir yayın döndürür. Katalog oluşturmaz ve başka plugin 
 
 Render derlemesi 83 dosyayı SHA-256 ile doğrular ve modüllerin getStreams işlevlerini kontrol eder.
 Filmde 79, dizide 77 uygun sağlayıcının tamamı çağrılır. Canlı TV modülü kanal kimliği için ayrıdır.
-Tüm uygun sağlayıcılar aynı 22 saniyelik arama penceresini kullanır; public HTTPS bağlantıları havuzlanır. Nuvio 200 durum kodlu kısa durum sorgularıyla aynı taramayı takip eder; kaybolan cevap yeniden aynı işe bağlanır. Sonuç önbellekte hazırsa ilk istekte doğrudan döner. Yeni sürüm yalnızca arama protokolünü değiştirir, 0.6.0 sağlayıcı toplama ve birleştirme motoru aynen korunur. Tarama ve uyumlu birleşim tamamlanana kadar ilk arama bekler; geçici kısmi sonuç yayımlanmaz. Tamamlanan sonuç en fazla on dakika önbellekte tutulur. Başarısız ve zaman aşımına uğrayan sağlayıcılar teşhis kaydında belirtilir. Bir modülün çağrılması başarılı sonuç vereceği anlamına gelmez.
+Tüm uygun sağlayıcılar eşzamanlı başlatılır. Hedef: 6,2 saniye içinde dönen adayları 8,9 saniyeye kadar doğrulayıp birleştirmek. 0.6.0 seçim ve birleştirme kuralları korunur. Hızlı sonuç doğrulanamazsa ilk arama aynı iş üzerinden 22 saniyelik kapsamlı taramaya devam eder. Nuvio ilk HTTP çağrısında 9 saniyeye kadar bekler, gerekirse 200 durum kodlu sorgularla aynı işi takip eder. Hızlı sonuç sonraki aramalarda önbellekten aynen döner; geç sağlayıcılardan daha fazla parça alabileceği garanti edilmez. Tamamlanan sonuç en fazla on dakika önbellekte tutulur. Başarısız ve zaman aşımına uğrayan sağlayıcılar teşhis kaydında belirtilir. Bir modülün çağrılması başarılı sonuç vereceği anlamına gelmez.
 Sunucu IMDb kimliklerini Cinemeta ile TMDB kimliklerine dönüştürür.
 Sunucu sadece izinli içeriklerin oynatılması için kullanılmalıdır.
 
