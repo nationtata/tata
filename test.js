@@ -178,7 +178,7 @@ test('All eligible providers run even after first result; same-source variants a
  });
  const fixture={},called=[];
  const playlist='#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXT-X-ENDLIST';
- c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;
+ c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.TY_ORIGINAL_LANG='en';
  for(const p of c.TY_LIST){
   c.TY_PACKED[p.id]=(module)=>{module.exports.getStreams=async()=>{
     called.push(p.id);
@@ -359,7 +359,7 @@ test('Polling client waits for a complete profile, not early partial result',asy
  const r=await ctx.module.exports.getStreams('99','movie');
  assert.equal(r.length,1);assert.notEqual(r[0].url,source.url);assert.equal(started,1);
  const master=await (await fetch(base+new URL(r[0].url).pathname)).text();
- assert.match(master,/3840x2160/);assert.match(master,/1280x720/);assert.match(master,/NAME="Türkçe Dublaj"/);assert.match(master,/NAME="Orijinal \(İngilizce\)"/);assert.match(master,/TYPE=SUBTITLES/);
+  assert.match(master,/3840x2160/);assert.match(master,/1280x720/);assert.match(master,/NAME="Dublaj"/);assert.match(master,/NAME="Orijinal"/);assert.match(master,/TYPE=SUBTITLES/);
  const again=await ctx.module.exports.getStreams('99','movie');
  assert.equal(again[0].url,r[0].url);
  const second=await (await fetch(base+new URL(again[0].url).pathname)).text();
@@ -376,8 +376,8 @@ test('Multiple native groups preserve their own tracks and canonical names',()=>
  assert.equal(p.videos.length,3);assert.equal(p.nativeGroups.audio.length,2);
  assert.equal(p.audio.length,2);assert.equal(p.subtitles.length,4);
  assert(!body.includes('/360.m3u8'));assert(!body.includes('stereo'));assert(!body.includes('LANGUAGE="fr"'));
- assert.equal((body.match(/NAME="Türkçe Dublaj"/g)||[]).length,2);
- assert.equal((body.match(/NAME="Orijinal \(İngilizce\)"/g)||[]).length,2);
+ assert.equal((body.match(/NAME="Dublaj"/g)||[]).length,2);
+ assert.equal((body.match(/NAME="Orijinal"/g)||[]).length,2);
  assert.match(body,/RESOLUTION=1920x2160[^\n]+AUDIO="a1",SUBTITLES="s1"/);
  const noDub2160=c.tyNativeProfile({s:{url:root+'master.m3u8'},master:true,video,audio:audio.filter(a=>a.group!=='b'||a.lang==='en'),subtitles,captions:[]});
  assert.equal(noDub2160.videos.length,2);assert(!compose(noDub2160).includes('1920x2160'));
@@ -386,7 +386,7 @@ test('Explicit Korean muxed metadata can label original in-band audio; unknown r
  const c=iso();c.TY_ORIGINAL_LANG='ko';
  const g={s:{url:'https://fixture.example/media.m3u8',audioLanguage:'ko'},master:false,video:[{url:'https://fixture.example/media.m3u8',res:'1280x720'}],audio:[],subtitles:[],captions:[]};
  const p=c.tyNativeProfile(g);
- assert.match(compose(p),/NAME="Orijinal \(Korece\)"/);assert.equal(p.audio[0].inband,true);assert(!compose(p).includes('URI='));
+ assert.match(compose(p),/NAME="Orijinal"/);assert.equal(p.audio[0].inband,true);assert(!compose(p).includes('URI='));
  assert.equal(c.tyNativeProfile({...g,s:{url:g.s.url}}),null);
  const known={s:g.s,video:g.video,audioTracks:[{lang:'ko'}],subtitles:1};
  const higherUnknown={s:{url:g.s.url},video:[{res:'1920x1080'}],audioTracks:[],subtitles:1};
@@ -400,7 +400,7 @@ test('Failed rendition and failed dub are excluded from verified master',async()
  c.TY_VERIFY_CHILD=true;c.TY_ORIGINAL_LANG='en';
  const g=await c.tyProbeHls({url:'https://fixture.example/master.m3u8'});
  assert.equal(g.video.length,1);assert.equal(g.audio.length,1);
- const p=c.tyNativeProfile(g);assert(!compose(p).includes('Türkçe Dublaj'));assert(!compose(p).includes('1920x1080'));
+ const p=c.tyNativeProfile(g);assert(!compose(p).includes('Dublaj'));assert(!compose(p).includes('1920x1080'));
 });
 
 test('Movie profile: separate sources provide 720/1080/2160, exactly two audio languages and Turkish alternatives',async()=>{
@@ -427,7 +427,7 @@ test('Movie profile: separate sources provide 720/1080/2160, exactly two audio l
  assert(saved);assert.deepEqual([...new Set(saved.videos.map(v=>c.tyResolution(v)))].sort((a,b)=>a-b),[720,1080,2160]);
  assert.equal(saved.audio.length,2);assert.deepEqual(saved.audio.map(a=>a.lang).sort(),['en','tr']);
  assert.equal(saved.subtitles.length,2);assert(saved.subtitles.every(a=>a.lang==='tr'));
- const master=compose(saved);assert.match(master,/NAME="Orijinal \(İngilizce\)"/);assert.match(master,/NAME="Türkçe Dublaj"/);
+ const master=compose(saved);assert.match(master,/NAME="Orijinal"/);assert.match(master,/NAME="Dublaj"/);
  // Exercise fast collection with independent audio/quality/subtitle sources,
  // including a slower provider which must not stall the ready profile.
  c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;
