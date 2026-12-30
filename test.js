@@ -91,8 +91,10 @@ test('Render: verify and prepare bundled modules',{skip:process.env.RENDER!=='tr
  await pack.prepare();
  const packed=pack.getPack();
  assert.equal(packed.ids.length,83);
+ const nativeCode=require('./server').buildLocalCode(packed);
+ for(const id of packed.ids)assert(nativeCode.includes('TY_PACKED['+JSON.stringify(id)+']'));
  const ctx=iso();
- vm.runInContext(packed.js,ctx);
+ vm.runInContext(packed.js,ctx);ctx.TY_LOCAL=true;ctx.TMDB_API_KEY='fixture-local-only';
  for(const id of packed.ids){
   const p=ctx.TY_LIST.find(p=>p.id===id);
   assert.equal(typeof ctx.tyLoad(p,''),'function');
@@ -563,4 +565,80 @@ test('Full first scan preserves both provider inventories and merges compatible 
  assert(progress.every(batch=>batch.every(url=>!url.includes('bad.example'))));
  assert(mix);assert.equal(mix.videos.length,2);assert.equal(mix.audio.length,2);
  assert(rows[0].subtitles.every(s=>!s.url.includes('bad.example')));
+});
+
+test('0.7 device-native plugin passes the original identity to both providers and composes all compatible tracks on its first call',async()=>{
+ const {localCode}=require('./server');
+ const fixture={},calls=[],posts=[];let lookupCalls=0;
+ const c=vm.createContext({module:{exports:{}},URL,URLSearchParams,console,AbortController,setTimeout,clearTimeout,
+  TMDB_API_KEY:'fixture-local-key',SCRAPER_SETTINGS:{private:'fixture-do-not-copy'},
+  fetch:async(url,opts)=>{
+   if(url.includes('/api/5/')){lookupCalls++;throw Error('Must not do server lookup')}
+   if(url.endsWith('/v1/mix')){
+    const payload=JSON.parse(opts.body);posts.push(payload);compose(payload);
+    assert(!opts.body.includes('fixture-local-key'));assert(!opts.body.includes('fixture-do-not-copy'));
+    return {ok:true,json:async()=>({key:'a'.repeat(48)})};
+   }
+   assert(url in fixture,url);
+   return {ok:true,status:200,url,headers:{get:()=> 'application/vnd.apple.mpegurl'},text:async()=>fixture[url]};
+  }
+ });
+ vm.runInContext(localCode,c);
+ c.TY_SCAN_MS=1000;
+ const media='#EXTM3U\n#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXT-X-ENDLIST';
+ const items=[];
+ for(const [id,source,lang,res] of [['a','izlelan','en','1920x1080'],['b','anthology','tr','1280x720']]){
+  const root='https://'+id+'.example/';
+  items.push({id,source,types:['tv']});
+  const row={url:root+'master.m3u8',quality:res.split('x')[1]+'p',originalLanguage:'en',imdbId:'tt33333333',season:1,episode:1,mediaType:'tv',
+   subtitles:[{url:root+'tr.vtt',language:'tr'},{url:root+'other.vtt',language:'en'}]};
+  c.TY_PACKED[id]=(m,e,g)=>{
+   assert.equal(g.SCRAPER_ID,id);assert.equal(g.TMDB_API_KEY,'fixture-local-key');assert.equal(Object.keys(g.SCRAPER_SETTINGS).length,0);
+   m.exports.getStreams=async(...args)=>{calls.push(args);return [row]};
+  };
+  fixture[row.url]='#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="'+lang+'",NAME="'+lang+'",URI="audio.m3u8"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="tr",NAME="Turkish",URI="embedded.m3u8"\n#EXT-X-STREAM-INF:RESOLUTION='+res+',BANDWIDTH=950000,AUDIO="a",SUBTITLES="s"\nv.m3u8';
+  fixture[root+'audio.m3u8']=fixture[root+'v.m3u8']=fixture[root+'embedded.m3u8']=media;
+ }
+ items.push({id:'wrong',source:'izlelan',types:['tv']});
+ c.TY_PACKED.wrong=m=>{m.exports.getStreams=async()=>[{url:'https://wrong.example/other.m3u8',imdbId:'tt99999999',season:1,episode:1,mediaType:'tv'}]};
+ c.TY_LIST=items;
+ const rows=await c.module.exports.getStreams('tt33333333','tv',1,1);
+ assert.equal(rows.length,1);assert.equal(lookupCalls,0);assert.equal(calls.length,2);
+ for(const args of calls)assert.deepEqual(args,['tt33333333','tv',1,1]);
+ assert(posts.length);const final=posts.at(-1);
+ assert.deepEqual([...new Set(final.videos.map(x=>x.res))].sort(),['1280x720','1920x1080']);
+ assert.deepEqual([...new Set(final.audio.map(a=>a.lang))].sort(),['en','tr']);
+ assert.equal(final.subtitles.length,2);assert.equal(rows[0].subtitles.length,2);
+ assert(rows[0].subtitles.every(s=>s.language==='tr'));assert(!JSON.stringify(final).includes('wrong.example'));
+ assert.equal(rows[0].title,'Tek Yayın');assert.equal(rows[0].quality,undefined);
+});
+
+test('0.7 manifest and bounded metadata composer are available without changing old manifest',async t=>{
+ const srv=http.createServer((req,res)=>handler(req,res,async()=>{throw Error('No provider search expected')}));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
+ const root='http://127.0.0.1:'+srv.address().port;
+ const old=await (await fetch(root+'/v62/manifest.json')).json();
+ const m=await (await fetch(root+'/v70/manifest.json')).json();
+ assert.equal(old.version,'0.6.2');assert.equal(m.version,'0.7.0');
+ const js=await (await fetch(root+'/v70/'+m.scrapers[0].filename)).text();
+ assert(js.includes('Tek Yayın 0.7.0'));assert(js.includes('"kuma"'));assert(js.includes('"anthology_plus"'));
+ const payload={videos:[{url:'https://fixture.example/v.m3u8',res:'1920x1080'}],audio:[],subtitles:[]};
+ const post=obj=>fetch(root+'/v1/mix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
+ const r=await post(payload);assert.equal(r.status,200);
+ const key=(await r.json()).key;
+ const pl=await (await fetch(root+'/v1/play/'+key+'.m3u8')).text();
+ assert.match(pl,/1920x1080/);assert.equal((await post({videos:[{url:'https://localhost/private.m3u8'}],audio:[]})).status,400);
+ assert.equal((await fetch(root+'/v1/mix',{method:'POST',headers:{'Content-Type':'application/json'},body:' '.repeat(160001)})).status,413);
+});
+
+test('0.7 direct Turkish subtitle advertised by HLS is preserved as a selectable external file',async()=>{
+ const root='https://fixture.example/';
+ const c=iso(async(url,opt)=>{
+   if(url.endsWith('/v1/mix'))return {ok:true,json:async()=>({key:'b'.repeat(48)})};
+   if(url.endsWith('/master.m3u8'))return {ok:true,text:async()=> '#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="tr",NAME="Turkish",URI="tr.vtt"\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=1280x720,SUBTITLES="s"\nv.m3u8'};
+   if(url.endsWith('/v.m3u8'))return {ok:true,text:async()=> '#EXTM3U\n#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXT-X-ENDLIST'};
+   assert.fail('Raw subtitle is not parsed as media playlist: '+url);
+ });
+ c.TY_LOCAL=true;c.TY_VERIFY_CHILD=true;c.TY_ORIGINAL_LANG='en';
+ const result=await c.tyMerge([{url:root+'master.m3u8',audioLanguage:'en'}],Infinity);
+ assert.equal(result.length,1);assert.equal(result[0].subtitles[0].url,root+'tr.vtt');
 });

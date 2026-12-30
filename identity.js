@@ -18,6 +18,11 @@ function createIdentity(args,mappedId=args[0]){
   let u;try{u=new URL(url)}catch{return}
   if(u.hostname!=='api.themoviedb.org')return;
   const p=u.pathname.split('/').filter(Boolean);
+  if(p[0]==='3'&&p[1]==='find'&&imdb(p[2])===target.imdb&&target.imdb&&u.searchParams.get('external_source')==='imdb_id'){
+   const hits=target.type==='tv'?body?.tv_results:body?.movie_results;
+   if(!target.tmdb&&Array.isArray(hits)&&hits.length===1&&number(hits[0]?.id))target.tmdb=number(hits[0].id);
+   return;
+  }
   if(p[0]!=='3'||p[1]!==target.type||number(p[2])!==target.tmdb)return;
   if(p.length===3&&number(body?.id)!==target.tmdb||body?.id!=null&&number(body.id)!==target.tmdb)return;
   if(p.length===3||p[3]==='external_ids'){

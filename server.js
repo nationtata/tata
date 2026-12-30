@@ -4,13 +4,24 @@ const registry=require('./registry.json'),manifest=require('./manifest.json');
 const template=fs.readFileSync(__dirname+'/plugin.js','utf8');
 const origin=process.env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:'+(process.env.PORT||10000);
 const pack=require('./bundle').getPack();
+const localManifest=require('./manifest-local.json');
 const code=fs.readFileSync(__dirname+'/client.js','utf8').replace('__ORIGIN__',origin);
 const {parseRoute,createLookup}=require('./resolver');
 const lookup=createLookup();
-const engine=template.replace('/*PACKED*/',()=>pack.js).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
+const buildEngine=packed=>template.replace('/*PACKED*/',()=>packed.js).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
+const engine=buildEngine(pack);
+// Bundle immutable upstream code directly into the experimental plugin. The
+// Nuvio runtime executes it, not the Render resolver.
+const buildLocalCode=(packed=pack)=>[
+ 'var TY_LEGACY_CHANNEL=(function(){var module={exports:{}};var globalThis={};\n'+code+'\n;return module.exports.getStreams;})();',
+ 'var TY_LOCAL_IDENTITY=(function(){var module={exports:{}};\n'+fs.readFileSync(__dirname+'/identity.js','utf8')+'\n;return module.exports.createIdentity;})();',
+ buildEngine(packed),fs.readFileSync(__dirname+'/local-client.js','utf8')
+].join('\n');
+const localCode=buildLocalCode();
 const counts={anthology:registry.filter(x=>x.source==='anthology').length,izlelan:registry.filter(x=>x.source==='izlelan').length};
 const mixKeys=new WeakMap(),jobTickets=new WeakMap();
 const memory=new Map(),tickets=new Map();
+let composeWindow=0,composeCalls=0;
 function mediaURL(s){
   if(typeof s!=='string'||s.length>4096||/[\s"\\<>\u0000-\u001f]/.test(s))throw Error();
   const u=new URL(s);
@@ -84,10 +95,38 @@ function handler(req,res,resolve=lookup){
    res.writeHead(status,{'Content-Type':ct,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
    res.end(content);
  }
+ // Compose metadata only. No external request, proxy, or media download.
+ if(route==='/v1/mix'&&req.method==='POST'){
+   const now=Date.now();if(now-composeWindow>=60000){composeWindow=now;composeCalls=0}
+   if(++composeCalls>100)return send(429,'{}');
+   if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return send(415,'{}');
+   if(+req.headers['content-length']>160000)return send(413,'{}');
+   let bytes=0,chunks=[],ended=false;
+   req.on('data',part=>{
+     if(ended)return;
+     bytes+=part.length;
+     if(bytes>160000){ended=true;chunks=[];return send(413,'{}')}
+     chunks.push(part);
+   });
+   req.on('end',()=>{
+     if(ended)return;
+     try{
+       const obj=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+       const playlist=compose(obj),key=crypto.randomBytes(24).toString('hex');
+       if(memory.size>=512)memory.delete(memory.keys().next().value);
+       memory.set(key,{playlist,until:Date.now()+14400000});
+       send(200,JSON.stringify({key}));
+     }catch{return send(400,'{}')}
+   });
+   req.on('error',()=>{if(!res.headersSent)send(400,'{}')});
+   return;
+ }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
+ if(route==='/v70/manifest.json')return send(200,JSON.stringify(localManifest));
+ if(route==='/v70/providers/tekyayin-070.js')return send(200,localCode,'application/javascript; charset=utf-8');
  if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v61/manifest.json'||route==='/v62/manifest.json')return send(200,JSON.stringify(manifest));
  if(/^\/(?:v(?:[345]|51|52|53|54|55|60|61|62)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|61|62))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
- if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length}));
+ if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,localVersion:localManifest.version,...counts,packed:pack.ids.length}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,providers:registry.map(p=>({source:p.source,id:p.id,name:p.name,version:p.version,types:p.types,packed:pack.ids.includes(p.id)}))},null,2));
  // Short long-poll responses avoid one lengthy HTTP request. Tokens are
  // ephemeral and point only to an already running search, never a media URL.
@@ -187,4 +226,4 @@ if(require.main===module){
   setInterval(()=>{for(const [k,v] of memory)if(v.until<Date.now())memory.delete(k);for(const [k,v] of tickets)if(v.until<Date.now())tickets.delete(k)},60000).unref();
   http.createServer(handler).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Tek Yayın',manifest.version,counts));
 }
-module.exports={handler,compose,code,engine};
+module.exports={handler,compose,code,engine,localCode,buildLocalCode};

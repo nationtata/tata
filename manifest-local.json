@@ -1,0 +1,27 @@
+{
+  "name": "Tek Yayın (Cihaz İçi)",
+  "version": "0.7.0",
+  "author": "nationtata",
+  "description": "İzlelan ve Anthology sağlayıcıları Nuvio çalışma ortamında çalışır; deneysel birleşim.",
+  "scrapers": [
+    {
+      "id": "tek_yayin_nationtata_local",
+      "name": "Tek Yayın",
+      "version": "0.7.0",
+      "filename": "providers/tekyayin-070.js",
+      "supportedTypes": [
+        "movie",
+        "tv",
+        "series",
+        "channel"
+      ],
+      "enabled": true,
+      "formats": [
+        "hls",
+        "m3u8",
+        "mp4",
+        "mkv"
+      ]
+    }
+  ]
+}

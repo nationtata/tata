@@ -41,3 +41,8 @@ Bu yerel paketleme aracı Render'da uzaktaki sağlayıcılara otomatik uygulanma
 Node.js 22 veya üzeri. npm install sonrasında node -e "require('./bundle').prepare()" ve npm test, ardından npm start.
 Render derlemesi node --test test.js ile hazırlığı da yapar.
 Otomatik testler üretilmiş HLS listeleri ile tüm uygun modüllerin çağrılmasını, birleştirme, giriş doğrulama ve API davranışını denetler.
+
+## Deneysel 0.7.0 cihaz içi eklenti
+
+Kurulum: https://tek-yayin-nationtata.onrender.com/v70/manifest.json
+Eski 0.6.2 bağlantısı ve sunucu arama sistemi ayrı tutulur. Deneysel eklenti 83 modülü paketler ve Nuvio'nun verdiği içerik kimliği/tür/sezon/bölümü aynen kullanarak yerel ortamda çalıştırır. Nuvio'nun başka bir kurulu eklentinin sonuçlarını okumaya yarayan bir arayüzü bulunmadığından, bu sürüm aynı modülleri yeniden çağırır; diğer eklentinin kullanıcıya özel ayarlarını okuyamaz. Render yalnızca uyumlu HLS rendisyonlarının manifestini oluşturur; cihaz içi TMDB anahtarı ve sağlayıcı ayarları Render'a gönderilmez. Fiziksel olarak MKV/MP4 içine gömülü ses/altyazıları ayrı dosyalara çıkarmak desteklenmez. Cihaz testleri gerekli.
