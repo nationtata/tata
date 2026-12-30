@@ -15,8 +15,8 @@ function web(s){
  return u;
 }
 // Pool public HTTPS connections, and revalidate every redirect destination.
-const agent=new https.Agent({keepAlive:true,maxSockets:8,maxTotalSockets:48,maxFreeSockets:8,timeout:12000});
-const playlistAgent=new https.Agent({keepAlive:true,maxSockets:6,maxTotalSockets:24,maxFreeSockets:6,timeout:10000});
+const agent=new https.Agent({keepAlive:true,maxSockets:6,maxTotalSockets:32,maxFreeSockets:8,timeout:12000});
+const playlistAgent=new https.Agent({keepAlive:true,maxSockets:5,maxTotalSockets:16,maxFreeSockets:6,timeout:10000});
 const dnsMemo=new Map();
 async function publicIP(host){
  const hit=dnsMemo.get(host);
@@ -138,7 +138,6 @@ function normalize(s){
 async function resolveOne(args,state={},publish=()=>{}){
  const {engine,compose}=require('./server');
  const id=await mapId(args[0],args[1]);
- const identity=require('./identity').createIdentity(args,id);
  let mix=null,budget=1200;
  let originalLanguage='';
  const memo=new Map();
@@ -154,13 +153,7 @@ async function resolveOne(args,state={},publish=()=>{}){
    if(moduleURLs.has(url))throw Error('not bundled');
    const signal=opts?.tyProviderSignal;
    if(signal?.aborted)throw Error('deadline');
-   if(opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET'){
-    const response=await abortable(safeFetch(url,opts),signal);
-    if(opts?.tyProviderId&&args[1]!=='channel'&&String(opts.method||'GET').toUpperCase()==='POST'){
-      try{const b=Buffer.from(await response.clone().arrayBuffer());identity.record(opts.tyProviderId,url,response.url||url,b,response.status,typeof opts.body==='string'?opts.body:undefined)}catch{}
-    }
-    return response;
-   }
+   if(opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return abortable(safeFetch(url,opts),signal);
    const key=JSON.stringify([url,[...new Headers(opts?.headers||{}).entries()],!!opts?.tyPlaylist,opts?.redirect||'follow']);
    if(!memo.has(key)){
      memo.set(key,safeFetch(url,opts).then(async r=>{
@@ -171,7 +164,6 @@ async function resolveOne(args,state={},publish=()=>{}){
      }).catch(e=>{memo.delete(key);throw e}));
    }
    const {b,status,headers,url:href}=await abortable(memo.get(key),signal);
-   if(opts?.tyProviderId&&args[1]!=='channel')identity.record(opts.tyProviderId,url,href,b,status);
    // Learn the title's original language only from metadata already requested by providers.
    try{
      const u=new URL(href);
@@ -193,7 +185,6 @@ async function resolveOne(args,state={},publish=()=>{}){
  vm.runInContext(engine,ctx,{timeout:4500});
  ctx.TY_SCAN=true;ctx.TY_ORIGIN='https://local.example';
  ctx.TY_VERIFY_CHILD=args[1]!=='channel';
- if(args[1]!=='channel'){ctx.TY_IDENTITY_CHECK=(provider,s)=>identity.verify(provider,s);ctx.TY_IDENTITY_PRECHECK=(provider,s)=>identity.accepts(provider,s);}
  state.pin=()=>{};
  const checked=new Map(),running=new Set(),attempted=new Set();
  let latestRows=[];
@@ -226,8 +217,6 @@ async function resolveOne(args,state={},publish=()=>{}){
    stats.manifests=ctx.TY_HLS_PROBED;
    stats.inventory=ctx.TY_INVENTORY||[];
    stats.merged=ctx.TY_MIX_STATS;
-   stats.coverage=ctx.TY_COVERAGE||null;
-   stats.identity=identity.stats;
    stats.subtitles=stream?.subtitles?.length||0;
    stats.selectedProvider=ctx.TY_SELECTED_PROVIDER||null;
  }

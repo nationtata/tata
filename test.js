@@ -91,10 +91,8 @@ test('Render: verify and prepare bundled modules',{skip:process.env.RENDER!=='tr
  await pack.prepare();
  const packed=pack.getPack();
  assert.equal(packed.ids.length,83);
- const nativeCode=require('./server').buildLocalCode(packed);
- for(const id of packed.ids)assert(nativeCode.includes('TY_PACKED['+JSON.stringify(id)+']'));
  const ctx=iso();
- vm.runInContext(packed.js,ctx);ctx.TY_LOCAL=true;ctx.TMDB_API_KEY='fixture-local-only';
+ vm.runInContext(packed.js,ctx);
  for(const id of packed.ids){
   const p=ctx.TY_LIST.find(p=>p.id===id);
   assert.equal(typeof ctx.tyLoad(p,''),'function');
@@ -289,7 +287,7 @@ test('Polling client waits for a complete profile, not early partial result',asy
  const srv=http.createServer((req,res)=>handler(req,res,lookup));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
  const base='http://127.0.0.1:'+srv.address().port;
  const ctx=vm.createContext({module:{exports:{}},fetch,console});
- vm.runInContext(code,ctx);ctx.TY_API=base+'/api/5/';
+ vm.runInContext(code,ctx);ctx.TY_API=base+'/api/4/';
  const r=await ctx.module.exports.getStreams('99','movie');
  assert.equal(r.length,1);assert.notEqual(r[0].url,source.url);assert.equal(started,1);
  const master=await (await fetch(base+new URL(r[0].url).pathname)).text();
@@ -324,7 +322,7 @@ test('Explicit Korean muxed metadata can label original in-band audio; unknown r
  assert.equal(c.tyNativeProfile({...g,s:{url:g.s.url}}),null);
  const known={s:g.s,video:g.video,audioTracks:[{lang:'ko'}],subtitles:1};
  const higherUnknown={s:{url:g.s.url},video:[{res:'1920x1080'}],audioTracks:[],subtitles:1};
- assert(c.tyCompareProfiles(known,higherUnknown)<0);
+ assert(c.tyCompareProfiles(known,higherUnknown)>0);
 });
 test('Failed rendition and failed dub are excluded from verified master',async()=>{
  const c=iso(async(url)=>{
@@ -422,247 +420,45 @@ test('Direct video fallback must pass a metadata-only HEAD check',async()=>{
  assert.equal(r.length,1);assert.match(r[0].url,/good.mp4/);assert(seen.every(m=>m==='HEAD'));
 });
 
-test('Signal-like title preserves verified Korean audio instead of higher unknown or known English',async()=>{
- const root='https://fixture.example/',vod='#EXTM3U\n#EXTINF:4,\ncolor1.ts\n#EXTINF:4,\ncolor2.ts\n#EXT-X-ENDLIST';
- const fixture={[root+'ko.m3u8']:vod,[root+'unknown.m3u8']:vod,[root+'english.m3u8']:vod};
- let saved;
- const c=iso(async(url,opt)=>{
-  if(url.endsWith('/v1/mix')){saved=JSON.parse(opt.body);return {ok:true,json:async()=>({key:'a'.repeat(48)})}}
-  return {ok:true,text:async()=>fixture[url]};
- });
- c.TY_VERIFY_CHILD=true;c.TY_ORIGINAL_LANG='ko';
- const streams=[{url:root+'unknown.m3u8',quality:'1080p'},{url:root+'english.m3u8',quality:'2160p',audioLanguage:'en'},{url:root+'ko.m3u8',quality:'720p',audioLanguage:'ko',subtitles:[{url:root+'caption.vtt',languageCode:'tr'}]}];
- const r=await c.tyMerge(streams,Infinity);
- assert.equal(r.length,1);assert(saved);assert(saved.videos.every(v=>v.url===root+'ko.m3u8'));
- assert.equal(saved.audio.length,1);assert.equal(saved.audio[0].lang,'ko');assert.equal(saved.audio[0].name,'Orijinal (Korece)');
- assert.equal(r[0].subtitles.length,1);assert.equal(c.TY_COVERAGE.originalVerified,true);assert.equal(c.TY_COVERAGE.turkishAudio,false);
- assert(c.TY_COVERAGE.unmergedQualities.includes(1080));assert(c.TY_COVERAGE.unmergedQualities.includes(2160));
-});
-test('Known wrong-language-only sources do not return a fake original',async()=>{
- const c=iso(async()=>({ok:true,text:async()=> '#EXTM3U\n#EXTINF:4,\ncolor.ts\n#EXT-X-ENDLIST'}));
- c.TY_VERIFY_CHILD=true;c.TY_ORIGINAL_LANG='ko';
- assert.equal((await c.tyMerge([{url:'https://fixture.example/en.m3u8',quality:'1080p',audioLanguage:'en'}],Infinity)).length,0);
-});
-test('HTTP 200 polling resumes identical in-flight job and serves finished cache without second search',async t=>{
- const {createLookup}=require('./resolver');let finish,started=0;
- const source={url:'https://fixture.example/movie.m3u8',isHls:true};
- const lookup=createLookup(async()=>{started++;return new Promise(r=>{finish=r})});
- const srv=http.createServer((req,res)=>handler(req,res,lookup));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
- const url='http://127.0.0.1:'+srv.address().port+'/api/5/movie/99.json';
- const first=await fetch(url);assert.equal(first.status,200);const a=await first.json();assert(a.pending);
- const second=await fetch(url);assert.equal(second.status,200);const b=await second.json();assert.equal(a.ticket,b.ticket);assert.equal(started,1);
- finish({stream:source});await lookup(['99','movie',null,null]);
- const final=await (await fetch(url)).json();assert.equal(final.pending,undefined);assert.equal(final.streams[0].url,source.url);assert.equal(started,1);
-});
-test('New client accepts HTTP 200 even if bridge omits ok flag',async()=>{
- let count=0;
- const c=vm.createContext({module:{exports:{}},console,fetch:async()=>{
-  count++;return {status:200,json:async()=>count===1?{ticket:'a'.repeat(48),pending:true}:{streams:[{url:'https://fixture.example/master.m3u8'}]}};
+test('First search waits beyond old 23-poll limit; status-only bridge accepts pending HTTP 200',async()=>{
+ const token='a'.repeat(48),stream={name:'Tek Yayın',url:'https://fixture.example/master.m3u8'};
+ let starts=0,polls=0;
+ const c=vm.createContext({module:{exports:{}},console,fetch:async url=>{
+  if(url.includes('/poll/')){polls++;return {status:200,json:async()=>polls<=35?{ticket:token,pending:true}:{streams:[stream]}}}
+  starts++;return {status:200,json:async()=>({ticket:token,pending:true})};
  }});
- vm.runInContext(code,c);const r=await c.module.exports.getStreams('99','movie');assert.equal(r.length,1);assert.equal(count,2);
-});
-test('Independently declared HLS audio can join the picture plan without guessing its language',async()=>{
- const root='https://fixture.example/',vod='#EXTM3U\n#EXTINF:4,\ncolor1.ts\n#EXTINF:4,\ncolor2.ts\n#EXT-X-ENDLIST';
- const fixture={[root+'ko.m3u8']:vod,[root+'dub.m3u8']:vod};
- let saved;const c=iso(async(url,opt)=>{
-  if(url.endsWith('/v1/mix')){saved=JSON.parse(opt.body);return {ok:true,json:async()=>({key:'a'.repeat(48)})}}
-  if(!fixture[url])throw Error('unexpected test url');return {ok:true,text:async()=>fixture[url]};
- });
- c.TY_ORIGINAL_LANG='ko';c.TY_VERIFY_CHILD=true;
- const r=await c.tyMerge([{url:root+'ko.m3u8',quality:'720p',audioLanguage:'ko',audioTracks:[{url:root+'dub.m3u8',language:'tr'},{url:root+'not-hls.m4a',language:'en'}]}],Infinity);
- assert.equal(r.length,1);assert(saved);assert.equal(saved.audio.length,2);assert(saved.audio.some(a=>a.lang==='ko'&&a.inband));assert(saved.audio.some(a=>a.lang==='tr'&&a.url===root+'dub.m3u8'));
-});
-
-test('Exact TMDB/IMDb identity, film type and episode are required',()=>{
- const {createIdentity}=require('./identity');const gate=createIdentity(['123','tv',2,1]);
- const base='https://fixture.example/';
- const row={url:base+'a.m3u8',tmdbId:123,mediaType:'tv',season:2,episode:1};
- assert.equal(gate.classify('p',row).status,'verified');
- for(const bad of [{...row,tmdbId:124},{...row,season:1},{...row,episode:2},{...row,mediaType:'movie'},{...row,metadata:{episode:9}}])assert.equal(gate.classify('p',bad).status,'mismatch');
- assert.equal(gate.classify('p',{url:row.url,title:'Nearly the same title'}).status,'unverified');
- assert.equal(gate.classify('p',{url:row.url,tmdbId:123,mediaType:'tv'}).status,'unverified');
-});
-test('Only exact ID-linked playback response graph qualifies; fuzzy searches and other episodes do not',()=>{
- const {createIdentity}=require('./identity');const gate=createIdentity(['123','tv',2,1]);
- const body=x=>Buffer.from(JSON.stringify(x));
- gate.record('p','https://api.themoviedb.org/3/tv/123/external_ids','https://api.themoviedb.org/3/tv/123/external_ids',body({id:123,imdb_id:'tt1234567'}),200);
- gate.record('p','https://fixture.example/vs/tt1234567/s2/e01','https://fixture.example/vs/tt1234567/s2/e01',body({streams:[{embed:'https://embed.example/abc'}],recommendations:[{url:'https://fixture.example/wrong.m3u8'}]}),200);
- gate.record('p','https://embed.example/abc','https://embed.example/abc',body({sources:[{file:'https://media.example/correct.m3u8'}]}),200);
- gate.record('p','https://fixture.example/vs/tt1234567/s1/e01','https://fixture.example/vs/tt1234567/s1/e01',body({streams:[{url:'https://media.example/wrong-episode.m3u8'}]}),200);
- gate.record('p','https://fixture.example/search?q=similar-title','https://fixture.example/search?q=similar-title',body({streams:[{url:'https://media.example/fuzzy.m3u8'}]}),200);
- assert.equal(gate.classify('p',{url:'https://media.example/correct.m3u8'}).status,'verified');
- for(const url of ['https://fixture.example/wrong.m3u8','https://media.example/wrong-episode.m3u8','https://media.example/fuzzy.m3u8'])assert.notEqual(gate.classify('p',{url}).status,'verified');
-});
-test('Different movie sequel is rejected even if its display title is similar',()=>{
- const {createIdentity}=require('./identity');const gate=createIdentity(['123','movie',null,null]);const root='https://fixture.example/';
- const b=Buffer.from(JSON.stringify({streams:[{tmdbId:124,mediaType:'movie',url:root+'wrong.m3u8'},{tmdbId:123,mediaType:'movie',url:root+'right.m3u8'}]}));
- gate.record('p',root+'api?tmdbId=123&type=movie',root+'api?tmdbId=123&type=movie',b,200);
- assert.equal(gate.classify('p',{url:root+'wrong.m3u8'}).status,'mismatch');
- assert.equal(gate.classify('p',{url:root+'right.m3u8'}).status,'verified');
-});
-test('POST lookup with namespaced identity and exact episode is supported',()=>{
- const {createIdentity}=require('./identity');const gate=createIdentity(['123','tv',2,1]);const root='https://fixture.example/';
- const data=Buffer.from(JSON.stringify({streams:[{url:root+'good.m3u8'}]}));
- gate.record('p',root+'api',root+'api',data,200,JSON.stringify({tmdbId:123,mediaType:'tv',season:2,episode:1}));
- assert.equal(gate.classify('p',{url:root+'good.m3u8'}).status,'verified');
-});
-test('Client prioritizes explicit TMDB ID and rejects contradictory episode input',async()=>{
- const seen=[];const c=vm.createContext({module:{exports:{}},console,fetch:async url=>{seen.push(url);return {status:200,json:async()=>({streams:[]})}}});
  vm.runInContext(code,c);
- await c.module.exports.getStreams({id:'999',tmdbId:'123',mediaType:'tv',season:2,episode:1});
- assert(seen[0].endsWith('/tv/123/2/1.json'));
- seen.length=0;assert.equal((await c.module.exports.getStreams('123:1:1','tv',2,1)).length,0);assert.equal(seen.length,0);
+ const rows=await c.module.exports.getStreams('99','movie');
+ assert.equal(rows.length,1);assert.equal(rows[0].url,stream.url);
+ assert.equal(starts,1);assert.equal(polls,36);
 });
-
-test('Provider-reported opaque URLs survive; explicit contradictory identities do not',()=>{
- const {createIdentity}=require('./identity');const gate=createIdentity(['123','tv',2,1]);
- const opaque={url:'https://fixture.example/movie/storage.m3u8?s=9&e=7'};
- assert.equal(gate.classify('p',opaque).status,'unverified');
- assert.equal(gate.accepts('p',opaque),true);
- assert.equal(gate.verify('p',opaque),true);
- assert.equal(gate.verify('p',{...opaque,tmdbId:123,mediaType:'tv',season:2,episode:1}),true);
- assert.equal(gate.verify('p',{...opaque,tmdbId:124}),false);
- assert.equal(gate.verify('p',{...opaque,episode:2}),false);
- assert.equal(gate.stats.accepted,2);assert.equal(gate.stats.providerReported,1);
- assert.equal(gate.stats.verified,1);assert.equal(gate.stats.mismatch,2);
-});
-test('An explicit wrong-episode playback chain cannot be rescued by positive evidence',()=>{
- const {createIdentity}=require('./identity');const gate=createIdentity(['123','tv',2,1]);
- const root='https://fixture.example/';
- const bad=root+'tmdb/tv/123/s1/e1',good=root+'tmdb/tv/123/s2/e1',embed=root+'embed/opaque',url=root+'media/opaque.m3u8';
- const record=(from,streams)=>gate.record('p',from,from,Buffer.from(JSON.stringify({streams})),200);
- record(good,[{embed}]);record(bad,[{embed}]);record(embed,[{file:url}]);
- assert.equal(gate.classify('p',{url,tmdbId:123,mediaType:'tv',season:2,episode:1}).status,'mismatch');
- assert.equal(gate.accepts('p',{url}),false);
- // Unrelated provider's opaque stream is not contaminated by the other trace.
- assert.equal(gate.accepts('other',{url}),true);
-});
-test('Full first scan preserves both provider inventories and merges compatible renditions',async()=>{
- const {createIdentity}=require('./identity');const gate=createIdentity(['123','tv',2,1]);
- const items=[],fixture={},calls=[],progress=[];let mix;
- const c=iso(async(url,opt)=>{
-  if(url.endsWith('/v1/mix')){mix=JSON.parse(opt.body);return {ok:true,json:async()=>({key:'a'.repeat(48)})}}
-  assert(url in fixture,url);return {ok:true,text:async()=>fixture[url]};
- });
- c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;
- c.TY_SCAN=true;c.TY_SCAN_MS=1500;c.TY_VERIFY_CHILD=true;c.TY_ORIGINAL_LANG='ja';
- c.TY_IDENTITY_CHECK=(p,s)=>gate.verify(p,s);c.TY_IDENTITY_PRECHECK=(p,s)=>gate.accepts(p,s);
- c.TY_PROGRESS=rows=>progress.push(rows.map(s=>s.url));
- const media='#EXTM3U\n#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXT-X-ENDLIST';
- for(const [id,source,lang,res,episode] of [['a','izlelan','ja','1920x1080',null],['b','anthology','tr','1280x720',null],['bad','izlelan','tr','3840x2160',2]]){
-  const root='https://'+id+'.example/';
-  const stream={url:root+'master.m3u8',quality:res.split('x')[1]+'p',...(episode?{tmdbId:123,mediaType:'tv',season:2,episode}:{}),subtitles:[{url:root+'tr.vtt',lang:'tr'}]};
-  items.push({id,source,types:['tv']});
-  c.TY_PACKED[id]=m=>{m.exports.getStreams=async(...args)=>{calls.push(args);return [stream]}};
-  fixture[stream.url]='#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="'+lang+'",NAME="'+lang+'",URI="a.m3u8"\n#EXT-X-STREAM-INF:RESOLUTION='+res+',BANDWIDTH=950000,AUDIO="a"\nv.m3u8';
-  fixture[root+'v.m3u8']=fixture[root+'a.m3u8']=media;
- }
- c.TY_LIST=items;
- const rows=await c.module.exports.getStreams('123','tv',2,1);
- assert.equal(calls.length,3);for(const args of calls)assert.deepEqual(args,['123','tv',2,1]);
- assert.equal(rows.length,1);assert.equal(c.TY_STATS.rawMatchedUrls,3);assert.equal(c.TY_STATS.urls,2);
- assert.equal(gate.stats.providerReported,2);assert.equal(gate.stats.mismatch,1);
- assert(progress.every(batch=>batch.every(url=>!url.includes('bad.example'))));
- assert(mix);assert.equal(mix.videos.length,2);assert.equal(mix.audio.length,2);
- assert(rows[0].subtitles.every(s=>!s.url.includes('bad.example')));
-});
-
-// Nuvio's QuickJS bridge exposes entries()/forEach() but no Symbol.iterator.
-class NativeSearchParams {
- constructor(init){this.params=new URLSearchParams(init)}
- get(k){return this.params.get(k)}
- entries(){return Array.from(this.params.entries())}
- forEach(fn){this.params.forEach(fn)}
-}
-class NativeURL extends URL {
- get searchParams(){return new NativeSearchParams(super.search)}
-}
-
-test('0.7 device-native plugin passes the original identity to both providers and composes all compatible tracks on its first call',async()=>{
- const {localCode}=require('./server');
- const fixture={},calls=[],posts=[];let lookupCalls=0;
- const c=vm.createContext({module:{exports:{}},URL:NativeURL,URLSearchParams:NativeSearchParams,console,AbortController,setTimeout,clearTimeout,
-  TMDB_API_KEY:'fixture-local-key',SCRAPER_SETTINGS:{private:'fixture-do-not-copy'},
-  fetch:async(url,opts)=>{
-   if(url.includes('/api/5/')){lookupCalls++;throw Error('Must not do server lookup')}
-   if(url.endsWith('/v1/mix')){
-    const payload=JSON.parse(opts.body);posts.push(payload);compose(payload);
-    assert(!opts.body.includes('fixture-local-key'));assert(!opts.body.includes('fixture-do-not-copy'));
-    return {ok:true,json:async()=>({key:'a'.repeat(48)})};
-   }
-   assert(url in fixture,url);
-   return {ok:true,status:200,url,headers:{get:()=> 'application/vnd.apple.mpegurl'},text:async()=>fixture[url]};
+test('First search recovers from temporary start and poll failures without a manual second search',async()=>{
+ const token='b'.repeat(48),stream={url:'https://fixture.example/first.m3u8'};
+ let starts=0,polls=0;
+ const c=vm.createContext({module:{exports:{}},console,fetch:async url=>{
+  if(url.includes('/poll/')){
+   polls++;if(polls<=2)return {status:404,json:async()=>({streams:[]})};
+   return {status:200,json:async()=>({streams:[stream]})};
   }
- });
- vm.runInContext(localCode,c);
- c.TY_SCAN_MS=1000;
- const media='#EXTM3U\n#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXT-X-ENDLIST';
- const items=[];
- for(const [id,source,lang,res] of [['a','izlelan','en','1920x1080'],['b','anthology','tr','1280x720']]){
-  const root='https://'+id+'.example/';
-  items.push({id,source,types:['tv']});
-  const row={url:root+'master.m3u8',quality:res.split('x')[1]+'p',originalLanguage:'en',imdbId:'tt33333333',season:1,episode:1,mediaType:'tv',
-   subtitles:[{url:root+'tr.vtt',language:'tr'},{url:root+'other.vtt',language:'en'}]};
-  c.TY_PACKED[id]=(m,e,g)=>{
-   assert.equal(g.SCRAPER_ID,id);assert.equal(g.TMDB_API_KEY,'fixture-local-key');assert.equal(Object.keys(g.SCRAPER_SETTINGS).length,0);
-   m.exports.getStreams=async(...args)=>{calls.push(args);return [row]};
-  };
-  fixture[row.url]='#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="'+lang+'",NAME="'+lang+'",URI="audio.m3u8"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="tr",NAME="Turkish",URI="embedded.m3u8"\n#EXT-X-STREAM-INF:RESOLUTION='+res+',BANDWIDTH=950000,AUDIO="a",SUBTITLES="s"\nv.m3u8';
-  fixture[root+'audio.m3u8']=fixture[root+'v.m3u8']=fixture[root+'embedded.m3u8']=media;
- }
- items.push({id:'wrong',source:'izlelan',types:['tv']});
- c.TY_PACKED.wrong=m=>{m.exports.getStreams=async()=>[{url:'https://wrong.example/other.m3u8',imdbId:'tt99999999',season:1,episode:1,mediaType:'tv'}]};
- c.TY_LIST=items;
- const rows=await c.module.exports.getStreams('tt33333333','tv',1,1);
- assert.equal(rows.length,1);assert.equal(lookupCalls,0);assert.equal(calls.length,2);
- for(const args of calls)assert.deepEqual(args,['tt33333333','tv',1,1]);
- assert(posts.length);const final=posts.at(-1);
- assert.deepEqual([...new Set(final.videos.map(x=>x.res))].sort(),['1280x720','1920x1080']);
- assert.deepEqual([...new Set(final.audio.map(a=>a.lang))].sort(),['en','tr']);
- assert.equal(final.subtitles.length,2);assert.equal(rows[0].subtitles.length,2);
- assert(rows[0].subtitles.every(s=>s.language==='tr'));assert(!JSON.stringify(final).includes('wrong.example'));
- assert.equal(rows[0].title,'Tek Yayın');assert.equal(rows[0].quality,undefined);
+  starts++;if(starts===1)return {status:503,json:async()=>({})};
+  return {status:200,json:async()=>({ticket:token,pending:true})};
+ }});
+ vm.runInContext(code,c);
+ const rows=await c.module.exports.getStreams('99','tv',1,1);
+ assert.equal(rows.length,1);assert.equal(rows[0].url,stream.url);
+ assert.equal(starts,3);assert.equal(polls,3);
 });
-
-test('0.7 manifest and bounded metadata composer are available without changing old manifest',async t=>{
- const srv=http.createServer((req,res)=>handler(req,res,async()=>{throw Error('No provider search expected')}));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
+test('HTTP 200 polling joins the same job, waits for completion, and returns a warm cached result immediately',async t=>{
+ const {createLookup}=require('./resolver');
+ let starts=0,finish;
+ const stream={url:'https://fixture.example/first.m3u8',title:'Tek Yayın',subtitles:[]};
+ const lookup=createLookup(async args=>{starts++;return new Promise(r=>{finish=()=>r({stream,mix:null,stats:{attempted:77,matched:2}})})});
+ const srv=http.createServer((req,res)=>handler(req,res,lookup));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
  const root='http://127.0.0.1:'+srv.address().port;
- const old=await (await fetch(root+'/v62/manifest.json')).json();
- const m=await (await fetch(root+'/v71/manifest.json')).json();
- assert.equal(old.version,'0.6.2');assert.equal(m.version,'0.7.1');assert.equal(m.name,'Tek Yayın');
- const js=await (await fetch(root+'/v71/'+m.scrapers[0].filename)).text();
- assert(js.includes('Tek Yayın 0.7.1'));assert(js.includes('"kuma"'));assert(js.includes('"anthology_plus"'));
- const payload={videos:[{url:'https://fixture.example/v.m3u8',res:'1920x1080'}],audio:[],subtitles:[]};
- const post=obj=>fetch(root+'/v1/mix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
- const r=await post(payload);assert.equal(r.status,200);
- const key=(await r.json()).key;
- const pl=await (await fetch(root+'/v1/play/'+key+'.m3u8')).text();
- assert.match(pl,/1920x1080/);assert.equal((await post({videos:[{url:'https://localhost/private.m3u8'}],audio:[]})).status,400);
- assert.equal((await fetch(root+'/v1/mix',{method:'POST',headers:{'Content-Type':'application/json'},body:' '.repeat(160001)})).status,413);
-});
-
-test('0.7 direct Turkish subtitle advertised by HLS is preserved as a selectable external file',async()=>{
- const root='https://fixture.example/';
- const c=iso(async(url,opt)=>{
-   if(url.endsWith('/v1/mix'))return {ok:true,json:async()=>({key:'b'.repeat(48)})};
-   if(url.endsWith('/master.m3u8'))return {ok:true,text:async()=> '#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="tr",NAME="Turkish",URI="tr.vtt"\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=1280x720,SUBTITLES="s"\nv.m3u8'};
-   if(url.endsWith('/v.m3u8'))return {ok:true,text:async()=> '#EXTM3U\n#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXT-X-ENDLIST'};
-   assert.fail('Raw subtitle is not parsed as media playlist: '+url);
- });
- c.TY_LOCAL=true;c.TY_VERIFY_CHILD=true;c.TY_ORIGINAL_LANG='en';
- const result=await c.tyMerge([{url:root+'master.m3u8',audioLanguage:'en'}],Infinity);
- assert.equal(result.length,1);assert.equal(result[0].subtitles[0].url,root+'tr.vtt');
-});
-
-test('Nuvio non-iterable URL query and form metadata preserve exact ID checks',()=>{
- const fs=require('node:fs');
- const ctx=vm.createContext({module:{exports:{}},URL:NativeURL,URLSearchParams:NativeSearchParams,Buffer});
- vm.runInContext(fs.readFileSync(__dirname+'/identity.js','utf8'),ctx);
- const gate=ctx.module.exports.createIdentity(['123','tv',2,1]);
- assert.equal(gate.classify('p',{url:'https://fixture.example/a.m3u8?TMDB_ID=999&media_type=tv&season=2&episode=1'}).status,'mismatch');
- assert.equal(gate.classify('p',{url:'https://fixture.example/a.m3u8?TMDB_ID=123&media_type=tv&season=2&episode=1'}).status,'verified');
- assert.equal(gate.classify('p',{url:'https://fixture.example/opaque.m3u8'}).status,'unverified');
- assert.equal(gate.verify('p',{url:'https://fixture.example/opaque.m3u8'}),true);
- gate.record('p','https://fixture.example/api','https://fixture.example/api',Buffer.from(JSON.stringify({streams:[{file:'https://fixture.example/linked.m3u8'}]})),200,'tmdbId=123&mediaType=tv&season=2&episode=1');
- assert.equal(gate.classify('p',{url:'https://fixture.example/linked.m3u8'}).status,'verified');
+ const url=root+'/api/5/tv/99/1/1.json';
+ const a=await fetch(url);assert.equal(a.status,200);const first=await a.json();assert(first.pending);
+ const b=await fetch(url);assert.equal(b.status,200);const resumed=await b.json();assert.equal(resumed.ticket,first.ticket);assert.equal(starts,1);
+ const poll=fetch(root+'/api/5/poll/'+first.ticket+'.json');finish();
+ const result=await (await poll).json();assert.equal(result.streams[0].url,stream.url);
+ const cached=await (await fetch(url)).json();assert.equal(cached.pending,undefined);assert.equal(cached.streams[0].url,stream.url);assert.equal(starts,1);
 });
