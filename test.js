@@ -76,6 +76,7 @@ test('One HLS, merged audio and subtitles, matching timelines only',async()=>{
   }
   assert(url in fixture,url);return {ok:true,text:async()=>fixture[url]};
  });
+ c.TY_ORIGINAL_LANG='en';
  c.TY_LIST=[];
  for(const [i,res,lang] of [[1,'1920x1080','tr'],[2,'1280x720','en'],[3,'640x360','de']]){
   const root='https://cdn'+i+'.example/';
