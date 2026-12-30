@@ -4,6 +4,8 @@
 
 Anime aramalarında İzlelan ve yalnızca dokuz Anthology Anime modülü aynı tarama bütçesinde eşzamanlı başlar. Normal film ve dizi aramalarında Anthology modülleri yüklenmez veya çağrılmaz. Anime modülleri Anthology `1.8.45` sürümünün commit `239c30a` kodundan SHA-256 ile pinlenmiştir. `Anthology+` genel motoru dışarıda bırakılmıştır; kaynak kodu anime dışı film sağlayıcılarını da çalıştırıyor. Çalışan anime modülleri: AnimeciX, AnimePraX, AniMOM, Anizium, Anizm, AsyaAnimeleri, DiziWatch, SeiCode ve SonAnime.
 
+Geri dönüş için Render ortamında `TY_ANTHOLOGY_ANIME=false` ayarı Anthology Anime modüllerini anime taramalarından çıkarır; ayar tanımsızsa entegrasyon açıktır.
+
 0.7.0'dan kalan teknik ve oynatıcı kısıtları aşağıda belgelenmiştir; bu sürüm bunları cihaz üzerinde kendiliğinden doğrulanmış saymaz.
 
 - Film/dizi istemcisi, 0.3.0 örneğindeki gibi bir GET isteğiyle API 10 üzerinden kesin sonucu bekler. İstemcide zamanlayıcı veya durum sorgusu yoktur; ortak sunucu işi ve başarılı sonuç önbelleği korunur.

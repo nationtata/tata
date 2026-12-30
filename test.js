@@ -28,6 +28,11 @@ test('Anthology Anime is excluded from normal searches and enabled for anime mov
  c.TY_ANIME=true;
  for(const type of ['movie','tv'])assert.equal(c.tyOrder(type).filter(p=>p.source==='anthology').length,9);
 });
+test('Anthology Anime can be disabled without changing İzlelan routing',()=>{
+ const {activeProviders}=require('./resolver'),registry=require('./registry.json');const previous=process.env.TY_ANTHOLOGY_ANIME;
+ try{process.env.TY_ANTHOLOGY_ANIME='false';for(const type of ['movie','tv']){const active=activeProviders(registry,type,true);assert(active.length>0);assert(active.every(p=>p.source==='izlelan'))}}
+ finally{if(previous===undefined)delete process.env.TY_ANTHOLOGY_ANIME;else process.env.TY_ANTHOLOGY_ANIME=previous}
+});
 test('Duplicate media and Turkish subtitles from both sources collapse into one profile',async()=>{
  const c=iso(async()=>({ok:true,headers:new Headers({'content-type':'video/mp4'})}));c.TY_VERIFY_CHILD=true;
  const subtitle={url:'https://fixture.example/tr.vtt',lang:'tr',name:'Türkçe'};

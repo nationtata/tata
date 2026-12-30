@@ -146,7 +146,8 @@ function normalize(s){
 // Retain the packed Anthology registry for rollback and the existing live-TV path.
 function activeProviders(list,type,anime=false){
  if(type==='channel')return list.filter(p=>p.id==='anthology_tv');
- return list.filter(p=>p.source==='izlelan'&&p.types.includes(type)||anime===true&&p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&p.anime===true&&p.types.includes(type));
+ const anthologyAnimeEnabled=process.env.TY_ANTHOLOGY_ANIME!=='false';
+ return list.filter(p=>p.source==='izlelan'&&p.types.includes(type)||anthologyAnimeEnabled&&anime===true&&p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&p.anime===true&&p.types.includes(type));
 }
 let compiledEngine,compiledAnthologySource,compiledAnthology,composeMix;
 const providerHistory=new Map();
@@ -265,7 +266,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  },fetch:network,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout:schedule,clearTimeout:unschedule,console:{log(){},warn(){},error(){}}},
  {codeGeneration:{strings:false,wasm:false}});
  function loadAnthology(){
-   if(anthologyLoaded||!compiledAnthologySource)return;
+   if(process.env.TY_ANTHOLOGY_ANIME==='false'||anthologyLoaded||!compiledAnthologySource)return;
    if(!compiledAnthology)compiledAnthology=new vm.Script(compiledAnthologySource,{filename:'tek-yayin-anthology-anime-1.8.45.js'});
    compiledAnthology.runInContext(ctx);anthologyLoaded=true;
  }
