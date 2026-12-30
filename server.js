@@ -122,8 +122,8 @@ function handler(req,res,resolve=lookup){
    return;
  }
  if(!['GET','HEAD'].includes(req.method))return send(405,'{}');
- if(route==='/v70/manifest.json')return send(200,JSON.stringify(localManifest));
- if(route==='/v70/providers/tekyayin-070.js')return send(200,localCode,'application/javascript; charset=utf-8');
+ if(route==='/v70/manifest.json'||route==='/v71/manifest.json')return send(200,JSON.stringify(localManifest));
+ if(route==='/v70/providers/tekyayin-070.js'||route==='/v70/providers/tekyayin-071.js'||route==='/v71/providers/tekyayin-071.js')return send(200,localCode,'application/javascript; charset=utf-8');
  if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v61/manifest.json'||route==='/v62/manifest.json')return send(200,JSON.stringify(manifest));
  if(/^\/(?:v(?:[345]|51|52|53|54|55|60|61|62)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|61|62))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,localVersion:localManifest.version,...counts,packed:pack.ids.length}));

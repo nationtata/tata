@@ -567,10 +567,21 @@ test('Full first scan preserves both provider inventories and merges compatible 
  assert(rows[0].subtitles.every(s=>!s.url.includes('bad.example')));
 });
 
+// Nuvio's QuickJS bridge exposes entries()/forEach() but no Symbol.iterator.
+class NativeSearchParams {
+ constructor(init){this.params=new URLSearchParams(init)}
+ get(k){return this.params.get(k)}
+ entries(){return Array.from(this.params.entries())}
+ forEach(fn){this.params.forEach(fn)}
+}
+class NativeURL extends URL {
+ get searchParams(){return new NativeSearchParams(super.search)}
+}
+
 test('0.7 device-native plugin passes the original identity to both providers and composes all compatible tracks on its first call',async()=>{
  const {localCode}=require('./server');
  const fixture={},calls=[],posts=[];let lookupCalls=0;
- const c=vm.createContext({module:{exports:{}},URL,URLSearchParams,console,AbortController,setTimeout,clearTimeout,
+ const c=vm.createContext({module:{exports:{}},URL:NativeURL,URLSearchParams:NativeSearchParams,console,AbortController,setTimeout,clearTimeout,
   TMDB_API_KEY:'fixture-local-key',SCRAPER_SETTINGS:{private:'fixture-do-not-copy'},
   fetch:async(url,opts)=>{
    if(url.includes('/api/5/')){lookupCalls++;throw Error('Must not do server lookup')}
@@ -617,10 +628,10 @@ test('0.7 manifest and bounded metadata composer are available without changing 
  const srv=http.createServer((req,res)=>handler(req,res,async()=>{throw Error('No provider search expected')}));await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>srv.close());
  const root='http://127.0.0.1:'+srv.address().port;
  const old=await (await fetch(root+'/v62/manifest.json')).json();
- const m=await (await fetch(root+'/v70/manifest.json')).json();
- assert.equal(old.version,'0.6.2');assert.equal(m.version,'0.7.0');
- const js=await (await fetch(root+'/v70/'+m.scrapers[0].filename)).text();
- assert(js.includes('Tek Yayın 0.7.0'));assert(js.includes('"kuma"'));assert(js.includes('"anthology_plus"'));
+ const m=await (await fetch(root+'/v71/manifest.json')).json();
+ assert.equal(old.version,'0.6.2');assert.equal(m.version,'0.7.1');assert.equal(m.name,'Tek Yayın');
+ const js=await (await fetch(root+'/v71/'+m.scrapers[0].filename)).text();
+ assert(js.includes('Tek Yayın 0.7.1'));assert(js.includes('"kuma"'));assert(js.includes('"anthology_plus"'));
  const payload={videos:[{url:'https://fixture.example/v.m3u8',res:'1920x1080'}],audio:[],subtitles:[]};
  const post=obj=>fetch(root+'/v1/mix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
  const r=await post(payload);assert.equal(r.status,200);
@@ -641,4 +652,17 @@ test('0.7 direct Turkish subtitle advertised by HLS is preserved as a selectable
  c.TY_LOCAL=true;c.TY_VERIFY_CHILD=true;c.TY_ORIGINAL_LANG='en';
  const result=await c.tyMerge([{url:root+'master.m3u8',audioLanguage:'en'}],Infinity);
  assert.equal(result.length,1);assert.equal(result[0].subtitles[0].url,root+'tr.vtt');
+});
+
+test('Nuvio non-iterable URL query and form metadata preserve exact ID checks',()=>{
+ const fs=require('node:fs');
+ const ctx=vm.createContext({module:{exports:{}},URL:NativeURL,URLSearchParams:NativeSearchParams,Buffer});
+ vm.runInContext(fs.readFileSync(__dirname+'/identity.js','utf8'),ctx);
+ const gate=ctx.module.exports.createIdentity(['123','tv',2,1]);
+ assert.equal(gate.classify('p',{url:'https://fixture.example/a.m3u8?TMDB_ID=999&media_type=tv&season=2&episode=1'}).status,'mismatch');
+ assert.equal(gate.classify('p',{url:'https://fixture.example/a.m3u8?TMDB_ID=123&media_type=tv&season=2&episode=1'}).status,'verified');
+ assert.equal(gate.classify('p',{url:'https://fixture.example/opaque.m3u8'}).status,'unverified');
+ assert.equal(gate.verify('p',{url:'https://fixture.example/opaque.m3u8'}),true);
+ gate.record('p','https://fixture.example/api','https://fixture.example/api',Buffer.from(JSON.stringify({streams:[{file:'https://fixture.example/linked.m3u8'}]})),200,'tmdbId=123&mediaType=tv&season=2&episode=1');
+ assert.equal(gate.classify('p',{url:'https://fixture.example/linked.m3u8'}).status,'verified');
 });

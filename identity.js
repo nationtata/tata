@@ -5,6 +5,16 @@
 const typeOf=v=>/^(tv|series|show|anime)$/i.test(String(v||''))?'tv':/^(movie|film)$/i.test(String(v||''))?'movie':'';
 const number=v=>/^\d+$/.test(String(v??''))?String(Number(v)):'';
 const imdb=v=>/^tt\d+$/i.test(String(v||''))?String(v).toLowerCase():'';
+// Nuvio's QuickJS URLSearchParams implements entries()/forEach(), not
+// Symbol.iterator. Do not spread it or pass it directly to fromEntries().
+function queryFields(params,lower=true){
+ const result=Object.create(null);
+ try{
+  if(typeof params?.forEach==='function')params.forEach((value,key)=>{result[lower?String(key).toLowerCase():String(key)]=String(value)});
+  else if(typeof params?.entries==='function')for(const [key,value] of Array.from(params.entries()))result[lower?String(key).toLowerCase():String(key)]=String(value);
+ }catch{}
+ return result;
+}
 const get=(obj,keys)=>{for(const k of keys)if(obj?.[k]!=null&&obj[k]!=='')return obj[k];return undefined};
 const cleanURL=(v,base)=>{
  try{const u=new URL(String(v),base);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}
@@ -54,7 +64,7 @@ function createIdentity(args,mappedId=args[0]){
   let u;try{u=new URL(raw)}catch{return {}}
   if(metadataHost(u.hostname))return {};
   let path;try{path=decodeURIComponent(u.pathname)}catch{path=u.pathname}
-  const f={};const q=Object.fromEntries([...u.searchParams].map(([k,v])=>[k.toLowerCase(),v]));
+  const f={};const q=queryFields(u.searchParams);
   f.tmdb=number(q.tmdb_id||q.tmdbid||q.tmdb);
   f.imdb=imdb(q.imdb_id||q.imdbid||q.imdb);
   f.type=typeOf(q.media_type||q.mediatype||q.type);
@@ -120,7 +130,7 @@ function createIdentity(args,mappedId=args[0]){
   let root=urlFields(from);
   if(requestBody&&typeof requestBody==='string'&&requestBody.length<=12000){
    try{
-    let payload;try{payload=JSON.parse(requestBody)}catch{payload=Object.fromEntries(new URLSearchParams(requestBody))}
+    let payload;try{payload=JSON.parse(requestBody)}catch{payload=queryFields(new URLSearchParams(requestBody),false)}
     if(payload&&typeof payload==='object')root=fields(payload,root);
    }catch{}
   }

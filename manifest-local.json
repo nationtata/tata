@@ -1,14 +1,14 @@
 {
-  "name": "Tek Yayın (Cihaz İçi)",
-  "version": "0.7.0",
+  "name": "Tek Yayın",
+  "version": "0.7.1",
   "author": "nationtata",
-  "description": "İzlelan ve Anthology sağlayıcıları Nuvio çalışma ortamında çalışır; deneysel birleşim.",
+  "description": "İzlelan ve Anthology kaynaklarını tek yayında birleştirir.",
   "scrapers": [
     {
       "id": "tek_yayin_nationtata_local",
       "name": "Tek Yayın",
-      "version": "0.7.0",
-      "filename": "providers/tekyayin-070.js",
+      "version": "0.7.1",
+      "filename": "providers/tekyayin-071.js",
       "supportedTypes": [
         "movie",
         "tv",

@@ -1,4 +1,4 @@
-// Tek Yayın 0.7.0 -- experimental native-provider execution.
+// Tek Yayın 0.7.1 -- experimental native-provider execution.
 // No provider metadata credentials or settings are sent to the composer.
 (function(){
  var nativeGet=module.exports.getStreams;
@@ -12,8 +12,11 @@
    TY_GLOBAL.TY_ORIGINAL_LANG='';
    TY_PROBES.clear();TY_PROBE_OK.clear();
    var identity=TY_LOCAL_IDENTITY(args);
-   TY_GLOBAL.TY_IDENTITY_CHECK=(provider,s)=>{s._tyIdentityRank=identity.classify(provider,s).status==='verified'?2:1;return identity.verify(provider,s)};
-   TY_GLOBAL.TY_IDENTITY_PRECHECK=(provider,s)=>identity.accepts(provider,s);
+   TY_GLOBAL.TY_IDENTITY_CHECK=(provider,s)=>{
+     try{s._tyIdentityRank=identity.classify(provider,s).status==='verified'?2:1;return identity.verify(provider,s)}
+     catch(e){console.log('Tek Yayın: candidate validation error');return false}
+   };
+   TY_GLOBAL.TY_IDENTITY_PRECHECK=(provider,s)=>{try{return identity.accepts(provider,s)}catch(e){return false}};
    TY_GLOBAL.TY_LOCAL_RECORD=async(provider,url,opts,response)=>{
      if(!response?.ok)return;
      var target;try{target=new URL(String(response.url||url))}catch{return}
