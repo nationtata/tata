@@ -44,6 +44,20 @@ test('Anime scan starts İzlelan and Anthology in parallel under one bounded lan
  assert.equal(c.TY_STATS.maxConcurrent,4);
  assert(calls.filter(x=>x.at<=calls[0].at+10).some(x=>x.source==='izlelan')&&calls.filter(x=>x.at<=calls[0].at+10).some(x=>x.source==='anthology'));
 });
+test('An Anthology provider exception does not stop İzlelan anime results',async()=>{
+ const c=iso();c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.TY_ANIME=true;c.TY_HARD_DEADLINE=true;c.TY_ADAPTIVE=false;c.TY_PROVIDER_LANES=2;c.TY_PROVIDER_EXTRA=1;c.TY_PROVIDER_EXPAND_MS=1000;c.TY_SCAN_MS=400;c.TY_FAST_SCAN_MS=0;c.TY_FAST_TOTAL_MS=700;
+ const good={url:'https://fixture.example/izlelan.mp4',quality:'720p'};
+ c.TY_LIST=[{id:'iz',source:'izlelan',types:['movie']},{id:'anth',source:'anthology',group:'ANTHOLOGY_ANIME',anime:true,types:['movie']}];
+ c.tyRun=async p=>{if(p.source==='anthology')throw Error('synthetic provider failure');return [good]};
+ const rows=await c.tyAll(['99','movie']);assert.equal(rows.length,1);assert.equal(rows[0].url,good.url);
+});
+test('An İzlelan provider exception does not stop Anthology anime results',async()=>{
+ const c=iso();c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.TY_ANIME=true;c.TY_HARD_DEADLINE=true;c.TY_ADAPTIVE=false;c.TY_PROVIDER_LANES=2;c.TY_PROVIDER_EXTRA=1;c.TY_PROVIDER_EXPAND_MS=1000;c.TY_SCAN_MS=400;c.TY_FAST_SCAN_MS=0;c.TY_FAST_TOTAL_MS=700;
+ const good={url:'https://fixture.example/anthology.mp4',quality:'720p'};
+ c.TY_LIST=[{id:'iz',source:'izlelan',types:['tv']},{id:'anth',source:'anthology',group:'ANTHOLOGY_ANIME',anime:true,types:['tv']}];
+ c.tyRun=async p=>{if(p.source==='izlelan')throw Error('synthetic provider failure');return [good]};
+ const rows=await c.tyAll(['99','tv',1,1]);assert.equal(rows.length,1);assert.equal(rows[0].url,good.url);
+});
 test('One HLS, merged audio and subtitles, matching timelines only',async()=>{
  const master=(h,lang)=>'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="ag",LANGUAGE="'+lang+'",NAME="'+lang+'",URI="a.m3u8"\n#EXT-X-STREAM-INF:RESOLUTION='+h+',BANDWIDTH=950000,AUDIO="ag"\nv.m3u8';
  const playlist=n=>'#EXTM3U\n#EXTINF:4,\n1.ts\n#EXTINF:'+n+',\n2.ts\n#EXT-X-ENDLIST';
