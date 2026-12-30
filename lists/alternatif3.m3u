@@ -4,48 +4,4 @@ https://tvvoo.stremio-italia.eu/live/manifest.m3u8?url=https%3A%2F%2Fvavoo.to%2F
 
 #EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
 https://ds.d93277a9ds0ek90.help//beyins1/tracks-v1a1/mono.m3u8
-
-#TATA-ANTHOLOGY:catalog|BeIN Sports 1 HD
-#EXTINF:-1 tvg-name="BEIN SPORTS 1" group-title="Spor",BEIN SPORTS 1
-https://andro.evrenesoglu255.click/checklist/androstreamlivebs1.m3u8
-
-#TATA-ANTHOLOGY:catalog|BeIN Sports 2 HD
-#EXTINF:-1 tvg-name="BEIN SPORTS 2" group-title="Spor",BEIN SPORTS 2
-https://andro.evrenesoglu255.click/checklist/androstreamlivebs2.m3u8
-
-#TATA-ANTHOLOGY:catalog|BeIN Sports 3 HD
-#EXTINF:-1 tvg-name="BEIN SPORTS 3" group-title="Spor",BEIN SPORTS 3
-https://andro.evrenesoglu255.click/checklist/androstreamlivebs3.m3u8
-
-#TATA-ANTHOLOGY:catalog|S Sport HD
-#EXTINF:-1 tvg-name="S SPORT" group-title="Spor",S SPORT
-https://andro.evrenesoglu255.click/checklist/androstreamlivess1.m3u8
-
-#TATA-ANTHOLOGY:catalog|S Sport 2 HD
-#EXTINF:-1 tvg-name="S SPORT 2" group-title="Spor",S SPORT 2
-https://andro.evrenesoglu255.click/checklist/androstreamlivess2.m3u8
-
-#TATA-ANTHOLOGY:catalog|Smart Spor 1 HD
-#EXTINF:-1 tvg-name="SPOR SMART" group-title="Spor",SPOR SMART
-https://andro.evrenesoglu255.click/checklist/androstreamlivesm1.m3u8
-
-#TATA-ANTHOLOGY:catalog|Smart Spor 2 HD
-#EXTINF:-1 tvg-name="SPOR SMART 2" group-title="Spor",SPOR SMART 2
-https://andro.evrenesoglu255.click/checklist/androstreamlivesm2.m3u8
-
-#TATA-ANTHOLOGY:catalog|Tivibu Spor 1 HD
-#EXTINF:-1 tvg-name="TİVİBU SPOR 1" group-title="Spor",TİVİBU SPOR 1
-https://andro.evrenesoglu255.click/checklist/androstreamlivets1.m3u8
-
-#TATA-ANTHOLOGY:catalog|Tivibu Spor 2 HD
-#EXTINF:-1 tvg-name="TİVİBU SPOR 2" group-title="Spor",TİVİBU SPOR 2
-https://andro.evrenesoglu255.click/checklist/androstreamlivets2.m3u8
-
-#TATA-ANTHOLOGY:catalog|Euro Sport 1 HD
-#EXTINF:-1 tvg-name="EUROSPORT 1" group-title="Spor",EUROSPORT 1
-https://andro.evrenesoglu255.click/checklist/androstreamlivees1.m3u8
-
-#TATA-ANTHOLOGY:catalog|Euro Sport 2 HD
-#EXTINF:-1 tvg-name="EUROSPORT 2" group-title="Spor",EUROSPORT 2
-https://andro.evrenesoglu255.click/checklist/androstreamlivees2.m3u8
-
+
