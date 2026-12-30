@@ -6,22 +6,9 @@ const BASES = [
   "https://falsisdev.github.io/anthology/stremio/stream/tv/",
   "https://raw.githubusercontent.com/falsisdev/anthology/main/stremio/stream/tv/"
 ];
-const TARGETS = Object.freeze({
-  "discovery-channel": ["discoverychannel.tr", true],
-  "national-geographic": ["nationalgeographic.tr", true],
-  "nickelodeon": ["nickelodeon.tr", true],
-  "bein-sports-1": ["beINSports1.tr", false],
-  "bein-sports-2": ["beINSports2.tr", false],
-  "bein-sports-3": ["beINSports3.tr", false],
-  "s-sport": ["SSport.tr", false],
-  "s-sport-2": ["SSport2.tr", false],
-  "spor-smart": ["SmartSpor1.tr", false],
-  "spor-smart-2": ["SmartSpor2.tr", false],
-  "tivibu-spor-1": ["TivibuSpor1.tr", false],
-  "tivibu-spor-2": ["TivibuSpor2.tr", false],
-  "eurosport-1": ["EuroSport1.tr", false],
-  "eurosport-2": ["EuroSport2.tr", false]
-});
+// All previously configured live targets are temporarily paused by user request.
+// Keep this mapping empty until the user explicitly requests reactivation.
+const TARGETS = Object.freeze({});
 const targetFor = id => Object.hasOwn(TARGETS, id) ? TARGETS[id] : null;
 const SAFE_HEADERS = /^(user-agent|accept|accept-language)$/i;
 const AUTH_PARAM = /^(username|user|password|passwd|login|authorization|apikey|api_key)$/i;
