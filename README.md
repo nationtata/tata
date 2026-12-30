@@ -1,12 +1,12 @@
-# 0.7.2 — Kaynak bazlı teşhis ve profil kaybı raporu
+# 0.7.3 — Ses seçeneği adları ve dil sınırı
 
-0.7.2, 0.7.1'deki tek HTTP isteği, tek yayın, sağlayıcı paketi ve tarama akışını korur. ISO 639-1, ISO 639-2/B ve BCP 47 ses dil etiketleri karşılaştırmadan önce ortak dile çevrilir. Japonca içerikte `jpn` parçası orijinal dil olarak tanınır; `en-US` parçası yanlışlıkla orijinal kabul edilmez. v70 ve v71 manifestleri/istemcileri geri dönüş için sabitlenmiştir. Yeni manifest `/v72/manifest.json` yolundadır.
+0.7.3, 0.7.2'deki tek HTTP isteği, tek yayın, sağlayıcı paketi ve tarama akışını korur. ISO 639-1, ISO 639-2/B ve BCP 47 ses dil etiketleri karşılaştırmadan önce ortak dile çevrilir. Japonca içerikte `jpn` parçası orijinal dil olarak tanınır; `en-US` parçası yanlışlıkla orijinal kabul edilmez. Oyuncuya giden seçilebilir ses adları yalnızca `Orijinal` ve `Dublaj` olur. Türkçe orijinal içerikte tek ses `Orijinal` adını alır. v70, v71 ve v72 manifestleri/istemcileri geri dönüş için sabitlenmiştir. Yeni manifest `/v73/manifest.json` yolundadır.
 
 Anime aramalarında İzlelan ve yalnızca dokuz Anthology Anime modülü aynı tarama bütçesinde eşzamanlı başlar. Normal film ve dizi aramalarında Anthology modülleri yüklenmez veya çağrılmaz. Anime modülleri Anthology `1.8.45` sürümünün commit `239c30a` kodundan SHA-256 ile pinlenmiştir. `Anthology+` genel motoru dışarıda bırakılmıştır; kaynak kodu anime dışı film sağlayıcılarını da çalıştırıyor. Çalışan anime modülleri: AnimeciX, AnimePraX, AniMOM, Anizium, Anizm, AsyaAnimeleri, DiziWatch, SeiCode ve SonAnime.
 
 Geri dönüş için Render ortamında `TY_ANTHOLOGY_ANIME=false` ayarı Anthology Anime modüllerini anime taramalarından çıkarır; ayar tanımsızsa entegrasyon açıktır.
 
-Her tarama `sourceBreakdown` ile kaynak bazında sağlayıcı sonucu, hata sınıfı, ağ durumu ve ham/kabul edilen sonuç sayılarını raporlar. Anime taramalarında `anthologyContribution` ham sonuçları, doğrulanmış grupları ve seçilmiş taban kaynağını ayırır. `omittedQualityDetails`, doğrulanmış olup son profile alınmayan çözünürlükleri sağlayıcı ve zaman çizelgesi doğrulama durumu ile yazar. `featureStatus` artık dublaj kaybının yanında profil dışında kalan doğrulanmış çözünürlüğü de işaretler.
+Her tarama `sourceBreakdown` ile kaynak bazında sağlayıcı sonucu, hata sınıfı, ağ durumu ve ham/kabul edilen sonuç sayılarını raporlar. Anime taramalarında `anthologyContribution` ham sonuçları, doğrulanmış grupları ve seçilmiş taban kaynağını ayırır. `omittedQualityDetails`, doğrulanmış olup son profile alınmayan çözünürlükleri sağlayıcı ve zaman çizelgesi doğrulama durumu ile yazar. `featureStatus` dublaj kaybını ve profil dışında kalan doğrulanmış çözünürlüğü işaretler. Ses dilinin metadata bilgisi bilinmiyorsa rastgele bir yabancı dil orijinal diye sunulmaz; yalnızca Türkçe ve sağlayıcının açıkça `original` dediği ses tutulur.
 
 0.7.0'dan kalan teknik ve oynatıcı kısıtları aşağıda belgelenmiştir; bu sürüm bunları cihaz üzerinde kendiliğinden doğrulanmış saymaz.
 

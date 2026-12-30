@@ -268,6 +268,21 @@ test('Original language and Turkish retained; nonmatching languages removed',()=
  assert.deepEqual(Array.from(c.tyAllowedAudio([{lang:'tr'},{lang:'tr',channels:'6'},{lang:'en'}],'tr'),x=>x.lang),['tr']);
  assert.deepEqual(Array.from(c.tyAllowedAudio([{lang:'en'},{lang:'fr'}],'en'),x=>x.lang),['en']);
 });
+test('Audio choices are named only Original or Dub and unknown foreign tracks are hidden',()=>{
+ const c=iso();c.TY_ORIGINAL_LANG='ja';
+ const input=[{url:'https://fixture.example/ja.m3u8',lang:'ja',name:'Breaking_BadS1B01'},{url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Track 1'},{url:'https://fixture.example/en.m3u8',lang:'en',name:'English Dub'}];
+ const allowed=Array.from(c.tyAllowedAudio(input,'ja'),x=>c.tyOutputAudio(x,{originalLanguage:'ja'}));
+ assert.equal(allowed.map(x=>x.name).sort().join(','),'Dublaj,Orijinal');
+ assert(allowed.every(x=>!/(Breaking_|Track 1|English)/i.test(x.name)));
+ c.TY_ORIGINAL_LANG='tr';const turkishOriginal=Array.from(c.tyAllowedAudio([{lang:'tr',name:'Track 1'},{lang:'en',name:'English'}],'tr'),x=>c.tyOutputAudio(x,{originalLanguage:'tr'}));
+ assert.equal(turkishOriginal.map(x=>x.name).join(','),'Orijinal');
+ c.TY_ORIGINAL_LANG='';const unknown=Array.from(c.tyAllowedAudio([{lang:'fr',name:'French'},{lang:'tr',name:'Türkçe Dublaj'}],''),x=>c.tyOutputAudio(x,{}));
+ assert.equal(unknown.map(x=>x.name).join(','),'Dublaj');
+});
+test('Composed audio groups never expose provider or track names',()=>{
+ const playlist=compose({videos:[{url:'https://fixture.example/video.m3u8',res:'1920x1080',ag:'a0'}],audio:[{url:'https://fixture.example/ja.m3u8',lang:'ja',name:'Orijinal',preferred:true},{url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Dublaj'}]});
+ assert(playlist.includes('NAME="Orijinal"'));assert(playlist.includes('NAME="Dublaj"'));assert(!/Breaking_Bad|Track 1|English Dub/.test(playlist));
+});
 test('ISO 639-2 and BCP 47 audio labels resolve to the true original language',()=>{
  const c=iso();c.TY_ORIGINAL_LANG='ja';
  assert.deepEqual(Array.from(c.tyAllowedAudio([{lang:'jpn'},{lang:'en-US'},{lang:'tr'}],'ja'),x=>x.lang),['jpn','tr']);
@@ -734,7 +749,7 @@ test('0.6.9 wrapper sends anime hint, handles pending within one getStreams',asy
  assert.equal(result.length,1);assert.match(urls[0],/api\/9\/tv\/99\/2\/1\.json\?anime=1$/);assert.match(urls[1],/api\/9\/poll\//);
 });
 
-test('0.7.2, 0.7.1 and 0.7.0 manifests preserve their versioned one-request clients',async t=>{
+test('0.7.3, 0.7.2, 0.7.1 and 0.7.0 manifests preserve their versioned one-request clients',async t=>{
  const {createLookup}=require('./resolver');
  let starts=0,requests=0,seen=[];
  const original={url:'https://fixture.example/verified.m3u8',name:'Tek Yayın'};
@@ -758,8 +773,10 @@ test('0.7.2, 0.7.1 and 0.7.0 manifests preserve their versioned one-request clie
  assert.equal(legacy.version,'0.7.0');assert.equal(await(await fetch(base+'/v70/'+legacy.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v70.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
  const prior=await(await fetch(base+'/v71/manifest.json')).json();
  assert.equal(prior.version,'0.7.1');assert.equal(prior.scrapers[0].filename,'providers/tekyayin-071.js');assert.equal(await(await fetch(base+'/v71/'+prior.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v71.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
- const m=await(await fetch(base+'/v72/manifest.json')).json();
- assert.equal(m.version,'0.7.2');assert.equal(m.scrapers[0].filename,'providers/tekyayin-072.js');assert.equal(await(await fetch(base+'/v72/'+m.scrapers[0].filename)).text(),code);
+ const prior72=await(await fetch(base+'/v72/manifest.json')).json();
+ assert.equal(prior72.version,'0.7.2');assert.equal(prior72.scrapers[0].filename,'providers/tekyayin-072.js');assert.equal(await(await fetch(base+'/v72/'+prior72.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v72.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
+ const m=await(await fetch(base+'/v73/manifest.json')).json();
+ assert.equal(m.version,'0.7.3');assert.equal(m.scrapers[0].filename,'providers/tekyayin-073.js');assert.equal(await(await fetch(base+'/v73/'+m.scrapers[0].filename)).text(),code);
 });
 test('0.7.0 two simultaneous direct searches share a job and the same immutable playlist',async t=>{
  const {createLookup}=require('./resolver');let starts=0;

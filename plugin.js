@@ -262,12 +262,11 @@ function tyAllowedAudio(tracks,original){
  if(!tracks.length)return tracks;
  var wanted=tyLang(original);
  var tagged=tracks.map(t=>({t,lang:tyLang(t.lang)||tyLang(t.name)}));
- // If the original language is unknown, use an explicitly original track
- // or the single/default declared non-Turkish language, without inventing one.
+ // If the original language is unknown, retain only an explicitly marked
+ // original track and Turkish. Never infer the original from a random dub.
  if(!wanted){
    var declared=tagged.find(x=>x.lang==='original');
-   var others=tagged.filter(x=>x.lang&&x.lang!=='tr');
-   wanted=declared?'original':new Set(others.map(x=>x.lang)).size===1?others[0]?.lang:others.find(x=>x.t.preferred)?.lang;
+   wanted=declared?'original':null;
  }
  var selected=new Map();
  for(var x of tagged){
@@ -325,10 +324,7 @@ function tyOutputAudio(a,source){
  var original=tyLang(TY_GLOBAL.TY_ORIGINAL_LANG||source?.originalLanguage||source?.original_language);
  var lang=tyLang(a.lang)||tyLang(a.name);
  if(lang==='original'&&original)lang=original;
- var display={en:'İngilizce',ko:'Korece',ja:'Japonca',zh:'Çince',fr:'Fransızca',de:'Almanca',es:'İspanyolca',it:'İtalyanca',ru:'Rusça',pt:'Portekizce',ar:'Arapça',hi:'Hintçe',th:'Tayca',tr:'Türkçe'};
- var language=display[lang];
- if(!language&&lang&&lang!=='original')try{language=new Intl.DisplayNames(['tr'],{type:'language'}).of(lang)}catch{}
- var name=lang==='tr'?(original==='tr'?'Türkçe (Orijinal)':'Türkçe Dublaj'):lang==='original'||original===lang||!original&&lang?'Orijinal'+(language?' ('+language+')':''):a.name;
+ var name=lang==='tr'?(original==='tr'?'Orijinal':'Dublaj'):'Orijinal';
  return {url:a.url||undefined,inband:!a.url,lang:lang==='original'?'und':lang||a.lang,name,channels:a.channels,preferred:original?lang===original:a.preferred};
 }
 function tyAudioProfile(tracks,original){
