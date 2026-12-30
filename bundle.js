@@ -18,7 +18,7 @@ function getPack(){
  const packed=fs.existsSync(target)?JSON.parse(fs.readFileSync(target,'utf8')):{};
  const ids=Object.keys(packed);
  const js=ids.map(id=>wrap(registry.find(p=>p.id===id),packed[id])).join('');
- return {ids,js};
+ return {ids,js,sources:packed};
 }
 async function prepare(input=async p=>{
  const r=await fetch(p.url,{signal:AbortSignal.timeout(8500),redirect:'error'});
@@ -46,3 +46,4 @@ async function prepare(input=async p=>{
  return ordered;
 }
 module.exports={prepare,wrap,getPack};
+

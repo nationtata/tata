@@ -2,6 +2,8 @@
 
 0.7.1, 0.7.0'daki tek HTTP isteği, tek yayın, sağlayıcı paketi ve tarama akışını korur. ISO 639-1, ISO 639-2/B ve BCP 47 ses dil etiketleri karşılaştırmadan önce ortak dile çevrilir. Japonca içerikte `jpn` parçası orijinal dil olarak tanınır; `en-US` parçası yanlışlıkla orijinal kabul edilmez. Eski `v70` manifesti ve istemci dosyası geri dönüş için saklanmıştır. Yeni manifest `/v71/manifest.json` yolundadır.
 
+Anime aramalarında İzlelan ve yalnızca dokuz Anthology Anime modülü aynı tarama bütçesinde eşzamanlı başlar. Normal film ve dizi aramalarında Anthology modülleri yüklenmez veya çağrılmaz. Anime modülleri Anthology `1.8.45` sürümünün commit `239c30a` kodundan SHA-256 ile pinlenmiştir. `Anthology+` genel motoru dışarıda bırakılmıştır; kaynak kodu anime dışı film sağlayıcılarını da çalıştırıyor. Çalışan anime modülleri: AnimeciX, AnimePraX, AniMOM, Anizium, Anizm, AsyaAnimeleri, DiziWatch, SeiCode ve SonAnime.
+
 0.7.0'dan kalan teknik ve oynatıcı kısıtları aşağıda belgelenmiştir; bu sürüm bunları cihaz üzerinde kendiliğinden doğrulanmış saymaz.
 
 - Film/dizi istemcisi, 0.3.0 örneğindeki gibi bir GET isteğiyle API 10 üzerinden kesin sonucu bekler. İstemcide zamanlayıcı veya durum sorgusu yoktur; ortak sunucu işi ve başarılı sonuç önbelleği korunur.

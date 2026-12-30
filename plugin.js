@@ -127,11 +127,16 @@ function tyPrioritizeAnime(items){
 function tyOrder(type){
  var first=type==='tv'?['shakky','clover','setfilmizle','buggy','dizipod','ace','kalgara','dizibak','loki','mihawk','sinemacx','anthology_diziler','gorosei','sengoku','turkdizi','anthology_plus','imu','kaido','animecix']:['marco','clover','sinemacx','hdfilmcehennemi','shiki','bonclay','setfilmizle','kalgara','teach','shakky','katakuri','buggy','hawkins','ace','gorosei','anthology_plus','imu','kaido','animecix'];
  function score(p){
+  if(p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME')return TY_GLOBAL.TY_ANIME===true?100:10000;
   var idx=first.indexOf(p.id);if(idx>=0)return idx;
   if(TY_PACKED[p.id])return 15;
   return 30+TY_LIST.filter(function(t){return t.source===p.source}).indexOf(p)*2+(p.source==='izlelan'?0:1);
  }
- return TY_LIST.filter(function(p){return p.id!=='anthology_tv'&&p.types.indexOf(type)>=0}).sort(function(a,b){return score(a)-score(b)});
+ return TY_LIST.filter(function(p){
+   if(p.id==='anthology_tv'||p.types.indexOf(type)<0)return false;
+   if(p.source==='izlelan')return true;
+   return p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&p.anime===true&&TY_GLOBAL.TY_ANIME===true;
+  }).sort(function(a,b){return score(a)-score(b)});
 }
 async function tyPool(items,n,until,fn){
  var pos=0,out=[];
@@ -866,9 +871,37 @@ async function tyAll(args){
  // missing, a second small group joins. Coverage is a scheduling hint only.
  var full,animeOrdered=TY_GLOBAL.TY_ANIME===true;
  if(hard&&TY_GLOBAL.TY_PROVIDER_LANES){
+   var animeProviders=TY_GLOBAL.TY_ANIME===true?items.filter(p=>p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'):[];
+   var animeIzlelan=TY_GLOBAL.TY_ANIME===true?items.filter(p=>p.source==='izlelan'):[];
+   if(animeProviders.length&&animeIzlelan.length){
+    // Share the existing total budget: eight İzlelan lanes and two Anthology
+    // Anime lanes start together, then two more lanes per source may open.
+    var izPos=0,anthPos=0;
+    async function sourceLane(source){
+     var queue=source==='izlelan'?animeIzlelan:animeProviders;
+     while(!finished&&Date.now()<start+wait-Math.min(50,Math.floor(wait/10))&&(adaptive||!coverage().complete)){
+      var index=source==='izlelan'?izPos++:anthPos++;
+      if(index>=queue.length)return;
+      await collect(queue[index]);
+     }
+    }
+    var laneBudget=Math.max(2,Number(TY_GLOBAL.TY_PROVIDER_LANES)||10);
+    var anthLanes=Math.min(animeProviders.length,Math.min(2,laneBudget-1));
+    var izLanes=Math.min(animeIzlelan.length,Math.max(1,laneBudget-anthLanes));
+    var jobs=Array.from({length:izLanes},()=>sourceLane('izlelan')).concat(Array.from({length:anthLanes},()=>sourceLane('anthology')));
+    jobs.push((async()=>{
+     await new Promise(r=>setTimeout(r,Number(TY_GLOBAL.TY_PROVIDER_EXPAND_MS)||1000));
+     if(finished||Date.now()>=start+wait||(!adaptive&&coverage().complete))return;
+     return Promise.all(Array.from({length:Math.min(2,Number(TY_GLOBAL.TY_PROVIDER_EXTRA)||4)},()=>sourceLane('izlelan')).concat(Array.from({length:Math.min(2,Number(TY_GLOBAL.TY_PROVIDER_EXTRA)||4)},()=>sourceLane('anthology'))));
+    })());
+    full=Promise.all(jobs);
+   }else{
    async function lane(){
      while(!finished&&Date.now()<start+wait-Math.min(50,Math.floor(wait/10))&&pos<items.length&&(adaptive||!coverage().complete)){
-       if(TY_GLOBAL.TY_ANIME===true&&!animeOrdered){items.splice(pos,items.length-pos,...tyPrioritizeAnime(items.slice(pos)));animeOrdered=true}
+       if(TY_GLOBAL.TY_ANIME===true&&!animeOrdered){
+         var lateAnime=tyOrder(args[1]).filter(p=>p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&!items.includes(p));
+         items.splice(pos,items.length-pos,...lateAnime,...tyPrioritizeAnime(items.slice(pos)));animeOrdered=true;
+       }
        var p=items[pos++];await collect(p);
      }
    }
@@ -880,6 +913,7 @@ async function tyAll(args){
      await Promise.all(Array.from({length:Math.min(4,Number(TY_GLOBAL.TY_PROVIDER_EXTRA)||4)},()=>lane()));
    })());
    full=Promise.all(jobs);
+   }
  }else full=Promise.all(items.map(async(p,i)=>{
    if(typeof setTimeout==='function'){
     if(hard&&i>=16)await new Promise(r=>setTimeout(r,850+Math.floor((i-16)/8)*550));

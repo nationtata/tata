@@ -10,14 +10,39 @@ const iso=(fetch)=>{const ctx=vm.createContext({module:{exports:{}},require:k=>{
    throw Error('Module unavailable');
  },fetch,CryptoJS:{SHA256:hash}});vm.runInContext(engine,ctx);ctx.TY_ORIGIN=base;return ctx};
 test('Registry and call normalization',()=>{
- const c=iso();assert.equal(c.TY_LIST.length,51);
+ const c=iso();assert.equal(c.TY_LIST.length,60);
  assert.equal(c.tyOrder('movie').length,47);
  assert.equal(c.tyOrder('tv').length,45);
- assert.equal(new Set(c.TY_LIST.map(x=>x.url)).size,51);
+ const anthology=c.TY_LIST.filter(p=>p.group==='ANTHOLOGY_ANIME');assert.equal(anthology.length,9);
+ assert(anthology.every(p=>p.source==='anthology'&&p.anime&&p.version==='1.8.45'&&p.sha256.length===64));
+ assert(!c.TY_LIST.some(p=>p.id==='anthology_plus'));
+ assert.equal(new Set(c.TY_LIST.map(x=>x.url)).size,60);
  assert.equal(c.tyParse('1396','tv',null,null),null);
  assert.deepEqual([...c.tyParse('tv:1396:2:3')],['1396','tv',2,3]);
  assert.deepEqual([...c.tyParse('1396','series',0,2)],['1396','tv',0,2]);
  assert.throws(()=>c.tyLoad({id:'changed',sha256:'mismatch'},'throw Error()'),/doğrulanamadı/);
+});
+test('Anthology Anime is excluded from normal searches and enabled for anime movies and episodes',()=>{
+ const c=iso();
+ for(const type of ['movie','tv'])assert.equal(c.tyOrder(type).some(p=>p.source==='anthology'),false);
+ c.TY_ANIME=true;
+ for(const type of ['movie','tv'])assert.equal(c.tyOrder(type).filter(p=>p.source==='anthology').length,9);
+});
+test('Duplicate media and Turkish subtitles from both sources collapse into one profile',async()=>{
+ const c=iso(async()=>({ok:true,headers:new Headers({'content-type':'video/mp4'})}));c.TY_VERIFY_CHILD=true;
+ const subtitle={url:'https://fixture.example/tr.vtt',lang:'tr',name:'Türkçe'};
+ const common={url:'https://fixture.example/movie.mp4',quality:'720p',subtitles:[subtitle]};
+ const rows=await c.tyMerge([{...common,_provider:'izlelan/law'},{...common,_provider:'anthology/anthology_sonanime'}],Date.now()+300);
+ assert.equal(rows.length,1);assert.equal(rows[0].subtitles.length,1);assert.equal(c.TY_DECLARED_INVENTORY.length,1);
+});
+test('Anime scan starts İzlelan and Anthology in parallel under one bounded lane budget',async()=>{
+ const c=iso(),calls=[];c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.TY_ANIME=true;c.TY_HARD_DEADLINE=true;c.TY_ADAPTIVE=false;c.TY_PROVIDER_LANES=4;c.TY_PROVIDER_EXTRA=4;c.TY_PROVIDER_EXPAND_MS=50;c.TY_SCAN_MS=600;c.TY_FAST_SCAN_MS=0;c.TY_FAST_TOTAL_MS=900;
+ c.TY_LIST=[...Array.from({length:4},(_,i)=>({source:'izlelan',id:'iz-'+i,types:['tv'],anime:i===0})),...Array.from({length:2},(_,i)=>({source:'anthology',group:'ANTHOLOGY_ANIME',id:'anth-'+i,types:['tv'],anime:true}))];
+ for(const p of c.TY_LIST)c.TY_PACKED[p.id]=function(module){module.exports.getStreams=async()=>{calls.push({source:p.source,id:p.id,at:Date.now()});await new Promise(r=>setTimeout(r,30));return []}};
+ await c.tyAll(['99','tv',1,1]);
+ assert(calls.some(x=>x.source==='izlelan'));assert(calls.some(x=>x.source==='anthology'));
+ assert.equal(c.TY_STATS.maxConcurrent,4);
+ assert(calls.filter(x=>x.at<=calls[0].at+10).some(x=>x.source==='izlelan')&&calls.filter(x=>x.at<=calls[0].at+10).some(x=>x.source==='anthology'));
 });
 test('One HLS, merged audio and subtitles, matching timelines only',async()=>{
  const master=(h,lang)=>'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="ag",LANGUAGE="'+lang+'",NAME="'+lang+'",URI="a.m3u8"\n#EXT-X-STREAM-INF:RESOLUTION='+h+',BANDWIDTH=950000,AUDIO="ag"\nv.m3u8';
@@ -38,7 +63,7 @@ test('One HLS, merged audio and subtitles, matching timelines only',async()=>{
   const stream={url:root+'master.m3u8',quality:res.split('x')[1]+'p',subtitles:[{url:'https://cdn.example/s.vtt',lang:'tr'},{url:root+'u.vtt',lang}]};
   const src='module.exports.getStreams=async function(id,t,s,e){return id==="99"&&t==="tv"&&s===1&&e===3?['+JSON.stringify(stream)+']:[]}';
   const url=root+'code.js';fixture[url]=src;
-  c.TY_LIST.push({id:'p'+i,source:i===1?'anthology':'izlelan',types:['tv'],url,sha256:hash(src)});
+  c.TY_LIST.push({id:'p'+i,source:'izlelan',types:['tv'],url,sha256:hash(src)});
   fixture[stream.url]=master(res,lang);
   fixture[root+'v.m3u8']=fixture[root+'a.m3u8']=playlist(i===3?10:4);
  }
@@ -90,7 +115,7 @@ test('Render: verify and prepare bundled modules',{skip:process.env.RENDER!=='tr
  const pack=require('./bundle');
  await pack.prepare();
  const packed=pack.getPack();
- assert.equal(packed.ids.length,51);
+ assert.equal(packed.ids.length,60);
  const ctx=iso();
  vm.runInContext(packed.js,ctx);
  for(const id of packed.ids){
@@ -189,7 +214,7 @@ test('Muxed video variants from independent sources are not combined',async()=>{
 test('Late result and alternate subtitle schema are retained in full scan',async()=>{
  const c=iso(async()=>{throw Error('fixture only')});
  c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;c.TY_SCAN_MS=600;
- c.TY_LIST=[{id:'first',source:'anthology',types:['tv']},{id:'late',source:'izlelan',types:['tv']}];
+ c.TY_LIST=[{id:'first',source:'izlelan',types:['tv']},{id:'late',source:'izlelan',types:['tv']}];
  c.TY_PACKED.first=(m)=>{m.exports.getStreams=async()=>[{url:'https://fixture.example/first.mp4',quality:'1080p'}]};
  c.TY_PACKED.late=(m)=>{m.exports.getStreams=async()=>{await new Promise(r=>setTimeout(r,80));return [{url:'https://fixture.example/late.mp4',quality:'720p',subtitleTracks:[{file:'https://fixture.example/tr.vtt',srclang:'tr',label:'Türkçe'}]}]}};
  const rows=await c.module.exports.getStreams('99','tv',1,1);
@@ -374,7 +399,7 @@ test('Movie profile: separate sources provide 720/1080/2160, exactly two audio l
  c.TY_FAST_SCAN_MS=60;c.TY_FAST_TOTAL_MS=260;c.TY_SCAN_MS=600;
  const x=make('x',[720,1080],['en','tr'],['tr','tr']);
  const y=make('y',[2160],['en'],['tr','tr','tr']);
- c.TY_LIST=[{id:'x',types:['movie'],source:'anthology'},{id:'y',types:['movie'],source:'izlelan'},{id:'slow',types:['movie'],source:'izlelan'}];
+ c.TY_LIST=[{id:'x',types:['movie'],source:'izlelan'},{id:'y',types:['movie'],source:'izlelan'},{id:'slow',types:['movie'],source:'izlelan'}];
  const attempted=[];c.tyRun=async p=>{attempted.push(p.id);return p.id==='x'?[x]:p.id==='y'?[y]:new Promise(()=>{})};
  const quick=await c.tyAll(['99','movie']);
  assert.equal(quick.length,1);assert.equal(c.TY_STATS.phase,'fast');assert.equal(c.TY_STATS.attempted,3);assert.equal(attempted.length,3);
@@ -488,7 +513,7 @@ test('Slow source still returns in the original search when fast snapshot is emp
  const c=iso(async()=>({ok:true,text:async()=> '#EXTM3U\n#EXTINF:4,\nfixture.ts\n#EXT-X-ENDLIST'}));
  c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.AbortController=AbortController;c.TY_VERIFY_CHILD=true;
  c.TY_FAST_SCAN_MS=10;c.TY_FAST_TOTAL_MS=25;c.TY_SCAN_MS=200;
- c.TY_LIST=[{id:'slow',types:['movie'],source:'anthology'}];
+ c.TY_LIST=[{id:'slow',types:['movie'],source:'izlelan'}];
  let attempted=0;c.tyRun=async()=>{attempted++;await new Promise(r=>setTimeout(r,45));return [{url:'https://fixture.example/late.m3u8',quality:'720p'}]};
  const rows=await c.tyAll(['99','movie']);assert.equal(rows.length,1);assert.equal(c.TY_STATS.phase,'full-fallback');assert.equal(attempted,1);
 });
@@ -510,7 +535,7 @@ test('0.6.7 film and TV scan selects only matching İzlelan modules; live TV ent
   assert(active.every(p=>p.source==='izlelan'&&p.types.includes(type)));
  }
  assert.deepEqual(activeProviders(registry,'channel').map(p=>p.id),['anthology_tv']);
- assert.equal(registry.length,51);
+ assert.equal(registry.length,60);
 });
 
 

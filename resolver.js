@@ -144,16 +144,20 @@ function normalize(s){
 }
 // A/B speed trial: only İzlelan movie/series modules are eligible.
 // Retain the packed Anthology registry for rollback and the existing live-TV path.
-function activeProviders(list,type){
+function activeProviders(list,type,anime=false){
  if(type==='channel')return list.filter(p=>p.id==='anthology_tv');
- return list.filter(p=>p.source==='izlelan'&&p.types.includes(type));
+ return list.filter(p=>p.source==='izlelan'&&p.types.includes(type)||anime===true&&p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&p.anime===true&&p.types.includes(type));
 }
-let compiledEngine,composeMix;
+let compiledEngine,compiledAnthologySource,compiledAnthology,composeMix;
 const providerHistory=new Map();
+const anthologyConfigCache=new Map();
+const anthologyConfigMain='https://raw.githubusercontent.com/falsisdev/anthology/main/config.json';
+const anthologyConfigPinned='https://raw.githubusercontent.com/falsisdev/anthology/239c30acaf3f7a2beaba9769dcd4bab9299ef263/config.json';
 function prepareWorker(){
  if(!compiledEngine){
-   const {engine,compose}=require('./server');
+   const {engine,anthologyJs,compose}=require('./server');
    compiledEngine=new vm.Script(engine,{filename:'tek-yayin-packed.js'});composeMix=compose;
+   compiledAnthologySource=anthologyJs;
    try{require('cheerio')}catch{} // warm the installed HTML adapter, if present
  }
  return compiledEngine;
@@ -169,9 +173,31 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  const start=Date.now(),script=prepareWorker();
  // Shared DNS/TLS pools are warm, but each lookup owns a new sandbox, memo,
  // deadline and abort controller. No provider or media result leaks across jobs.
- const get=(url,opts={})=>safeFetch(url,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(opts.tyPlaylist?6500:10000)]));
+ const get=(url,opts={})=>{
+   const requested=String(url),config=requested===anthologyConfigMain;
+   const target=config?anthologyConfigPinned:requested;
+   if(config&&(!opts.method||String(opts.method).toUpperCase()==='GET')){
+     const hit=anthologyConfigCache.get(target);
+     if(hit&&hit.until>Date.now()){
+       const cached=new Response(hit.body,{status:hit.status,headers:hit.headers});
+       Object.defineProperty(cached,'url',{value:target});return Promise.resolve(cached);
+     }
+   }
+   return safeFetch(target,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(opts.tyPlaylist?6500:10000)])).then(async response=>{
+     if(config&&response.ok){
+       const body=await response.text();
+       if(body.length<512000){
+         if(anthologyConfigCache.size>=4)anthologyConfigCache.delete(anthologyConfigCache.keys().next().value);
+         anthologyConfigCache.set(target,{body,status:response.status,headers:[...response.headers],until:Date.now()+600000});
+       }
+       const cached=new Response(body,{status:response.status,headers:response.headers});
+       Object.defineProperty(cached,'url',{value:response.url||target});return cached;
+     }
+     return response;
+   });
+ };
  const id=await mapId(args[0],args[1],get);const metadataMs=Date.now()-start;
- let mix=null,checkpoint=null,budget=1200;
+ let mix=null,checkpoint=null,budget=1200,anthologyLoaded=false;
  let originalLanguage='';
  const memo=new Map();
  let memoBytes=0;
@@ -226,7 +252,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
        if(String(meta.id)===String(id)&&/^[a-z]{2}$/.test(meta.original_language)){
          originalLanguage=meta.original_language;ctx.TY_ORIGINAL_LANG=originalLanguage;
          const animation=(meta.genres||[]).some(g=>g.id===16);
-         if(animation&&(meta.original_language==='ja'||(meta.origin_country||[]).includes('JP')||(meta.production_countries||[]).some(c=>c.iso_3166_1==='JP')))ctx.TY_ANIME=true;
+         if(animation&&(meta.original_language==='ja'||(meta.origin_country||[]).includes('JP')||(meta.production_countries||[]).some(c=>c.iso_3166_1==='JP'))){ctx.TY_ANIME=true;loadAnthology()}
        }
      }
    }catch{}
@@ -238,9 +264,15 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
     throw Error('Unavailable module');
  },fetch:network,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout:schedule,clearTimeout:unschedule,console:{log(){},warn(){},error(){}}},
  {codeGeneration:{strings:false,wasm:false}});
+ function loadAnthology(){
+   if(anthologyLoaded||!compiledAnthologySource)return;
+   if(!compiledAnthology)compiledAnthology=new vm.Script(compiledAnthologySource,{filename:'tek-yayin-anthology-anime-1.8.45.js'});
+   compiledAnthology.runInContext(ctx);anthologyLoaded=true;
+ }
  const vmStart=Date.now();script.runInContext(ctx,{timeout:4500});const vmMs=Date.now()-vmStart;
  ctx.TY_PROVIDER_HISTORY=Object.fromEntries(providerHistory.get(args[1])||[]);ctx.TY_ANIME=args[4]===true;ctx.TY_REQUEST_IMDB=/^tt/.test(args[0])?args[0]:null;ctx.TY_PROVIDER_NETWORK=id=>structuredClone(networkStats.get(id)||{});
  ctx.TY_SCAN=true;ctx.TY_FAST_SCAN_MS=6200;ctx.TY_FAST_TOTAL_MS=8900;ctx.TY_ORIGIN='https://local.example';
+ if(ctx.TY_ANIME===true)loadAnthology();
  if(hardDeadline&&args[1]!=='channel'){
    const remaining=hardDeadline-Date.now();
    if(remaining<400)return {stream:null,mix:null,stats:{phase:'metadata-deadline'}};
@@ -272,7 +304,10 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    // This is an internal, fully verified fallback, not a provisional user result.
    checkpoint=snapshot;publish({checkpoint:snapshot});
  };
- ctx.TY_LIST=activeProviders(ctx.TY_LIST,args[1]).filter(p=>Object.hasOwn(ctx.TY_PACKED,p.id));
+ // Keep anime module descriptors available so trusted metadata discovered in
+ // an early İzlelan request can route the same job into Anthology Anime. The
+ // engine never loads or runs these modules unless TY_ANIME becomes true.
+ ctx.TY_LIST=activeProviders(ctx.TY_LIST,args[1],true);
  let rows;
  if(args[1]==='channel'){
     const tv=ctx.tyLoad(ctx.TY_LIST.find(p=>p.id==='anthology_tv'),'',network);
