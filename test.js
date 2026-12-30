@@ -493,3 +493,14 @@ test('API 6 waits in first HTTP request, returns ready result without polling an
  const result=await(await fetch(url)).json();assert.equal(result.pending,undefined);assert.equal(result.streams[0].url,stream.url);
  const again=await(await fetch(url)).json();assert.equal(again.streams[0].url,stream.url);assert.equal(starts,1);
 });
+
+
+test('0.6.5 film and TV scan selects only matching İzlelan modules; live TV entry is preserved',()=>{
+ const {activeProviders}=require('./resolver');const registry=require('./registry.json');
+ for(const [type,n] of [['movie',47],['tv',45]]){
+  const active=activeProviders(registry,type);assert.equal(active.length,n);
+  assert(active.every(p=>p.source==='izlelan'&&p.types.includes(type)));
+ }
+ assert.deepEqual(activeProviders(registry,'channel').map(p=>p.id),['anthology_tv']);
+ assert.equal(registry.length,83);
+});

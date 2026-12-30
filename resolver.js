@@ -135,6 +135,12 @@ function normalize(s){
  if(s.type==='hls'||s.isHls||/\.m3u8($|\?)/i.test(result.url)){result.type='hls';result.isHls=true;result.format='hls'}
  return result;
 }
+// A/B speed trial: only İzlelan movie/series modules are eligible.
+// Retain the packed Anthology registry for rollback and the existing live-TV path.
+function activeProviders(list,type){
+ if(type==='channel')return list.filter(p=>p.id==='anthology_tv');
+ return list.filter(p=>p.source==='izlelan'&&p.types.includes(type));
+}
 async function resolveOne(args,state={},publish=()=>{}){
  const {engine,compose}=require('./server');
  const id=await mapId(args[0],args[1]);
@@ -199,7 +205,7 @@ async function resolveOne(args,state={},publish=()=>{}){
    }
  }
  ctx.TY_PROGRESS=rows=>{latestRows=rows.slice();pump()};
- ctx.TY_LIST=ctx.TY_LIST.filter(p=>Object.hasOwn(ctx.TY_PACKED,p.id));
+ ctx.TY_LIST=activeProviders(ctx.TY_LIST,args[1]).filter(p=>Object.hasOwn(ctx.TY_PACKED,p.id));
  let rows;
  if(args[1]==='channel'){
     const tv=ctx.tyLoad(ctx.TY_LIST.find(p=>p.id==='anthology_tv'),'',network);
@@ -294,4 +300,4 @@ function createLookup(run=runChild){
  lookup.begin=begin;
  return lookup;
 }
-module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL};
+module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders};
