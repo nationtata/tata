@@ -26,7 +26,7 @@ test('Anthology Anime is excluded from normal searches and enabled for anime mov
  const c=iso();
  for(const type of ['movie','tv'])assert.equal(c.tyOrder(type).some(p=>p.source==='anthology'),false);
  c.TY_ANIME=true;
- for(const type of ['movie','tv'])assert.deepEqual(c.tyOrder(type).filter(p=>p.source==='anthology').map(p=>p.id).sort(),['anthology_animom','anthology_asyaanimeleri','anthology_seicode']);
+ for(const type of ['movie','tv'])assert.equal(JSON.stringify(c.tyOrder(type).filter(p=>p.source==='anthology').map(p=>p.id).sort()),JSON.stringify(['anthology_animom','anthology_asyaanimeleri','anthology_seicode']));
 });
 test('0.7.4 excludes only the six Anime Anthology providers denied by access control',()=>{
  const {activeProviders}=require('./resolver'),registry=require('./registry.json');
