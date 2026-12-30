@@ -203,7 +203,33 @@ function tyLang(value){
  if(/(?:🇬🇧|🇺🇸|(^|[^a-z])(en|eng|english|ingilizce)([^a-z]|$))/.test(x))return 'en';
  if(/(?:🇰🇷|(^|[^a-z])(ko|kor|korean|korece)([^a-z]|$))/.test(x))return 'ko';
  if(/^(original|orijinal|original audio|orijinal ses)$/.test(x))return 'original';
- var codes={jpn:'ja',japanese:'ja',chi:'zh',zho:'zh',chinese:'zh',fre:'fr',fra:'fr',french:'fr',ger:'de',deu:'de',german:'de',spa:'es',spanish:'es',ita:'it',italian:'it',rus:'ru',russian:'ru',por:'pt',portuguese:'pt',hin:'hi',hindi:'hi',ara:'ar',arabic:'ar',tha:'th',thai:'th'};
+ // HLS providers use a mix of ISO 639-1, ISO 639-2 and human-readable
+ // labels. Canonicalize these before matching tracks against TMDB's
+ // original_language (ISO 639-1), so e.g. `swe` cannot be mistaken for an
+ // unknown language and then accidentally retained as an English fallback.
+ var codes={
+  aar:'aa',abk:'ab',afr:'af',amh:'am',ara:'ar',aragonese:'an',arg:'an',asm:'as',ava:'av',ave:'ae',aym:'ay',aze:'az',
+  bak:'ba',bam:'bm',bel:'be',ben:'bn',bih:'bh',bis:'bi',bod:'bo',tib:'bo',bos:'bs',bre:'br',bul:'bg',bur:'my',mya:'my',
+  cat:'ca',cha:'ch',che:'ce',chu:'cu',chv:'cv',cor:'kw',cos:'co',cre:'cr',cym:'cy',wel:'cy',
+  dan:'da',deu:'de',ger:'de',div:'dv',dut:'nl',nld:'nl',dzo:'dz',
+  ell:'el',gre:'el',eng:'en',epo:'eo',est:'et',eus:'eu',baq:'eu',ewe:'ee',
+  fao:'fo',fas:'fa',per:'fa',fij:'fj',fin:'fi',fra:'fr',fre:'fr',fry:'fy',ful:'ff',
+  gla:'gd',gle:'ga',glg:'gl',glv:'gv',grn:'gn',guj:'gu',hat:'ht',hau:'ha',heb:'he',her:'hz',hin:'hi',hmo:'ho',hrv:'hr',hun:'hu',
+  hye:'hy',arm:'hy',ibo:'ig',ido:'io',iii:'ii',iku:'iu',ile:'ie',ina:'ia',ind:'id',ipk:'ik',isl:'is',ice:'is',ita:'it',jav:'jv',
+  jpn:'ja',japanese:'ja',kal:'kl',kan:'kn',kas:'ks',kat:'ka',geo:'ka',kau:'kr',kaz:'kk',khm:'km',kik:'ki',kin:'rw',kir:'ky',kom:'kv',
+  kon:'kg',kor:'ko',korean:'ko',kua:'kj',kur:'ku',lao:'lo',lat:'la',lav:'lv',lim:'li',lin:'ln',lit:'lt',ltz:'lb',lub:'lu',lug:'lg',
+  mah:'mh',mal:'ml',mar:'mr',mkd:'mk',mac:'mk',mlg:'mg',mlt:'mt',mon:'mn',mri:'mi',mao:'mi',msa:'ms',may:'ms',mwl:'mw',
+  nau:'na',nav:'nv',nbl:'nr',nde:'nd',ndo:'ng',nep:'ne',nno:'nn',nob:'nb',nor:'no',nya:'ny',oci:'oc',oji:'oj',ori:'or',orm:'om',
+  oss:'os',pan:'pa',pli:'pi',pol:'pl',por:'pt',pus:'ps',que:'qu',roh:'rm',ron:'ro',rum:'ro',run:'rn',rus:'ru',sag:'sg',san:'sa',
+  sin:'si',slk:'sk',slo:'sk',slv:'sl',sme:'se',smo:'sm',sna:'sn',snd:'sd',som:'so',sot:'st',spa:'es',sqi:'sq',alb:'sq',srd:'sc',
+  srp:'sr',ssw:'ss',sun:'su',swa:'sw',swe:'sv',swedish:'sv',tah:'ty',tam:'ta',tat:'tt',tel:'te',tgk:'tg',tgl:'tl',tha:'th',
+  tir:'ti',ton:'to',tsn:'tn',tso:'ts',tuk:'tk',tur:'tr',twi:'tw',uig:'ug',ukr:'uk',urd:'ur',uzb:'uz',ven:'ve',vie:'vi',vol:'vo',
+  wln:'wa',wol:'wo',xho:'xh',yid:'yi',yor:'yo',zha:'za',zho:'zh',chi:'zh',chinese:'zh',zul:'zu',
+  french:'fr',german:'de',spanish:'es',italian:'it',russian:'ru',portuguese:'pt',hindi:'hi',arabic:'ar',thai:'th',dutch:'nl',polish:'pl',
+  swedish:'sv',finnish:'fi',danish:'da',norwegian:'no',icelandic:'is',greek:'el',hebrew:'he',indonesian:'id',vietnamese:'vi',ukrainian:'uk',
+  czech:'cs',ces:'cs',cze:'cs',slovenian:'sl',hungarian:'hu',romanian:'ro',bulgarian:'bg',serbian:'sr',croatian:'hr',bengali:'bn',tamil:'ta',
+  telugu:'te',malayalam:'ml',marathi:'mr',urdu:'ur',persian:'fa',farsi:'fa',mandarin:'zh',cantonese:'zh',javanese:'jv',swahili:'sw'
+ };
  if(codes[x])return codes[x];
  if(/^[a-z]{2}(-[a-z]{2,8})?$/.test(x))return x.split('-')[0];
  return '';
@@ -905,3 +931,4 @@ async function tyAll(args){
  var snapshot=rows.slice();report(snapshot,fast?'full-fallback':'full');
  return tyMerge(snapshot,Date.now()+7500);
 }
+

@@ -1,4 +1,8 @@
-# 0.7.0 — Tek istekte kesin teslim
+# 0.7.1 — Ses dili normalizasyonu ve geri dönüş sürümü
+
+0.7.1, 0.7.0'daki tek HTTP isteği, tek yayın, sağlayıcı paketi ve tarama akışını korur. ISO 639-1, ISO 639-2/B ve BCP 47 ses dil etiketleri karşılaştırmadan önce ortak dile çevrilir. Japonca içerikte `jpn` parçası orijinal dil olarak tanınır; `en-US` parçası yanlışlıkla orijinal kabul edilmez. Eski `v70` manifesti ve istemci dosyası geri dönüş için saklanmıştır. Yeni manifest `/v71/manifest.json` yolundadır.
+
+0.7.0'dan kalan teknik ve oynatıcı kısıtları aşağıda belgelenmiştir; bu sürüm bunları cihaz üzerinde kendiliğinden doğrulanmış saymaz.
 
 - Film/dizi istemcisi, 0.3.0 örneğindeki gibi bir GET isteğiyle API 10 üzerinden kesin sonucu bekler. İstemcide zamanlayıcı veya durum sorgusu yoktur; ortak sunucu işi ve başarılı sonuç önbelleği korunur.
 - Sunucu iş bütçesi 9,5 saniye; normal toplama penceresi en fazla 7,1 saniyedir. Ağ/soğuk başlangıç ve cihaz süreleri bu hedefin dışına çıkabilir.
@@ -65,3 +69,4 @@ Otomatik testler üretilmiş HLS listeleri ile tüm uygun modüllerin çağrılm
 ## Kabul testleri
 
 Yerel otomatik testler: 51 başarılı, 1 Render paketleme testi yerelde atlandı. Sentetik FFmpeg testinde 720/1080/2160 video, İngilizce ve Türkçe ses, iki Türkçe altyazı alternatifi üretildi; beş medya varyantı decode edildi. Cihazda gerçek içerik testi ve toplam ağ gecikmesi ölçülmeden gerçek performans veya eksiksiz kaynak iddiası yapılamaz. Signal One ve benzer örnekler için test sonrasında job kimliğiyle provider-timing / scan-poll kayıtları karşılaştırılmalıdır.
+

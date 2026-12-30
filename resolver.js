@@ -403,7 +403,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.7.0','izlelan-1.14.678',...args]),now=Date.now();
+  const key=JSON.stringify(['0.7.1','izlelan-1.14.678',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
@@ -434,3 +434,4 @@ function createLookup(run=runChild){
  return lookup;
 }
 module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus};
+

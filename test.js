@@ -224,6 +224,14 @@ test('Original language and Turkish retained; nonmatching languages removed',()=
  assert.deepEqual(Array.from(c.tyAllowedAudio([{lang:'tr'},{lang:'tr',channels:'6'},{lang:'en'}],'tr'),x=>x.lang),['tr']);
  assert.deepEqual(Array.from(c.tyAllowedAudio([{lang:'en'},{lang:'fr'}],'en'),x=>x.lang),['en']);
 });
+test('ISO 639-2 and BCP 47 audio labels resolve to the true original language',()=>{
+ const c=iso();c.TY_ORIGINAL_LANG='ja';
+ assert.deepEqual(Array.from(c.tyAllowedAudio([{lang:'jpn'},{lang:'en-US'},{lang:'tr'}],'ja'),x=>x.lang),['jpn','tr']);
+ assert.equal(c.tyLang('swe'),'sv');
+ assert.equal(c.tyLang('Swedish'),'sv');
+ assert.deepEqual(Array.from(c.tyAllowedAudio([{lang:'swe'},{lang:'en'},{lang:'tur'}],'sv'),x=>x.lang),['swe','tur']);
+ assert.equal(c.tyLang('zh-Hant'),'zh');
+});
 test('A broken child manifest does not pass playable source verification',async()=>{
  const c=iso(async(url)=>{
    if(url.endsWith('/master.m3u8'))return {ok:true,text:async()=> '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=950000,RESOLUTION=1920x1080\nchild.m3u8'};
@@ -682,7 +690,7 @@ test('0.6.9 wrapper sends anime hint, handles pending within one getStreams',asy
  assert.equal(result.length,1);assert.match(urls[0],/api\/9\/tv\/99\/2\/1\.json\?anime=1$/);assert.match(urls[1],/api\/9\/poll\//);
 });
 
-test('0.7.0 first search delivers the completed result with no timer or poll, one HTTP request',async t=>{
+test('0.7.1 and 0.7.0 manifests deliver the same completed one-request plugin',async t=>{
  const {createLookup}=require('./resolver');
  let starts=0,requests=0,seen=[];
  const original={url:'https://fixture.example/verified.m3u8',name:'Tek Yayın'};
@@ -702,8 +710,10 @@ test('0.7.0 first search delivers the completed result with no timer or poll, on
  assert.deepEqual(Object.keys(plain),['streams']);assert.equal(plain.streams[0].url,result[0].url);
  const diag=await(await fetch(base+'/api/10/tv/99/2/1.json?anime=1&diagnostics=1')).json();
  assert.equal(diag.scan.phase,'synthetic');assert.equal(starts,1);
- const m=await(await fetch(base+'/v70/manifest.json')).json();
- assert.equal(m.version,'0.7.0');assert.equal(await(await fetch(base+'/v70/'+m.scrapers[0].filename)).text(),code);
+ const legacy=await(await fetch(base+'/v70/manifest.json')).json();
+ assert.equal(legacy.version,'0.7.0');assert.equal(await(await fetch(base+'/v70/'+legacy.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v70.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
+ const m=await(await fetch(base+'/v71/manifest.json')).json();
+ assert.equal(m.version,'0.7.1');assert.equal(m.scrapers[0].filename,'providers/tekyayin-071.js');assert.equal(await(await fetch(base+'/v71/'+m.scrapers[0].filename)).text(),code);
 });
 test('0.7.0 two simultaneous direct searches share a job and the same immutable playlist',async t=>{
  const {createLookup}=require('./resolver');let starts=0;
@@ -740,3 +750,4 @@ test('0.7.0 inventory ignores an audio group not attached to a verified video',(
  const group={video:[{group:'original'}],audio:[{group:'original',lang:'en',url:'https://fixture.example/en.m3u8'},{group:'unused',lang:'tr',url:'https://fixture.example/tr.m3u8'}]};
  assert.deepEqual([...c.tyAttachedAudio(group)].map(a=>a.lang),['en']);
 });
+
