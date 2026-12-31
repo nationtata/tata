@@ -1,3 +1,7 @@
+# 0.7.8 — Anime subtitle stability
+
+Anime-only priority: Law, Lili, Fujitora, Beckman, AnimeciX, Vivi, then other existing anime modules. Original-language evidence and usable Turkish subtitle options outrank picture quality; explicit hardcoded Turkish subtitle declarations are separate from selectable tracks. Unverified direct labels are not proof of subtitle presence. External subtitle HEAD metadata checks, stable external track IDs, and a consistent native HLS subtitle group across selected qualities; mixed editions must have explicit identity and matching timelines. A failed HEAD check is conservative and may omit an otherwise valid subtitle. No modification to upstream authorization or inaccessible sources. v77 client/manifest retained; same backend. Real-player verification remains required.
+
 # 0.7.7 — Anime profile and component audit
 
 Anime-only verified-original ranking, same-source aligned HLS subtitle renditions, deduplication of embedded/externally listed identical HLS subtitles, an explicitly same-edition fully separable hybrid profile, and redacted component provenance. Checkpoint audit now reports the delivered profile instead of the discarded final candidate. Direct VTT/SRT remain external; no raw media conversion or access-control workaround. No upstream provider activation changes; normal movie/TV selection and scan budgets are unchanged. Previous v76 manifest/client remain available, sharing the current backend.
