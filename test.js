@@ -26,12 +26,12 @@ test('Anthology Anime is excluded from normal searches and enabled for anime mov
  const c=iso();
  for(const type of ['movie','tv'])assert.equal(c.tyOrder(type).some(p=>p.source==='anthology'),false);
  c.TY_ANIME=true;
- for(const type of ['movie','tv'])assert.equal(JSON.stringify(c.tyOrder(type).filter(p=>p.source==='anthology').map(p=>p.id).sort()),JSON.stringify(['anthology_animom','anthology_asyaanimeleri','anthology_seicode']));
+ for(const type of ['movie','tv'])assert.equal(JSON.stringify(c.tyOrder(type).filter(p=>p.source==='anthology').map(p=>p.id).sort()),JSON.stringify(['anthology_animecix','anthology_animom','anthology_asyaanimeleri','anthology_diziwatch','anthology_seicode','anthology_sonanime']));
 });
-test('0.7.4 excludes only the six Anime Anthology providers denied by access control',()=>{
+test('0.7.6 re-enables three candidates and retains three disabled providers',()=>{
  const {activeProviders}=require('./resolver'),registry=require('./registry.json');
  const anime=activeProviders(registry,'tv',true).filter(p=>p.source==='anthology').map(p=>p.id).sort();
- assert.deepEqual(anime,['anthology_animom','anthology_asyaanimeleri','anthology_seicode']);
+ assert.deepEqual(anime,['anthology_animecix','anthology_animom','anthology_asyaanimeleri','anthology_diziwatch','anthology_seicode','anthology_sonanime']);
  for(const id of ['anthology_animecix','anthology_animeprax','anthology_anizium','anthology_anizm','anthology_diziwatch','anthology_sonanime'])assert(registry.some(p=>p.id===id));
  assert.equal(activeProviders(registry,'tv').length,45);assert.equal(activeProviders(registry,'movie').length,47);
  assert(activeProviders(registry,'tv',true).some(p=>p.id==='law'));
@@ -788,7 +788,8 @@ test('0.7.4 and previous versioned manifests preserve their versioned one-reques
  assert.equal(prior73.version,'0.7.3');assert.equal(prior73.scrapers[0].filename,'providers/tekyayin-073.js');assert.equal(await(await fetch(base+'/v73/'+prior73.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v73.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
  const current=await(await fetch(base+'/v74/manifest.json')).json();
  assert.equal(current.version,'0.7.4');assert.equal(current.scrapers[0].filename,'providers/tekyayin-074.js');assert.equal(await(await fetch(base+'/v74/'+current.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v74.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
- const next=await(await fetch(base+'/v75/manifest.json')).json();assert.equal(next.version,'0.7.5');assert.equal(next.scrapers[0].filename,'providers/tekyayin-075.js');assert.equal(await(await fetch(base+'/v75/'+next.scrapers[0].filename)).text(),code);
+ const next=await(await fetch(base+'/v75/manifest.json')).json();assert.equal(next.version,'0.7.5');assert.equal(next.scrapers[0].filename,'providers/tekyayin-075.js');assert.equal(await(await fetch(base+'/v75/'+next.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v75.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
+ const latest=await(await fetch(base+'/v76/manifest.json')).json();assert.equal(latest.version,'0.7.6');assert.equal(latest.scrapers[0].filename,'providers/tekyayin-076.js');assert.equal(await(await fetch(base+'/v76/'+latest.scrapers[0].filename)).text(),code);
 });
 test('0.7.0 two simultaneous direct searches share a job and the same immutable playlist',async t=>{
  const {createLookup}=require('./resolver');let starts=0;
@@ -874,4 +875,13 @@ test('0.7.5 and immutable 0.7.4 manifest/client routes remain distinct',async t=
  const newCode=await (await fetch(u+'/v75/providers/tekyayin-075.js')).text();
  assert(oldCode.includes('Tek Yayın 0.7.4'));
  assert(newCode.includes('Tek Yayın 0.7.5'));
+});
+
+test('0.7.6 versioned clients and default manifest',async t=>{
+ const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
+ await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
+ const u='http://127.0.0.1:'+srv.address().port;
+ for(const route of ['/manifest.json','/v76/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.7.6');assert.equal(m.scrapers[0].filename,'providers/tekyayin-076.js');}
+ assert((await(await fetch(u+'/v75/providers/tekyayin-075.js')).text()).includes('Tek Yayın 0.7.5'));
+ assert((await(await fetch(u+'/v76/providers/tekyayin-076.js')).text()).includes('Tek Yayın 0.7.6'));
 });
