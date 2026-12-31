@@ -789,7 +789,7 @@ test('0.7.4 and previous versioned manifests preserve their versioned one-reques
  const current=await(await fetch(base+'/v74/manifest.json')).json();
  assert.equal(current.version,'0.7.4');assert.equal(current.scrapers[0].filename,'providers/tekyayin-074.js');assert.equal(await(await fetch(base+'/v74/'+current.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v74.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
  const next=await(await fetch(base+'/v75/manifest.json')).json();assert.equal(next.version,'0.7.5');assert.equal(next.scrapers[0].filename,'providers/tekyayin-075.js');assert.equal(await(await fetch(base+'/v75/'+next.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v75.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
- const latest=await(await fetch(base+'/v76/manifest.json')).json();assert.equal(latest.version,'0.7.6');assert.equal(latest.scrapers[0].filename,'providers/tekyayin-076.js');assert.equal(await(await fetch(base+'/v76/'+latest.scrapers[0].filename)).text(),code);
+ const latest=await(await fetch(base+'/v76/manifest.json')).json();assert.equal(latest.version,'0.7.6');assert.equal(latest.scrapers[0].filename,'providers/tekyayin-076.js');assert.equal(await(await fetch(base+'/v76/'+latest.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v76.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
 });
 test('0.7.0 two simultaneous direct searches share a job and the same immutable playlist',async t=>{
  const {createLookup}=require('./resolver');let starts=0;
@@ -881,7 +881,57 @@ test('0.7.6 versioned clients and default manifest',async t=>{
  const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
  await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
- for(const route of ['/manifest.json','/v76/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.7.6');assert.equal(m.scrapers[0].filename,'providers/tekyayin-076.js');}
+ for(const route of ['/manifest.json','/v77/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.7.7');assert.equal(m.scrapers[0].filename,'providers/tekyayin-077.js');}
  assert((await(await fetch(u+'/v75/providers/tekyayin-075.js')).text()).includes('Tek Yayın 0.7.5'));
  assert((await(await fetch(u+'/v76/providers/tekyayin-076.js')).text()).includes('Tek Yayın 0.7.6'));
+});
+
+
+test('0.7.7 anime ranks verified original audio above unknown muxed audio without affecting ordinary film ranking',()=>{
+ const c=iso();c.TY_ORIGINAL_LANG='ja';const src={url:'https://fixture.example/a.m3u8'};
+ const known={s:src,video:[{res:'1920x1080'}],audioTracks:[{lang:'ja'}]};
+ const unknown={s:src,video:[{res:'1920x1080'},{res:'3840x2160'}],audioTracks:[]};
+ c.TY_ANIME=false;assert(c.tyCompareProfiles(unknown,known)<0);
+ c.TY_ANIME=true;assert(c.tyCompareProfiles(known,unknown)<0);
+ const bilingual={...known,audioTracks:[{lang:'ja'},{lang:'tr'}]};
+ assert(c.tyCompareProfiles(bilingual,known)<0);
+});
+test('0.7.7 anime verified same-source HLS subtitle becomes a native rendition only on aligned variants',async()=>{
+ const calls=[];const c=iso(async(url,options)=>{calls.push([url,options]);return {ok:true,text:async()=> '#EXTM3U\n#EXTINF:4,\nsub.vtt\n#EXTINF:4,\nsub2.vtt\n#EXT-X-ENDLIST'}});
+ c.TY_ANIME=true;c.TY_ORIGINAL_LANG='ja';
+ const s={url:'https://fixture.example/a.m3u8',_provider:'fixture/a',audioLanguage:'ja',subtitles:[
+  {url:'https://fixture.example/tr.m3u8',lang:'tr'},{url:'https://fixture.example/raw.vtt',lang:'tr'},
+  {url:'https://fixture.example/en.m3u8',lang:'en'},{url:'https://fixture.example/headers.m3u8',lang:'tr',headers:{Referer:'https://fixture.example/'}}]};
+ c.tyAnimeProbeSubtitles(s);await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(calls.map(x=>x[0]),['https://fixture.example/tr.m3u8']);
+ const g={s,master:true,video:[{url:'https://fixture.example/v1.m3u8',res:'1280x720',timeline:[4,8]},{url:'https://fixture.example/v2.m3u8',res:'1920x1080',timeline:[4,9]}],audio:[],subtitles:[],captions:[]};
+ const view=c.tyAnimeSubtitleView(g),profile=c.tyNativeProfile(view);
+ assert.equal(profile.subtitles.length,1);assert(profile.videos[0].sg);assert.equal(profile.videos[1].sg,undefined);
+ assert.match(compose(JSON.parse(JSON.stringify(profile))),/TYPE=SUBTITLES/);
+ c.TY_ANIME=false;assert.equal(c.tyAnimeSubtitleView(g),g);
+});
+test('0.7.7 denied or encrypted subtitle manifest is never attached',async()=>{
+ const c=iso(async url=>url.includes('deny')?{ok:false,status:403}:{ok:true,text:async()=> '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF:4,\na.vtt\n#EXT-X-ENDLIST'});
+ c.TY_ANIME=true;const s={url:'https://fixture.example/a.m3u8',subtitles:[{url:'https://fixture.example/deny.m3u8',lang:'tr'},{url:'https://fixture.example/key.m3u8',lang:'tr'}]};
+ c.tyAnimeProbeSubtitles(s);await new Promise(resolve=>setImmediate(resolve));
+ const g={s,video:[{url:'https://fixture.example/v.m3u8',timeline:[4]}],audio:[],subtitles:[],captions:[]};
+ assert.equal(c.tyAnimeSubtitleView(g),g);
+});
+test('0.7.7 component audit records providers only, not media URLs',()=>{
+ const c=iso();const s={url:'https://fixture.example/master.m3u8',_provider:'fixture/video',subtitles:[{url:'https://fixture.example/tr.vtt',lang:'tr'}]};
+ c.TY_VERIFIED_GROUPS=[{s,video:[{url:'https://fixture.example/v.m3u8'}],audio:[{url:'https://fixture.example/ja.m3u8'}],subtitles:[]}];
+ const parts=c.tySelectedParts(s,{videos:[{url:'https://fixture.example/v.m3u8',res:'1920x1080'}],audio:[{url:'https://fixture.example/ja.m3u8',lang:'ja'}],subtitles:[]},[s],c.tySubtitles(s));
+ assert.deepEqual(JSON.parse(JSON.stringify(parts)),{video:[{quality:1080,providers:['fixture/video']}],audio:[{language:'ja',providers:['fixture/video']}],embeddedSubtitles:[],externalSubtitles:[{providers:['fixture/video']}]});
+ assert(!JSON.stringify(parts).includes('https://'));
+});
+
+test('0.7.7 anime hybrid can combine separable video groups with explicit same edition and aligned tracks',()=>{
+ const c=iso();c.TY_ANIME=true;c.TY_ORIGINAL_LANG='ja';
+ const make=(id,quality)=>({s:{url:'https://fixture.example/'+id+'/master.m3u8',_provider:'fixture/'+id,editionId:'same-cut'},master:true,video:[{url:'https://fixture.example/'+id+'/v.m3u8',res:quality,group:'a',timeline:[4,8]}],audio:[{url:'https://fixture.example/'+id+'/ja.m3u8',group:'a',lang:'ja',timeline:[4,8]},{url:'https://fixture.example/'+id+'/tr.m3u8',group:'a',lang:'tr',timeline:[4,8]}],subtitles:[],captions:[]});
+ const a=make('a','1280x720'),b=make('b','1920x1080'),d=make('c','3840x2160');
+ const result=c.tyHybridProfile([a,b,d],new Map());assert(result);assert.equal(result.payload.videos.length,3);assert(result.payload.nativeGroups.audio.every(g=>g.tracks.length===2));
+ assert.match(compose(JSON.parse(JSON.stringify(result.payload))),/3840x2160/);
+ b.s.editionId='other-cut';d.s.editionId='other-cut';assert.equal(c.tyHybridProfile([a,b],new Map()),null);
+ delete a.s.editionId;delete b.s.editionId;assert.equal(c.tyHybridProfile([a,b],new Map()),null);
+ c.TY_ANIME=false;assert.equal(c.tyHybridProfile([a,b],new Map()),null);
 });
