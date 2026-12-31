@@ -300,7 +300,10 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
        if(String(meta.id)===String(id)&&/^[a-z]{2}$/.test(meta.original_language)){
          originalLanguage=meta.original_language;ctx.TY_ORIGINAL_LANG=originalLanguage;
          const animation=(meta.genres||[]).some(g=>g.id===16);
-         if(animation&&(meta.original_language==='ja'||(meta.origin_country||[]).includes('JP')||(meta.production_countries||[]).some(c=>c.iso_3166_1==='JP'))){ctx.TY_ANIME=true;loadAnthology()}
+         if(animation&&(meta.original_language==='ja'||(meta.origin_country||[]).includes('JP')||(meta.production_countries||[]).some(c=>c.iso_3166_1==='JP'))){
+           const newlyDetected=ctx.TY_ANIME!==true;ctx.TY_ANIME=true;loadAnthology();
+           if(newlyDetected){ctx.TY_ON_ANIME?.();pump()}
+         }
        }
      }
    }catch{}
@@ -338,9 +341,12 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  function pump(){
    if(jobSignal.aborted)return;
    if(ctx.TY_ANIME===true)latestRows.forEach(s=>ctx.tyAnimeStartChecks(s));
-   const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.tyCompare(a,b));
+   const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.TY_ANIME===true?ctx.tyProviderRank(a)-ctx.tyProviderRank(b)||ctx.tyCompare(a,b):ctx.tyCompare(a,b));
    for(const candidate of options){
-     if(running.size>=(hardDeadline?16:8))break;
+     const cap=hardDeadline?16:8;
+     const priority=ctx.TY_ANIME===true&&ctx.tyProviderRank(candidate)<4;
+     if(running.size>=cap)break;
+     if(hardDeadline&&(ctx.TY_ANIME===true||!originalLanguage)&&!priority&&running.size>=cap-2)continue;
      const k=candidate.url+'|'+ctx.tyHeaderKey(candidate);
      if(attempted.has(k))continue;
      attempted.add(k);running.add(k);
@@ -348,6 +354,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    }
  }
  ctx.TY_PROGRESS=rows=>{latestRows=rows.slice();pump()};
+ ctx.TY_CLEAR_CHECKPOINT=()=>{checkpoint=null;publish({clearCheckpoint:true})};
  ctx.TY_SAVE_CHECKPOINT=(raw,profile)=>{
    const stream=normalize(raw);
    const snapshot={stream,mix:stream.url.startsWith('https://local.example/')?structuredClone(mix):null,stats:{phase:'verified-checkpoint',profile:structuredClone(profile),originalLanguage,selectedProvider:ctx.TY_SELECTED_PROVIDER||null,merged:structuredClone(ctx.TY_MIX_STATS),parts:structuredClone(ctx.TY_SELECTED_PARTS),subtitleAudit:structuredClone(ctx.TY_SUBTITLE_AUDIT),ms:Date.now()-start}};
@@ -392,6 +399,12 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
      const reason=candidates.length&&candidates.every(i=>i.encrypted)?'ENCRYPTED_PLAYLIST':candidates.length&&candidates.every(i=>!i.timelineVerified)?'TIMELINE_NOT_VERIFIED':'NOT_SELECTED_AFTER_COMPATIBILITY_AND_PROFILE_RANKING';
      return {quality,candidates,reason};
    });
+   if(stats.anime){
+     const declared=stats.native?.declaredLanguages||[];
+     const tracks=usedCheckpoint?(checkpoint.mix?.audio||[]):ctx.TY_SELECTED_PAYLOAD?.audio||[];
+     const original=originalLanguage;
+     stats.originalAudioEvidence=!stream?'NOT_SELECTED':tracks.some(t=>!t.declaredOnly&&t.lang===original)?'PLAYLIST_TRACK_METADATA':tracks.some(t=>t.lang===original)||declared.some(l=>l===original||l==='original')?'PROVIDER_DECLARATION_ONLY':'UNVERIFIED';
+   }
    stats.dubDeclared=stats.declaredInventory.some(i=>i.declaredAudio.includes('tr'));
    stats.dubVerified=stats.inventory.some(i=>i.audio.includes('tr'));
    stats.dubSelected=usedCheckpoint?!!selected?.dub:!!selected?.languages?.includes('tr');
@@ -451,7 +464,8 @@ function spawnWorker(){
  proc.on('message',m=>{
    if(m.kind==='ready'){clearTimeout(startup);w.ready=true;w.initMs=m.initMs||0;readyResolve(w)}
    else if(m.kind==='progress'&&w.task){const value=m.value;
-     if(value.checkpoint){w.task.checkpoint=value.checkpoint;w.task.onProgress(null,null,null,value.checkpoint)}
+     if(value.clearCheckpoint){w.task.checkpoint=null;w.task.onProgress(null,null,null,{clear:true})}
+     else if(value.checkpoint){w.task.checkpoint=value.checkpoint;w.task.onProgress(null,null,null,value.checkpoint)}
      else w.task.onProgress(value.stream,()=>{if(proc.connected)proc.send({pin:value.pin},()=>{})},value.profile)}
    else if(m.kind==='result')finish(null,m.value);
    else if(m.kind==='error')finish(Error('worker'));
@@ -502,7 +516,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.8.0','izlelan-1.14.678','anthology-1.8.45','anime-profile-v4',...args]),now=Date.now();
+  const key=JSON.stringify(['0.8.1','izlelan-1.14.678','anthology-1.8.45','anime-profile-v5',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
@@ -512,6 +526,7 @@ function createLookup(run=runChild){
   let notify,pin,settled=false,pinned=false;
   const job={latest:null,latestProfile:null,checkpoint:null,pinnedCheckpoint:null,pinCheckpoint(){this.pinnedCheckpoint=this.checkpoint;return this.pinnedCheckpoint},first:new Promise(resolve=>{notify=resolve}),pinFirst(){pinned=true;pin?.()}};
   job.final=run(args,(stream,lock,profile,checkpoint)=>{
+    if(checkpoint?.clear){job.checkpoint=null;return}
     if(checkpoint){job.checkpoint=checkpoint;return}
     if(!stream||pinned)return;
     job.latest=stream;job.latestProfile=profile;pin=lock;
