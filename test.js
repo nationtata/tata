@@ -881,7 +881,9 @@ test('0.7.6 versioned clients and default manifest',async t=>{
  const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
  await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
- for(const route of ['/manifest.json','/v78/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.7.8');assert.equal(m.scrapers[0].filename,'providers/tekyayin-078.js');}
+ for(const route of ['/manifest.json','/v79/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.7.9');assert.equal(m.scrapers[0].filename,'providers/tekyayin-079.js');}
+ const v78=await(await fetch(u+'/v78/manifest.json')).json();assert.equal(v78.version,'0.7.8');assert((await(await fetch(u+'/v78/providers/tekyayin-078.js')).text()).includes('Tek Yayın 0.7.8'));
+ assert((await(await fetch(u+'/v79/providers/tekyayin-079.js')).text()).includes('Tek Yayın 0.7.9'));
  const v77=await(await fetch(u+'/v77/manifest.json')).json();assert.equal(v77.version,'0.7.7');assert((await(await fetch(u+'/v77/providers/tekyayin-077.js')).text()).includes('Tek Yayın 0.7.7'));
  assert((await(await fetch(u+'/v75/providers/tekyayin-075.js')).text()).includes('Tek Yayın 0.7.5'));
  assert((await(await fetch(u+'/v76/providers/tekyayin-076.js')).text()).includes('Tek Yayın 0.7.6'));
@@ -985,4 +987,139 @@ test('0.7.8 keeps one native subtitle group across qualities and removes unavail
  const payload={videos:[{url:'https://fixture.example/v720.m3u8',res:'1280x720',sg:'s1'},{url:'https://fixture.example/v1080.m3u8',res:'1920x1080',sg:'s2'},{url:'https://fixture.example/v2160.m3u8',res:'3840x2160'}],audio:[],subtitles:[a],nativeGroups:{audio:[],subtitles:[{id:'s1',tracks:[a]},{id:'s2',tracks:[a]}]}};
  const result=c.tyAnimeStablePayload(payload);
  assert.equal(result.videos.length,2);assert(result.videos.every(v=>v.sg==='s0'));assert.equal(result.nativeGroups.subtitles.length,1);
+});
+
+test('0.7.9 restores Japanese anime with an accessible Turkish subtitle after HEAD 405',async()=>{
+ const calls=[];
+ const c=iso(async(url,opt)=>{
+   if(url.endsWith('/v1/mix'))return {ok:true,json:async()=>({key:'a'.repeat(48)})};
+   calls.push([url,opt.method,JSON.stringify(opt.headers)]);
+   if(url.endsWith('.mp4'))return new Response(null,{status:200,headers:{'content-type':'video/mp4'}});
+   if(opt.method==='HEAD')return new Response(null,{status:405,headers:{allow:'GET'}});
+   return new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nSentetik altyazı.\n',{status:200,headers:{'content-type':'text/vtt'}});
+ });
+ Object.assign(c,{TY_ANIME:true,TY_ORIGINAL_LANG:'ja',TY_VERIFY_CHILD:true,TY_READY_ONLY:true,TY_HARD_DEADLINE:true,setTimeout,clearTimeout});
+ const url='https://fixture.example/caption?id=fixture',headers={Referer:'https://fixture.example/'};
+ const src={url:'https://fixture.example/movie.mp4',audioLanguage:'ja',quality:'720p',_provider:'fixture/anime',subtitles:[{url,lang:'tr',headers}]};
+ const high={url:'https://fixture.example/high.mp4',audioLanguage:'ja',quality:'2160p'};
+ [src,high].forEach(x=>c.tyAnimeStartChecks(x));await new Promise(r=>setImmediate(r));
+ const rows=await c.tyMerge([high,src],Date.now()+700);
+ assert.equal(rows.length,1);assert.equal(rows[0].url,src.url);assert.equal(rows[0].subtitles.length,1);
+ const {normalize}=require('./resolver'),result=normalize(rows[0]);
+ assert.equal(result.subtitles[0].url,url);assert.equal(result.subtitles[0].lang,'tr');assert.equal(result.subtitles[0].langCode,'tur');assert.equal(result.subtitles[0].format,'vtt');
+ assert.equal(c.TY_SUBTITLE_AUDIT.externalSelected,1);assert.equal(c.TY_SUBTITLE_AUDIT.headFallbacks[405],1);assert.equal(c.TY_SUBTITLE_AUDIT.methods.GET,1);
+ assert.deepEqual(calls.filter(x=>x[0]===url).map(x=>x.slice(1)),[['HEAD',JSON.stringify(headers)],['GET',JSON.stringify(headers)]]);
+ assert(!JSON.stringify(c.TY_SUBTITLE_AUDIT).includes(url));
+});
+test('0.7.9 respects deny, throttling, and explicitly unavailable GET methods',async()=>{
+ for(const status of [401,403,404,429,451,500]){
+   const methods=[];const c=iso(async(url,opt)=>{methods.push(opt.method);return new Response(null,{status})});
+   const r=await c.tySubtitleHead({url:'https://fixture.example/tr.vtt'});
+   assert.deepEqual(methods,['HEAD']);assert.notEqual(r.status,'METADATA_OK');
+ }
+ const methods=[];const c=iso(async(url,opt)=>{methods.push(opt.method);return new Response(null,{status:405,headers:{allow:'POST'}})});
+ assert.equal((await c.tySubtitleHead({url:'https://fixture.example/tr.vtt'})).status,'HTTP_405');assert.deepEqual(methods,['HEAD']);
+ const denied=[];const d=iso(async(url,opt)=>{denied.push(opt.method);return new Response(null,{status:opt.method==='HEAD'?405:403})});
+ assert.equal((await d.tySubtitleHead({url:'https://fixture.example/tr.vtt'})).status,'ACCESS_DENIED');assert.deepEqual(denied,['HEAD','GET']);
+});
+test('0.7.9 recognizes supported subtitle prefixes and rejects fake or empty responses',async()=>{
+ const cases=[
+  ['text/plain','WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nTest.','vtt'],
+  ['application/octet-stream','1\r\n00:00:00,200 --> 00:00:01,100\r\nTest.','srt'],
+  ['text/plain','[Script Info]\nTitle: Demo\n[V4+ Styles]\n[Events]\n','ass'],
+  ['text/plain','[Script Info]\n[V4 Styles]\n[Events]\n','ssa'],
+  ['text/html','<html>Test</html>',null],
+  ['text/vtt','<html>Test</html>',null],
+  ['text/plain','{"ok":false}',null],
+  ['application/octet-stream','\u0000\u0001binary',null],
+  ['text/plain','#EXTM3U\n#EXTINF:4,\na.ts',null],
+  ['text/plain','',null],
+  ['video/mp4','WEBVTT\n',null]
+ ];
+ for(const [mime,body,expected] of cases){
+   const c=iso(async(url,opt)=>opt.method==='HEAD'?new Response(null,{status:405}):new Response(body,{status:200,headers:{'content-type':mime}}));
+   const r=await c.tySubtitleHead({url:'https://fixture.example/subtitle'});
+   assert.equal(r.format||null,expected,mime+': '+body.slice(0,25));
+   assert.equal(r.status,expected?'METADATA_OK':'FORMAT_UNSUPPORTED');
+ }
+});
+test('0.7.9 subtitle grace waits only within the final lookup budget, never for checkpoint',async()=>{
+ const c=iso(async(url,opt)=>{
+   if(opt.method==='HEAD')return new Response(null,{status:405});
+   await new Promise(r=>setTimeout(r,30));
+   return new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nTest.',{status:200,headers:{'content-type':'text/vtt'}});
+ });
+ Object.assign(c,{TY_ANIME:true,TY_VERIFY_CHILD:true,setTimeout,clearTimeout});
+ const s={url:'https://fixture.example/movie.m3u8',subtitles:[{url:'https://fixture.example/tr.vtt',lang:'tr'}]};
+ c.tyAnimeStartChecks(s);c.TY_CHECKPOINT=true;await c.tyAnimeSubtitleGrace([s],Date.now()+1000);
+ assert.equal(c.tyAnimeExternalReady(s).length,0);
+ c.TY_CHECKPOINT=false;await c.tyAnimeSubtitleGrace([s],Date.now()+1000);
+ assert.equal(c.tyAnimeExternalReady(s).length,1);
+ const slow=iso(async()=>new Promise(()=>{}));Object.assign(slow,{TY_ANIME:true,TY_VERIFY_CHILD:true,setTimeout,clearTimeout});slow.tyAnimeStartChecks(s);
+ const start=Date.now();await slow.tyAnimeSubtitleGrace([s],start+250);assert(Date.now()-start<220);
+});
+test('0.7.9 HLS subtitle segment HEAD 405 is checked once and remains a native rendition',async()=>{
+ const calls=[],manifest='#EXTM3U\n#EXTINF:4,\npart.vtt\n#EXT-X-ENDLIST';
+ const c=iso(async(url,opt)=>{calls.push([url,opt.method||'GET']);if(url.endsWith('.m3u8'))return new Response(manifest);
+   if(opt.method==='HEAD')return new Response(null,{status:405});
+   return new Response('WEBVTT\n',{status:200,headers:{'content-type':'text/vtt'}});
+ });
+ Object.assign(c,{TY_ANIME:true,TY_VERIFY_CHILD:true,TY_ORIGINAL_LANG:'ja'});
+ const src={url:'https://fixture.example/a.m3u8',audioLanguage:'ja',subtitles:[{url:'https://fixture.example/tr.m3u8',lang:'tr'}]};
+ c.tyAnimeProbeSubtitles(src);await new Promise(r=>setImmediate(r));
+ assert(await c.tyAnimeHlsSubtitleOK('https://fixture.example/tr.m3u8',manifest,{}));
+ assert.deepEqual(calls.filter(([url])=>url.endsWith('part.vtt')).map(x=>x[1]),['HEAD','GET']);
+ const g={s:src,master:true,video:[{url:'https://fixture.example/v720.m3u8',res:'1280x720',timeline:[4]},{url:'https://fixture.example/v1080.m3u8',res:'1920x1080',timeline:[4]}],audio:[],subtitles:[],captions:[]};
+ const profile=c.tyNativeProfile(c.tyAnimeSubtitleView(g));
+ assert.equal(profile.subtitles.length,1);assert.equal(profile.videos.length,2);
+ assert(profile.videos.every(v=>v.sg===profile.videos[0].sg));assert.match(compose(JSON.parse(JSON.stringify(profile))),/TYPE=SUBTITLES/);
+});
+
+test('0.7.9 transport enforces 16 KiB subtitle prefix, refuses HTML and media, and uses normal GET',async t=>{
+ const https=require('node:https'),dns=require('node:dns').promises,{EventEmitter}=require('node:events'),{Readable}=require('node:stream');
+ const {safeFetch}=require('./resolver');
+ const requests=[];let response;
+ t.mock.method(dns,'lookup',async()=>[{address:'93.184.216.34',family:4}]);
+ t.mock.method(https,'request',(url,opt,cb)=>{
+   const req=new EventEmitter();
+   req.end=()=>{
+     requests.push({method:opt.method,headers:opt.headers});
+     const type=url.pathname.includes('html')?'text/html':url.pathname.includes('media')?'audio/mpeg':'text/vtt';
+     response=Readable.from([Buffer.from('WEBVTT\n'),Buffer.alloc(65536,65)]);
+     response.statusCode=200;response.headers={'content-type':type};cb(response);
+   };
+   return req;
+ });
+ const r=await safeFetch('https://subtitle-fixture.example/subtitle',{method:'GET',tySubtitleProbe:true,headers:{Referer:'https://fixture.example/'}});
+ assert.equal((await r.arrayBuffer()).byteLength,16384);assert(response.destroyed);
+ assert.equal(requests[0].method,'GET');assert.equal(requests[0].headers.referer,'https://fixture.example/');
+ assert.equal(requests[0].headers.range,undefined);
+ const html=await safeFetch('https://subtitle-fixture.example/html',{method:'GET',tySubtitleProbe:true});
+ assert.equal(await html.text(),'');assert(response.destroyed);
+ await assert.rejects(safeFetch('https://subtitle-fixture.example/media',{method:'GET',tySubtitleProbe:true}),/media body unsupported/);assert(response.destroyed);
+ await assert.rejects(safeFetch('https://subtitle-fixture.example/file.mp3',{method:'GET',tySubtitleProbe:true}),/media body unsupported/);
+});
+
+test('0.7.9 delivers 720p/1080p Japanese HLS and two same-source Turkish alternatives after HEAD 405',async()=>{
+ let payload;const calls=[];
+ const c=iso(async(url,opt)=>{
+   if(url.endsWith('/v1/mix')){payload=JSON.parse(opt.body);return {ok:true,json:async()=>({key:'a'.repeat(48)})}}
+   calls.push([url,opt.method]);
+   if(opt.method==='HEAD')return new Response(null,{status:405});
+   return new Response(url.endsWith('.srt')?'1\n00:00:01,000 --> 00:00:03,000\nTest.':'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nTest.',{status:200,headers:{'content-type':'text/plain'}});
+ });
+ Object.assign(c,{TY_ANIME:true,TY_ORIGINAL_LANG:'ja',TY_VERIFY_CHILD:true,TY_READY_ONLY:true,TY_HARD_DEADLINE:true,setTimeout,clearTimeout});
+ const src={url:'https://fixture.example/master.m3u8',_provider:'fixture/anime',audioLanguage:'ja',subtitles:[
+   {url:'https://fixture.example/tr.vtt',lang:'tr'},
+   {url:'https://fixture.example/tr.srt',lang:'tr'},
+   {url:'https://fixture.example/en.vtt',lang:'en'},
+   {url:'https://fixture.example/tr.vtt',lang:'tur'}]};
+ const group={s:src,master:true,video:[{url:'https://fixture.example/v720.m3u8',res:'1280x720',timeline:[4,8],group:'a'},{url:'https://fixture.example/v1080.m3u8',res:'1920x1080',timeline:[4,8],group:'a'}],audio:[{url:'https://fixture.example/ja.m3u8',lang:'ja',group:'a',timeline:[4,8]},{url:'https://fixture.example/en.m3u8',lang:'en',group:'a',timeline:[4,8]}],subtitles:[],captions:[]};
+ c.TY_PROBE_OK.set(src.url+'|'+c.tyHeaderKey(src),group);
+ const rows=await c.tyMerge([src],Date.now()+1100);
+ assert.equal(rows.length,1);assert.match(rows[0].url,/v1\/play/);
+ assert.equal(payload.videos.length,2);assert.deepEqual(payload.audio.map(a=>a.lang),['ja']);
+ assert.equal(rows[0].subtitles.length,2);assert.deepEqual(Array.from(rows[0].subtitles,a=>a.format).sort(),['srt','vtt']);
+ assert.equal(c.TY_SUBTITLE_AUDIT.headFallbacks[405],2);assert.equal(c.TY_SUBTITLE_AUDIT.externalSelected,2);
+ assert(!calls.some(([url])=>url.endsWith('en.vtt')));
 });
