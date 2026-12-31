@@ -230,7 +230,12 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
      return r;
    }catch(e){
      if(opts?.tyProviderSignal?.aborted||/abort|time budget|deadline|timeout/i.test(e?.message||''))diag.timeout++;
-     else diag.failed++;
+     else{
+       diag.failed++;
+       const code=String(e?.code||''),message=String(e?.message||'');
+       const reason=/^(ENOTFOUND|EAI_AGAIN)$/.test(code)?'DNS':/^(ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH)$/.test(code)?'CONNECTION':/CERT|TLS|SSL/.test(code)?'TLS':/media body unsupported/.test(message)?'MEDIA_BODY_UNSUPPORTED':/destination|network/.test(message)?'DESTINATION_POLICY':/response too large|request too large|limit/.test(message)?'LIMIT':/not a playlist/.test(message)?'FORMAT':/redirect/.test(message)?'REDIRECT_POLICY':'OTHER';
+       diag.failureReasons??={};diag.failureReasons[reason]=(diag.failureReasons[reason]||0)+1;
+     }
      throw e;
    }
  }
@@ -312,7 +317,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  ctx.TY_PROGRESS=rows=>{latestRows=rows.slice();pump()};
  ctx.TY_SAVE_CHECKPOINT=(raw,profile)=>{
    const stream=normalize(raw);
-   const snapshot={stream,mix:stream.url.startsWith('https://local.example/')?structuredClone(mix):null,stats:{phase:'verified-checkpoint',profile,originalLanguage,ms:Date.now()-start}};
+   const snapshot={stream,mix:stream.url.startsWith('https://local.example/')?structuredClone(mix):null,stats:{phase:'verified-checkpoint',profile:structuredClone(profile),originalLanguage,selectedProvider:ctx.TY_SELECTED_PROVIDER||null,merged:structuredClone(ctx.TY_MIX_STATS),parts:structuredClone(ctx.TY_SELECTED_PARTS),ms:Date.now()-start}};
    // This is an internal, fully verified fallback, not a provisional user result.
    checkpoint=snapshot;publish({checkpoint:snapshot});
  };
@@ -337,9 +342,11 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    stats.native=ctx.TY_BASE_COUNTS;
    stats.manifests=ctx.TY_HLS_PROBED;
    stats.inventory=ctx.TY_INVENTORY||[];
-   stats.merged=ctx.TY_MIX_STATS;
+   stats.finalCandidate=usedCheckpoint?ctx.TY_MIX_STATS:undefined;
+   stats.merged=usedCheckpoint?checkpoint.stats.merged:ctx.TY_MIX_STATS;
    stats.subtitles=stream?.subtitles?.length||0;
-   stats.selectedProvider=usedCheckpoint?null:ctx.TY_SELECTED_PROVIDER||null;
+   stats.selectedProvider=usedCheckpoint?checkpoint.stats.selectedProvider:ctx.TY_SELECTED_PROVIDER||null;
+   stats.selectedParts=usedCheckpoint?checkpoint.stats.parts:ctx.TY_SELECTED_PARTS;
    stats.declaredInventory=ctx.TY_DECLARED_INVENTORY||[];
    const selected=usedCheckpoint?checkpoint.stats.profile:stats.merged||stats.native||{};
    const selectedQualities=selected?.qualities||[];
@@ -461,7 +468,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.7.6','izlelan-1.14.678','anthology-1.8.45','anime-recheck-3',...args]),now=Date.now();
+  const key=JSON.stringify(['0.7.7','izlelan-1.14.678','anthology-1.8.45','anime-profile-v1',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
@@ -492,4 +499,5 @@ function createLookup(run=runChild){
  return lookup;
 }
 module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus};
+
 
