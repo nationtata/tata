@@ -156,7 +156,7 @@ function normalize(s){
 function activeProviders(list,type,anime=false){
  if(type==='channel')return list.filter(p=>p.id==='anthology_tv');
  const anthologyAnimeEnabled=process.env.TY_ANTHOLOGY_ANIME!=='false';
- const animeAccessDenied=new Set(['anthology_animecix','anthology_animeprax','anthology_anizium','anthology_anizm','anthology_diziwatch','anthology_sonanime']);
+ const animeAccessDenied=new Set(['anthology_animeprax','anthology_anizium','anthology_anizm']);
  return list.filter(p=>p.source==='izlelan'&&p.types.includes(type)||anthologyAnimeEnabled&&anime===true&&p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&p.anime===true&&!animeAccessDenied.has(p.id)&&p.types.includes(type));
 }
 let compiledEngine,compiledAnthologySource,compiledAnthology,composeMix;
@@ -461,7 +461,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.7.5','izlelan-1.14.678','anthology-1.8.45','anime-403-disabled',...args]),now=Date.now();
+  const key=JSON.stringify(['0.7.6','izlelan-1.14.678','anthology-1.8.45','anime-recheck-3',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
