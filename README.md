@@ -1,3 +1,13 @@
+# 0.7.5 — Signed HLS 403 playback guard (0.7.4-compatible)
+
+0.7.5 is based on 0.7.4 and retains the Nuvio getStreams response contract, single-request API 10, provider routing, subtitle/audio merging, Android/iOS compatibility assumptions and the existing Izlelan/Anthology Anime registry. /v74 manifest and client are pinned separately; /v75 is the new versioned installation.
+
+A signed HLS playlist may load in the metadata scan while its first real media segment returns HTTP 403. For signed sources only, a public-HTTPS checked GET with Range bytes=0-0 validates access to the first segment; the response body is discarded immediately and never relayed. Denied or unreachable renditions are excluded so another verified source can be chosen. This is an authorization-respecting check, not a DRM or access-control workaround. Device-specific CDN restrictions may still cause 403 on a client even when Render succeeds; those require provider-authorized support, not a proxy bypass.
+
+Token- or signature-bearing source results have at most 45 seconds successful lookup cache lifetime, and s=Unix timestamp plus e=duration expiry is also recognized. Unsigned source cache behavior remains unchanged. The original HLS playlist persistence policy remains intact for active playback. TY_VERIFY_SEGMENTS=false disables the optional check for an immediate operational rollback without changing the build.
+
+Regression coverage adds signed segment 403, accessible signed segment, unsigned HLS, signed source expiry and versioned v74/v75 routes. The existing provider count and identity rules are unchanged.
+
 # 0.7.4 — Erişim reddi veren anime kaynaklarının devre dışı bırakılması
 
 0.7.4, 0.7.3'ün ses seçimi adlarını, tek HTTP isteğini, tek yayını, sağlayıcı paketini ve tarama akışını korur. ISO 639-1, ISO 639-2/B ve BCP 47 ses dil etiketleri karşılaştırmadan önce ortak dile çevrilir. Japonca içerikte `jpn` parçası orijinal dil olarak tanınır; `en-US` parçası yanlışlıkla orijinal kabul edilmez. Oyuncuya giden seçilebilir ses adları yalnızca `Orijinal` ve `Dublaj` olur. Türkçe orijinal içerikte tek ses `Orijinal` adını alır. v70-v73 manifestleri/istemcileri geri dönüş için sabitlenmiştir. Yeni manifest `/v74/manifest.json` yolundadır.
