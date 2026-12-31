@@ -113,7 +113,7 @@ function handler(req,res,resolve=lookup){
  if(route==='/v73/providers/tekyayin-073.js')return send(200,code073,'application/javascript; charset=utf-8');
  if(route==='/v74/providers/tekyayin-074.js')return send(200,code074,'application/javascript; charset=utf-8');
  if(route==='/v75/providers/tekyayin-075.js')return send(200,code,'application/javascript; charset=utf-8');
- if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69|74)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69|74))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan+anthology-anime-adaptive"}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan+anthology-anime-adaptive",providers:registry.map(p=>({source:p.source,group:p.group||null,id:p.id,name:p.name,version:p.version,types:p.types,sourceTypes:p.sourceTypes||p.types,anime:p.anime===true,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0),activeAnime:activeProviders([p],'tv',true).length>0}))},null,2));
  // API 10: one HTTP request waits for a final bounded lookup. A closed
