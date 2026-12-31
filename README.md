@@ -1,3 +1,7 @@
+# 0.7.6 — Anime provider eligibility trial
+
+AnimeciX, DiziWatch and SonAnime are eligible again for anime only. HTTP 200 at the homepage is not proof of media access. AnimePraX (timeout), Anizm (403) and Anizium (401 and unverified authorization mechanism) remain inactive. No access-denial bypass, media engine or timeout behavior changes. The 0.7.5 client/manifest remain separately versioned; both clients use the current backend. Normal film/TV scans and live TV are unchanged.
+
 # 0.7.5 — Signed HLS 403 playback guard (0.7.4-compatible)
 
 0.7.5 is based on 0.7.4 and retains the Nuvio getStreams response contract, single-request API 10, provider routing, subtitle/audio merging, Android/iOS compatibility assumptions and the existing Izlelan/Anthology Anime registry. /v74 manifest and client are pinned separately; /v75 is the new versioned installation.
