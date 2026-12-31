@@ -726,7 +726,7 @@ test('0.6.9 anime pool prioritizes all five eligible rules for movies and episod
  const c=iso();
  for(const type of ['movie','tv']){
    const order=c.tyPrioritizeAnime(c.tyOrder(type));
-   assert.equal(JSON.stringify(order.slice(0,5).map(x=>x.id)),JSON.stringify(['fujitora','lili','beckman','law','vivi']));
+   assert.equal(JSON.stringify(order.slice(0,5).map(x=>x.id)),JSON.stringify(['law','lili','fujitora','beckman','vivi']));
    assert.equal(order.length,type==='movie'?47:45);
  }
 });
@@ -881,7 +881,8 @@ test('0.7.6 versioned clients and default manifest',async t=>{
  const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
  await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
- for(const route of ['/manifest.json','/v77/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.7.7');assert.equal(m.scrapers[0].filename,'providers/tekyayin-077.js');}
+ for(const route of ['/manifest.json','/v78/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.7.8');assert.equal(m.scrapers[0].filename,'providers/tekyayin-078.js');}
+ const v77=await(await fetch(u+'/v77/manifest.json')).json();assert.equal(v77.version,'0.7.7');assert((await(await fetch(u+'/v77/providers/tekyayin-077.js')).text()).includes('Tek Yayın 0.7.7'));
  assert((await(await fetch(u+'/v75/providers/tekyayin-075.js')).text()).includes('Tek Yayın 0.7.5'));
  assert((await(await fetch(u+'/v76/providers/tekyayin-076.js')).text()).includes('Tek Yayın 0.7.6'));
 });
@@ -906,7 +907,7 @@ test('0.7.7 anime verified same-source HLS subtitle becomes a native rendition o
  assert.deepEqual(calls.map(x=>x[0]),['https://fixture.example/tr.m3u8']);
  const g={s,master:true,video:[{url:'https://fixture.example/v1.m3u8',res:'1280x720',timeline:[4,8]},{url:'https://fixture.example/v2.m3u8',res:'1920x1080',timeline:[4,9]}],audio:[],subtitles:[],captions:[]};
  const view=c.tyAnimeSubtitleView(g),profile=c.tyNativeProfile(view);
- assert.equal(profile.subtitles.length,1);assert(profile.videos[0].sg);assert.equal(profile.videos[1].sg,undefined);
+ assert.equal(profile.subtitles.length,1);assert(profile.videos[0].sg);assert.equal(profile.videos.length,1);
  assert.match(compose(JSON.parse(JSON.stringify(profile))),/TYPE=SUBTITLES/);
  c.TY_ANIME=false;assert.equal(c.tyAnimeSubtitleView(g),g);
 });
@@ -934,4 +935,54 @@ test('0.7.7 anime hybrid can combine separable video groups with explicit same e
  b.s.editionId='other-cut';d.s.editionId='other-cut';assert.equal(c.tyHybridProfile([a,b],new Map()),null);
  delete a.s.editionId;delete b.s.editionId;assert.equal(c.tyHybridProfile([a,b],new Map()),null);
  c.TY_ANIME=false;assert.equal(c.tyHybridProfile([a,b],new Map()),null);
+});
+
+test('0.7.8 AnimeciX and requested anime sources lead their eligible queues',()=>{
+ const c=iso();c.TY_ANIME=true;
+ const list=c.tyPrioritizeAnime(c.tyOrder('tv'));
+ assert.deepEqual(Array.from(list.slice(0,6),p=>p.id),['law','lili','fujitora','beckman','anthology_animecix','vivi']);
+ assert(!list.some(p=>p.id==='anthology_anizm'||p.id==='anthology_anizium'||p.id==='anthology_animeprax'));
+});
+test('0.7.8 Japanese originality and accessible subtitles outrank an unsubtitled 4K rendition',()=>{
+ const c=iso();c.TY_ANIME=true;c.TY_ORIGINAL_LANG='ja';
+ const make=(id,res,lang,sub=0)=>({s:{url:'https://fixture.example/'+id+'.m3u8'},video:[{res}],audioTracks:[{lang}],subtitles:sub});
+ const target=make('target','1280x720','ja',1),high=make('high','3840x2160','ja'),wrong=make('wrong','3840x2160','en',5);
+ assert(c.tyCompareProfiles(target,high)<0);assert(c.tyCompareProfiles(target,wrong)<0);
+ const burned=make('burned','1920x1080','ja');burned.s.subtitleMode='hardcoded';burned.s.subtitleLanguage='tr';
+ assert(c.tyCompareProfiles(burned,high)<0);
+ assert(c.tyCompareProfiles(target,burned)<0);
+ const label={description:'Ses: 🇯🇵 • Altyazı: 🇹🇷'};
+ assert.equal(c.tyAnimeSubtitleDeclaration(label).declared,true);assert.equal(c.tyAnimeSubtitleDeclaration(label).burned,false);
+ assert.equal(c.tyAnimeSubtitleDeclaration(burned.s).burned,true);
+});
+test('0.7.8 direct anime keeps accessible same-source subtitles only, no denied or HTML track',async()=>{
+ const calls=[];
+ const c=iso(async(url,opt)=>{
+  if(url.endsWith('/v1/mix'))return{ok:true,json:async()=>({key:'a'.repeat(48)})};
+  calls.push([url,opt?.method]);
+  assert.equal(opt?.method,'HEAD');
+  const type=url.endsWith('.mp4')?'video/mp4':url.includes('html')?'text/html':'text/vtt';
+  return {ok:!url.includes('deny'),status:url.includes('deny')?403:200,headers:new Headers({'content-type':type,'content-length':'100'})};
+ });
+ Object.assign(c,{TY_ANIME:true,TY_ORIGINAL_LANG:'ja',TY_VERIFY_CHILD:true,TY_READY_ONLY:true,TY_HARD_DEADLINE:true});
+ const direct={url:'https://fixture.example/target.mp4',audioLanguage:'ja',quality:'720p',_provider:'fixture/target',subtitles:['good.vtt','deny.vtt','html.vtt','raw.m3u8'].map(x=>({url:'https://fixture.example/'+x,lang:'tr'}))};
+ const wrong={url:'https://fixture.example/wrong.mp4',audioLanguage:'en',quality:'2160p',subtitles:[{url:'https://fixture.example/wrong.vtt',lang:'tr'}]};
+ const burned={url:'https://fixture.example/burned.mp4',audioLanguage:'ja',quality:'1080p',subtitleMode:'hardcoded',subtitleLanguage:'tr'};
+ [direct,wrong,burned].forEach(a=>c.tyAnimeStartChecks(a));await new Promise(r=>setImmediate(r));
+ const rows=await c.tyMerge([wrong,burned,direct],Date.now()+400);
+ assert.equal(rows[0].url,direct.url);assert.deepEqual(Array.from(rows[0].subtitles,a=>a.url),['https://fixture.example/good.vtt']);
+ assert.equal(c.TY_SUBTITLE_AUDIT.metadata.ACCESS_DENIED,1);assert.equal(c.TY_SUBTITLE_AUDIT.metadata.FORMAT_UNSUPPORTED,1);
+ assert.equal(calls.filter(([u])=>u.includes('deny')).length,1);assert(!calls.some(([u])=>u.endsWith('.m3u8')));
+ const {normalize}=require('./resolver');const one=normalize(rows[0]),two=normalize(rows[0]);
+ assert.equal(one.subtitles[0].id,two.subtitles[0].id);assert.equal(one.subtitles[0].langCode,'tur');
+ const only=await c.tyMerge([wrong,burned],Date.now()+400);
+ assert.equal(only[0].url,burned.url);assert.equal(only[0].subtitles.length,0);
+ assert.equal(c.TY_SUBTITLE_AUDIT.burnedInDeclared,true);
+ assert.equal((await c.tyMerge([wrong],Date.now()+400)).length,0);
+});
+test('0.7.8 keeps one native subtitle group across qualities and removes unavailable variants',()=>{
+ const c=iso();c.TY_ANIME=true;const a={url:'https://fixture.example/turkish.m3u8',lang:'tr',name:'Türkçe'};
+ const payload={videos:[{url:'https://fixture.example/v720.m3u8',res:'1280x720',sg:'s1'},{url:'https://fixture.example/v1080.m3u8',res:'1920x1080',sg:'s2'},{url:'https://fixture.example/v2160.m3u8',res:'3840x2160'}],audio:[],subtitles:[a],nativeGroups:{audio:[],subtitles:[{id:'s1',tracks:[a]},{id:'s2',tracks:[a]}]}};
+ const result=c.tyAnimeStablePayload(payload);
+ assert.equal(result.videos.length,2);assert(result.videos.every(v=>v.sg==='s0'));assert.equal(result.nativeGroups.subtitles.length,1);
 });
