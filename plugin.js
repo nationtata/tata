@@ -391,6 +391,28 @@ async function tySubmitProfile(payload,base){
  if(!/^[a-f0-9]{48}$/.test(key))return null;
  return {url:TY_ORIGIN+'/v1/play/'+key+'.m3u8',audio:payload.audio.length,video:payload.videos.length,subtitles:payload.subtitles.length,base,variants:payload.videos,audioTracks:payload.audio,payload};
 }
+// Check whether the first segment of a signed HLS source permits normal media access.
+// The network layer reads at most the first received chunk and never downloads video.
+function tyFirstSegment(base,body){
+ var lines=String(body).split(/\r?\n/);
+ for(var i=0;i<lines.length;i++)if(/^#EXTINF:/i.test(lines[i].trim())){
+  for(var j=i+1;j<lines.length;j++){
+   var line=lines[j].trim();if(!line||line.startsWith('#'))continue;
+   var url=tyAbs(base,line);return tyHttps(url)?url:'';
+  }
+ }
+ return '';
+}
+async function tyPlaybackReachable(base,body,headers,parent){
+ if(TY_GLOBAL.TY_VERIFY_SEGMENTS!==true)return true;
+ var segment=tyFirstSegment(base,body);
+ if(!segment)return false;
+ if(!/[?&](?:t|token|s|e|exp|expires|sig|signature|auth|policy)=/i.test(segment+' '+base+' '+(parent||'')))return true;
+ try{
+  var response=await fetch(segment,{method:'GET',headers:headers||{},tyMediaProbe:true});
+  return !!response&&response.ok;
+ }catch(e){return false}
+}
 var TY_PROBES=new Map(),TY_PROBE_OK=new Map();
 async function tyProbeHls(s){
  var key=s.url+'|'+tyHeaderKey(s);
@@ -403,6 +425,7 @@ async function tyProbeHls(s){
   var parsed=tyMaster(response.url||s.url,body),timeline=tyTimeline(body),master=parsed.video.length>0;
   if(!parsed.video.length){
    if(!/#EXTINF:[0-9.]+/.test(body)||!body.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')))return null;
+   if(!await tyPlaybackReachable(response.url||s.url,body,tyHeaders(s),s.url))return null;
    parsed.video=[{url:s.url,bw:0,res:tyHeightRes(s),timeline}];
   }else if(TY_GLOBAL.TY_VERIFY_CHILD){
    // Inspect only child playlist text, never media segments.
@@ -443,6 +466,7 @@ async function tyProbeHls(s){
    async function verifyVideo(v){
     var [child,hasAudio]=await Promise.all([tyText(v.url,tyHeaders(s),true),verifyGroup(v.group)]);
     if(!hasAudio||!child.startsWith('#EXTM3U')||!/#EXTINF:[0-9.]+/.test(child)||!child.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')))return null;
+    if(!await tyPlaybackReachable(v.url,child,tyHeaders(s),s.url))return null;
     v.timeline=tyTimeline(child);readyVideos.add(v);publishVerified();return v;
    }
    async function checkVideos(list){return (await Promise.all(list.slice(0,16).map(v=>verifyVideo(v).catch(()=>null)))).filter(Boolean)}
