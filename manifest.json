@@ -1,8 +1,8 @@
 {
   "name":"Tek Yayın",
-  "version":"0.7.5",
+  "version":"0.7.6",
   "author":"nationtata",
   "description":"İzlelan • Oynatma erişimi doğrulanan tek yayın",
-  "scrapers":[{"id":"tek_yayin_nationtata","name":"Tek Yayın","version":"0.7.5","filename":"providers/tekyayin-075.js","supportedTypes":["movie","tv","series","channel"],"enabled":true,"formats":["hls","m3u8","mp4","mkv"]}]
+  "scrapers":[{"id":"tek_yayin_nationtata","name":"Tek Yayın","version":"0.7.6","filename":"providers/tekyayin-076.js","supportedTypes":["movie","tv","series","channel"],"enabled":true,"formats":["hls","m3u8","mp4","mkv"]}]
 }
 
