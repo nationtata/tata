@@ -2,7 +2,7 @@
 // Only fixed, hash-checked modules are executed. The HTTP client can pass
 // metadata identifiers, never a destination URL, headers, or provider code.
 const vm=require('node:vm'),https=require('node:https'),dns=require('node:dns').promises;
-const net=require('node:net'),zlib=require('node:zlib');
+const net=require('node:net'),zlib=require('node:zlib'),crypto=require('node:crypto');
 const {fork}=require('node:child_process');
 const blocks=new net.BlockList();
 for(const cidr of ['0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.0.0.0/24','192.0.2.0/24','192.88.99.0/24','192.168.0.0/16','198.18.0.0/15','198.51.100.0/24','203.0.113.0/24','224.0.0.0/3']){
@@ -43,7 +43,7 @@ async function safeFetch(url,options={},redirects=0,overallSignal){
  const method=String(options.method||'GET').toUpperCase();
  if(!['GET','HEAD','POST'].includes(method))throw Error('method');
  if(method!=='HEAD'&&!options.tyMediaProbe&&/\.(?:mp4|mkv|webm|mov|m4v|mp3|aac|m4a|wav|flac|ts|m4s|ac3|eac3)(?:$|[?#])/i.test(u.href))throw Error('media body unsupported');
- const signal=overallSignal||AbortSignal.timeout(options.tyMediaProbe?2400:options.tyPlaylist?6500:10000);
+ const signal=overallSignal||AbortSignal.timeout(options.tyMediaProbe?2400:options.tySubtitleProbe?2200:options.tyPlaylist?6500:10000);
  const headers={};
  for(const [k,v] of new Headers(options.headers||{})){
    if(!/^(host|connection|proxy-.*|x-forwarded-.*|forwarded|transfer-encoding|content-length|upgrade|authorization|accept-encoding)$/i.test(k))headers[k]=v;
@@ -142,7 +142,12 @@ function normalize(s){
      const raw=String(sub.lang||language).toLowerCase().trim();
      const aliases={'turkish':'tr','tur':'tr','türkçe':'tr','turkce':'tr','english':'en','eng':'en','ingilizce':'en','korean':'ko','kor':'ko','korece':'ko'};
      const lang=aliases[raw]||raw;
-     subtitles.push({id:'tek-'+subtitles.length,url,language,lang,name:String(sub.name||language).slice(0,90),label:String(sub.name||language).slice(0,90),headers:cleanHeaders(sub.headers),format:typeof sub.format==='string'?sub.format:undefined});
+     const headers=cleanHeaders(sub.headers),name=String(sub.name||language).slice(0,90);
+     const anime=s._animeProfile===true;
+     if(anime&&(lang!=='tr'||!['vtt','srt','ass','ssa'].includes(sub.format)))continue;
+     const id=anime?'tek-'+crypto.createHash('sha256').update(JSON.stringify([url,Object.entries(headers).sort()])).digest('hex').slice(0,20):'tek-'+subtitles.length;
+     if(subtitles.some(x=>x.id===id))continue;
+     subtitles.push({id,url,language,lang,name,label:name,headers,format:typeof sub.format==='string'?sub.format:undefined,...(anime?{langCode:'tur',title:name}:{})});
    }catch{}
    if(subtitles.length===1000)break;
  }
@@ -194,7 +199,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
        Object.defineProperty(cached,'url',{value:target});return Promise.resolve(cached);
      }
    }
-   return safeFetch(target,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(opts.tyPlaylist?6500:10000)])).then(async response=>{
+   return safeFetch(target,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(opts.tyMediaProbe?2400:opts.tySubtitleProbe?2200:opts.tyPlaylist?6500:10000)])).then(async response=>{
      if(config&&response.ok){
        const body=await response.text();
        if(body.length<512000){
@@ -305,6 +310,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  let latestRows=[];
  function pump(){
    if(jobSignal.aborted)return;
+   if(ctx.TY_ANIME===true)latestRows.forEach(s=>ctx.tyAnimeStartChecks(s));
    const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.tyCompare(a,b));
    for(const candidate of options){
      if(running.size>=(hardDeadline?16:8))break;
@@ -317,7 +323,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  ctx.TY_PROGRESS=rows=>{latestRows=rows.slice();pump()};
  ctx.TY_SAVE_CHECKPOINT=(raw,profile)=>{
    const stream=normalize(raw);
-   const snapshot={stream,mix:stream.url.startsWith('https://local.example/')?structuredClone(mix):null,stats:{phase:'verified-checkpoint',profile:structuredClone(profile),originalLanguage,selectedProvider:ctx.TY_SELECTED_PROVIDER||null,merged:structuredClone(ctx.TY_MIX_STATS),parts:structuredClone(ctx.TY_SELECTED_PARTS),ms:Date.now()-start}};
+   const snapshot={stream,mix:stream.url.startsWith('https://local.example/')?structuredClone(mix):null,stats:{phase:'verified-checkpoint',profile:structuredClone(profile),originalLanguage,selectedProvider:ctx.TY_SELECTED_PROVIDER||null,merged:structuredClone(ctx.TY_MIX_STATS),parts:structuredClone(ctx.TY_SELECTED_PARTS),subtitleAudit:structuredClone(ctx.TY_SUBTITLE_AUDIT),ms:Date.now()-start}};
    // This is an internal, fully verified fallback, not a provisional user result.
    checkpoint=snapshot;publish({checkpoint:snapshot});
  };
@@ -345,6 +351,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    stats.finalCandidate=usedCheckpoint?ctx.TY_MIX_STATS:undefined;
    stats.merged=usedCheckpoint?checkpoint.stats.merged:ctx.TY_MIX_STATS;
    stats.subtitles=stream?.subtitles?.length||0;
+   stats.subtitleAudit=usedCheckpoint?checkpoint.stats.subtitleAudit:ctx.TY_SUBTITLE_AUDIT;
    stats.selectedProvider=usedCheckpoint?checkpoint.stats.selectedProvider:ctx.TY_SELECTED_PROVIDER||null;
    stats.selectedParts=usedCheckpoint?checkpoint.stats.parts:ctx.TY_SELECTED_PARTS;
    stats.declaredInventory=ctx.TY_DECLARED_INVENTORY||[];
@@ -468,7 +475,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.7.7','izlelan-1.14.678','anthology-1.8.45','anime-profile-v1',...args]),now=Date.now();
+  const key=JSON.stringify(['0.7.8','izlelan-1.14.678','anthology-1.8.45','anime-profile-v2',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
