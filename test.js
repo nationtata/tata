@@ -787,7 +787,8 @@ test('0.7.4 and previous versioned manifests preserve their versioned one-reques
  const prior73=await(await fetch(base+'/v73/manifest.json')).json();
  assert.equal(prior73.version,'0.7.3');assert.equal(prior73.scrapers[0].filename,'providers/tekyayin-073.js');assert.equal(await(await fetch(base+'/v73/'+prior73.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v73.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
  const current=await(await fetch(base+'/v74/manifest.json')).json();
- assert.equal(current.version,'0.7.4');assert.equal(current.scrapers[0].filename,'providers/tekyayin-074.js');assert.equal(await(await fetch(base+'/v74/'+current.scrapers[0].filename)).text(),code);
+ assert.equal(current.version,'0.7.4');assert.equal(current.scrapers[0].filename,'providers/tekyayin-074.js');assert.equal(await(await fetch(base+'/v74/'+current.scrapers[0].filename)).text(),require('node:fs').readFileSync('client-v74.js','utf8').replace('__ORIGIN__',process.env.RENDER_EXTERNAL_URL));
+ const next=await(await fetch(base+'/v75/manifest.json')).json();assert.equal(next.version,'0.7.5');assert.equal(next.scrapers[0].filename,'providers/tekyayin-075.js');assert.equal(await(await fetch(base+'/v75/'+next.scrapers[0].filename)).text(),code);
 });
 test('0.7.0 two simultaneous direct searches share a job and the same immutable playlist',async t=>{
  const {createLookup}=require('./resolver');let starts=0;
