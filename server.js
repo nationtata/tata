@@ -7,6 +7,7 @@ const manifest072=require('./manifest-v72.json');
 const manifest073=require('./manifest-v73.json');
 const manifest074=require('./manifest-v74.json');
 const manifest075=require('./manifest-v75.json');
+const manifest076=require('./manifest-v76.json');
 const template=fs.readFileSync(__dirname+'/plugin.js','utf8');
 const origin=process.env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:'+(process.env.PORT||10000);
 const bundle=require('./bundle'),pack=bundle.getPack();
@@ -20,6 +21,7 @@ const code072=fs.readFileSync(__dirname+'/client-v72.js','utf8').replace('__ORIG
 const code073=fs.readFileSync(__dirname+'/client-v73.js','utf8').replace('__ORIGIN__',origin);
 const code074=fs.readFileSync(__dirname+'/client-v74.js','utf8').replace('__ORIGIN__',origin);
 const code075=fs.readFileSync(__dirname+'/client-v75.js','utf8').replace('__ORIGIN__',origin);
+const code076=fs.readFileSync(__dirname+'/client-v76.js','utf8').replace('__ORIGIN__',origin);
 const {parseRoute,createLookup,activeProviders,warmPool,workerStatus}=require('./resolver');
 const lookup=createLookup();
 const engine=template.replace('/*PACKED*/',()=>generalJs).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
@@ -108,7 +110,8 @@ function handler(req,res,resolve=lookup){
  if(route==='/v73/manifest.json')return send(200,JSON.stringify(manifest073));
  if(route==='/v74/manifest.json')return send(200,JSON.stringify(manifest074));
  if(route==='/v75/manifest.json')return send(200,JSON.stringify(manifest075));
- if(route==='/v76/manifest.json')return send(200,JSON.stringify(manifest));
+ if(route==='/v76/manifest.json')return send(200,JSON.stringify(manifest076));
+ if(route==='/v77/manifest.json')return send(200,JSON.stringify(manifest));
  if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json'||route==='/v67/manifest.json'||route==='/v68/manifest.json'||route==='/v69/manifest.json'||route==='/v74/manifest.json')return send(200,JSON.stringify(manifest));
  if(route==='/v70/providers/tekyayin-070.js')return send(200,code070,'application/javascript; charset=utf-8');
  if(route==='/v71/providers/tekyayin-071.js')return send(200,code071,'application/javascript; charset=utf-8');
@@ -116,8 +119,9 @@ function handler(req,res,resolve=lookup){
  if(route==='/v73/providers/tekyayin-073.js')return send(200,code073,'application/javascript; charset=utf-8');
  if(route==='/v74/providers/tekyayin-074.js')return send(200,code074,'application/javascript; charset=utf-8');
  if(route==='/v75/providers/tekyayin-075.js')return send(200,code075,'application/javascript; charset=utf-8');
- if(route==='/v76/providers/tekyayin-076.js')return send(200,code,'application/javascript; charset=utf-8');
- if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/v76/providers/tekyayin-076.js')return send(200,code076,'application/javascript; charset=utf-8');
+ if(route==='/v77/providers/tekyayin-077.js')return send(200,code,'application/javascript; charset=utf-8');
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan+anthology-anime-adaptive"}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan+anthology-anime-adaptive",providers:registry.map(p=>({source:p.source,group:p.group||null,id:p.id,name:p.name,version:p.version,types:p.types,sourceTypes:p.sourceTypes||p.types,anime:p.anime===true,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0),activeAnime:activeProviders([p],'tv',true).length>0}))},null,2));
  // API 10: one HTTP request waits for a final bounded lookup. A closed
@@ -304,4 +308,5 @@ if(require.main===module){
   }).catch(()=>{console.error('warm-worker-init-failed');process.exit(1)});
 }
 module.exports={handler,compose,code,engine,anthologyJs};
+
 
