@@ -825,3 +825,52 @@ test('0.7.0 inventory ignores an audio group not attached to a verified video',(
  assert.deepEqual([...c.tyAttachedAudio(group)].map(a=>a.lang),['en']);
 });
 
+
+test('0.7.5 signed playback preflight rejects a real 403 media segment before returning a stream',async()=>{
+ const manifest='#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nsegment-v1.ts\n#EXT-X-ENDLIST';
+ const probes=[];
+ const c=iso(async(url,opts)=>{
+  if(opts?.tyMediaProbe){probes.push({url,method:opts.method});return {ok:false,status:403}}
+  return {ok:true,status:200,url,text:async()=>manifest};
+ });
+ c.TY_VERIFY_SEGMENTS=true;c.TY_VERIFY_CHILD=true;
+ const source={url:'https://media.example/index-v1.m3u8?t=fixture&s=1798720885&e=43200',isHls:true};
+ assert.equal(await c.tyProbeHls(source),null);
+ assert.equal(probes.length,1);
+ assert.equal(probes[0].method,'GET');
+ assert.equal(probes[0].url,'https://media.example/segment-v1.ts');
+});
+test('0.7.5 signed playback preflight permits accessible first media segment and leaves unsigned HLS unaffected',async()=>{
+ const manifest='#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nsegment-v1.ts\n#EXT-X-ENDLIST';
+ let checks=0;
+ const c=iso(async(url,opts)=>{
+  if(opts?.tyMediaProbe){checks++;return {ok:true,status:206}}
+  return {ok:true,status:200,url,text:async()=>manifest};
+ });
+ c.TY_VERIFY_SEGMENTS=true;c.TY_VERIFY_CHILD=true;
+ const signed={url:'https://media.example/ok.m3u8?sig=valid'};
+ const unsigned={url:'https://media.example/plain.m3u8'};
+ assert((await c.tyProbeHls(signed))?.video?.length===1);
+ assert((await c.tyProbeHls(unsigned))?.video?.length===1);
+ assert.equal(checks,1);
+});
+test('0.7.5 signed URL cache is short, and s+e duration expiry is respected',()=>{
+ const {cacheTTL}=require('./resolver'),now=1798720885000;
+ assert.equal(cacheTTL({stream:{url:'https://media.example/stream.m3u8?t=a&s=1798720885&e=43200'}},now),45000);
+ assert.equal(cacheTTL({stream:{url:'https://media.example/stream.m3u8?sig=abc'}},now),45000);
+ assert.equal(cacheTTL({stream:{url:'https://media.example/stream.m3u8?t=a&s=1798700000&e=500'}},now),0);
+});
+test('0.7.5 and immutable 0.7.4 manifest/client routes remain distinct',async t=>{
+ const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
+ await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
+ const u='http://127.0.0.1:'+srv.address().port;
+ const old=await (await fetch(u+'/v74/manifest.json')).json();
+ const current=await (await fetch(u+'/v75/manifest.json')).json();
+ assert.equal(old.version,'0.7.4');assert.equal(current.version,'0.7.5');
+ assert.equal(old.scrapers[0].filename,'providers/tekyayin-074.js');
+ assert.equal(current.scrapers[0].filename,'providers/tekyayin-075.js');
+ const oldCode=await (await fetch(u+'/v74/providers/tekyayin-074.js')).text();
+ const newCode=await (await fetch(u+'/v75/providers/tekyayin-075.js')).text();
+ assert(oldCode.includes('Tek Yayın 0.7.4'));
+ assert(newCode.includes('Tek Yayın 0.7.5'));
+});
