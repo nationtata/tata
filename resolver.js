@@ -294,6 +294,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    ctx.TY_READY_ONLY=true;
  }
  ctx.TY_VERIFY_CHILD=args[1]!=='channel';
+  ctx.TY_VERIFY_SEGMENTS=args[1]!=='channel'&&process.env.TY_VERIFY_SEGMENTS!=='false';
  state.pin=()=>{};
  const checked=new Map(),running=new Set(),attempted=new Set();
  let latestRows=[];
