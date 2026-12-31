@@ -42,13 +42,15 @@ async function safeFetch(url,options={},redirects=0,overallSignal){
  const u=web(String(url));
  const method=String(options.method||'GET').toUpperCase();
  if(!['GET','HEAD','POST'].includes(method))throw Error('method');
- if(method!=='HEAD'&&/\.(?:mp4|mkv|webm|mov|m4v|mp3|aac|m4a|wav|flac|ts|m4s|ac3|eac3)(?:$|[?#])/i.test(u.href))throw Error('media body unsupported');
- const signal=overallSignal||AbortSignal.timeout(options.tyPlaylist?6500:10000);
+ if(method!=='HEAD'&&!options.tyMediaProbe&&/\.(?:mp4|mkv|webm|mov|m4v|mp3|aac|m4a|wav|flac|ts|m4s|ac3|eac3)(?:$|[?#])/i.test(u.href))throw Error('media body unsupported');
+ const signal=overallSignal||AbortSignal.timeout(options.tyMediaProbe?2400:options.tyPlaylist?6500:10000);
  const headers={};
  for(const [k,v] of new Headers(options.headers||{})){
    if(!/^(host|connection|proxy-.*|x-forwarded-.*|forwarded|transfer-encoding|content-length|upgrade|authorization|accept-encoding)$/i.test(k))headers[k]=v;
  }
  headers['accept-encoding']='identity';
+  // A strictly bounded, permission-respecting first-byte check; never retrieve media bodies.
+  if(options.tyMediaProbe){if(method!=='GET')throw Error('media probe method');headers.range='bytes=0-0';}
  if(!headers['user-agent'])headers['user-agent']='node';
  const ip=await abortable(publicIP(u.hostname),signal);
  const body=options.body==null?null:Buffer.from(typeof options.body==='string'?options.body:String(options.body));
@@ -73,10 +75,17 @@ async function safeFetch(url,options={},redirects=0,overallSignal){
      if(method!=='HEAD'&&status>=400){
        res.destroy();const r=new Response(null,{status,headers:res.headers});Object.defineProperty(r,'url',{value:u.href});return resolve(r);
      }
-     if(method!=='HEAD'&&/^(audio|video)\//i.test(res.headers['content-type']||'')&&!/mpegurl/i.test(res.headers['content-type']||'')){
+     if(method!=='HEAD'&&!options.tyMediaProbe&&/^(audio|video)\//i.test(res.headers['content-type']||'')&&!/mpegurl/i.test(res.headers['content-type']||'')){
        res.destroy();return reject(Error('media body unsupported'));
      }
-     const chunks=[];let size=0,prefixChecked=false;
+     if(options.tyMediaProbe){
+        // Resolve on the first received byte, then close the transport. 403 is handled above.
+        // This is an access check, not a downloader or an access-control workaround.
+        let settled=false;
+        const finish=()=>{if(settled)return;settled=true;resolve(new Response(null,{status,headers:res.headers}));res.destroy()};
+        res.on('data',finish);res.on('end',finish);res.on('error',reject);return;
+      }
+      const chunks=[];let size=0,prefixChecked=false;
      res.on('error',reject);
      res.on('data',part=>{
        size+=part.length;
@@ -433,6 +442,11 @@ function cacheTTL(value,now=Date.now()){
   try{
    const u=new URL(raw);
    if(u.search)ttl=Math.min(ttl,180000);
+    // Provider-signed, device-sensitive playlists must not be reused for minutes.
+    if([...u.searchParams.keys()].some(k=>/^(t|token|signature|sig|auth|s|policy|key-pair-id)$/i.test(k)))ttl=Math.min(ttl,45000);
+    // Some signed URLs use s=Unix issuance time plus e=validity duration (seconds).
+    const issued=u.searchParams.get('s'),duration=u.searchParams.get('e');
+    if(/^\d{10}$/.test(issued||'')&&/^\d{1,7}$/.test(duration||''))ttl=Math.min(ttl,Math.max(0,(Number(issued)+Number(duration))*1000-now-30000));
    for(const [k,v] of u.searchParams){
     if(!/^(exp|expires|expiry|expiration|expire|e)$/i.test(k)||!/^\d{10,13}$/.test(v))continue;
     const expires=Number(v)*(v.length<=10?1000:1);
@@ -446,7 +460,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.7.4','izlelan-1.14.678','anthology-1.8.45','anime-403-disabled',...args]),now=Date.now();
+  const key=JSON.stringify(['0.7.5','izlelan-1.14.678','anthology-1.8.45','anime-403-disabled',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
