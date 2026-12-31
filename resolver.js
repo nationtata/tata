@@ -41,6 +41,8 @@ function abortable(p,signal){
 async function safeFetch(url,options={},redirects=0,overallSignal){
  const u=web(String(url));
  const method=String(options.method||'GET').toUpperCase();
+ const subtitleGet=options.tySubtitleProbe===true&&method==='GET';
+ if(subtitleGet&&options.tyMediaProbe)throw Error('probe conflict');
  if(!['GET','HEAD','POST'].includes(method))throw Error('method');
  if(method!=='HEAD'&&!options.tyMediaProbe&&/\.(?:mp4|mkv|webm|mov|m4v|mp3|aac|m4a|wav|flac|ts|m4s|ac3|eac3)(?:$|[?#])/i.test(u.href))throw Error('media body unsupported');
  const signal=overallSignal||AbortSignal.timeout(options.tyMediaProbe?2400:options.tySubtitleProbe?2200:options.tyPlaylist?6500:10000);
@@ -77,6 +79,31 @@ async function safeFetch(url,options={},redirects=0,overallSignal){
      }
      if(method!=='HEAD'&&!options.tyMediaProbe&&/^(audio|video)\//i.test(res.headers['content-type']||'')&&!/mpegurl/i.test(res.headers['content-type']||'')){
        res.destroy();return reject(Error('media body unsupported'));
+     }
+     if(subtitleGet){
+       // Inspect at most a short subtitle text prefix, never proxy/store media.
+       // Client gets the original provider URL; normal HTTPS/DNS/redirect policy applies.
+       const mime=String(res.headers['content-type']||'').split(';')[0].trim().toLowerCase();
+       const encoding=String(res.headers['content-encoding']||'identity').toLowerCase();
+       const allowed=/^(text\/(vtt|plain|srt|x-srt|x-ass|x-ssa|ass|ssa)|application\/(x-subrip|srt|x-ass|x-ssa|octet-stream)|binary\/octet-stream)$/.test(mime)||!mime;
+       if(!allowed||encoding!=='identity'||![200,206].includes(status)){
+         res.destroy();
+         const r=new Response(null,{status,headers:res.headers});Object.defineProperty(r,'url',{value:u.href});return resolve(r);
+       }
+       const cap=16384,chunks=[];let size=0,done=false;
+       const finish=()=>{
+         if(done)return;done=true;
+         const r=new Response(Buffer.concat(chunks,size),{status,headers:res.headers});
+         Object.defineProperty(r,'url',{value:u.href});resolve(r);res.destroy();
+       };
+       res.on('error',e=>{if(!done)reject(e)});
+       res.on('data',part=>{
+         if(done)return;
+         const n=Math.min(part.length,cap-size);
+         if(n>0){chunks.push(Buffer.from(part.subarray(0,n)));size+=n}
+         if(size>=cap)finish();
+       });
+       res.on('end',finish);return;
      }
      if(options.tyMediaProbe){
         // Resolve on the first received byte, then close the transport. 403 is handled above.
@@ -145,7 +172,7 @@ function normalize(s){
      const headers=cleanHeaders(sub.headers),name=String(sub.name||language).slice(0,90);
      const anime=s._animeProfile===true;
      if(anime&&(lang!=='tr'||!['vtt','srt','ass','ssa'].includes(sub.format)))continue;
-     const id=anime?'tek-'+crypto.createHash('sha256').update(JSON.stringify([url,Object.entries(headers).sort()])).digest('hex').slice(0,20):'tek-'+subtitles.length;
+     const id=anime?'tek-'+crypto.createHash('sha256').update(JSON.stringify([url,Object.entries(headers).map(([k,v])=>[k.toLowerCase(),v]).sort()])).digest('hex').slice(0,20):'tek-'+subtitles.length;
      if(subtitles.some(x=>x.id===id))continue;
      subtitles.push({id,url,language,lang,name,label:name,headers,format:typeof sub.format==='string'?sub.format:undefined,...(anime?{langCode:'tur',title:name}:{})});
    }catch{}
@@ -254,7 +281,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    if(moduleURLs.has(url))throw Error('not bundled');
    const signal=opts?.tyProviderSignal;
    if(signal?.aborted)throw Error('deadline');
-   if(opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return abortable(get(url,opts),signal);
+   if(opts?.tySubtitleProbe||opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return abortable(get(url,opts),signal);
    const key=JSON.stringify([url,[...new Headers(opts?.headers||{}).entries()],!!opts?.tyPlaylist,opts?.redirect||'follow']);
    if(!memo.has(key)){
      memo.set(key,get(url,opts).then(async r=>{
@@ -475,7 +502,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.7.8','izlelan-1.14.678','anthology-1.8.45','anime-profile-v2',...args]),now=Date.now();
+  const key=JSON.stringify(['0.7.9','izlelan-1.14.678','anthology-1.8.45','anime-profile-v3',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
