@@ -1,3 +1,7 @@
+# 0.7.7 — Anime profile and component audit
+
+Anime-only verified-original ranking, same-source aligned HLS subtitle renditions, deduplication of embedded/externally listed identical HLS subtitles, an explicitly same-edition fully separable hybrid profile, and redacted component provenance. Checkpoint audit now reports the delivered profile instead of the discarded final candidate. Direct VTT/SRT remain external; no raw media conversion or access-control workaround. No upstream provider activation changes; normal movie/TV selection and scan budgets are unchanged. Previous v76 manifest/client remain available, sharing the current backend.
+
 # 0.7.6 — Anime provider eligibility trial
 
 AnimeciX, DiziWatch and SonAnime are eligible again for anime only. HTTP 200 at the homepage is not proof of media access. AnimePraX (timeout), Anizm (403) and Anizium (401 and unverified authorization mechanism) remain inactive. No access-denial bypass, media engine or timeout behavior changes. The 0.7.5 client/manifest remain separately versioned; both clients use the current backend. Normal film/TV scans and live TV are unchanged.
@@ -89,4 +93,5 @@ Otomatik testler üretilmiş HLS listeleri ile tüm uygun modüllerin çağrılm
 ## Kabul testleri
 
 Yerel otomatik testler: 51 başarılı, 1 Render paketleme testi yerelde atlandı. Sentetik FFmpeg testinde 720/1080/2160 video, İngilizce ve Türkçe ses, iki Türkçe altyazı alternatifi üretildi; beş medya varyantı decode edildi. Cihazda gerçek içerik testi ve toplam ağ gecikmesi ölçülmeden gerçek performans veya eksiksiz kaynak iddiası yapılamaz. Signal One ve benzer örnekler için test sonrasında job kimliğiyle provider-timing / scan-poll kayıtları karşılaştırılmalıdır.
+
 
