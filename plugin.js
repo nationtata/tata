@@ -118,7 +118,7 @@ async function tyRun(p,args,canRun,signal,info){
  return result;
 }
 var TY_ANIME_PRIORITY=['fujitora','lili','beckman','law','vivi'];
-var TY_ANIME_ACCESS_DENIED={anthology_animecix:1,anthology_animeprax:1,anthology_anizium:1,anthology_anizm:1,anthology_diziwatch:1,anthology_sonanime:1};
+var TY_ANIME_ACCESS_DENIED={anthology_animeprax:1,anthology_anizium:1,anthology_anizm:1};
 function tyPrioritizeAnime(items){
  return items.slice().sort((a,b)=>{
    var x=TY_ANIME_PRIORITY.indexOf(a.id),y=TY_ANIME_PRIORITY.indexOf(b.id);
