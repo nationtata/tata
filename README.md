@@ -1,3 +1,11 @@
+# 0.8.4 — Stable original and Turkish dub delivery
+
+- Installation: `/v84/manifest.json`. The previous client/manifest stays at `/v83` on the shared backend; Git commit `2aaade0946e50d4cc2a86942962a480023a74bc6` is the complete 0.8.3 rollback reference.
+- On normal movie/TV lookups, start video access checks independently of audio checks, retain in-flight language check state after the first playable variant, and reserve two existing probe slots for declared or previously proven dub candidates. The final merge can wait up to 850 ms for already-running Turkish audio checks if no verified bilingual group is ready, remaining inside the existing job deadline. Do not delay anime merges or checkpoints.
+- Remember up to three providers with confirmed selected Turkish audio per title for one hour within a worker; prioritize them for known non-anime titles. This stores provider IDs only, not links, credentials or episode assumptions. Partial fallbacks with a declared but unselected Turkish audio option have at most 15 seconds of lookup cache lifetime (never extend signed expiry).
+- Extend an already bilingual native profile across other resolutions only when the existing 0.8.3 explicit edition, alignment, header, access and separable-track requirements are satisfied. Preserve the original and Turkish audio and common subtitles; retain the original profile if additional video cannot be safely joined. Logs now distinguish `dubGrace`, `titleDubPriority`, and `qualityExtension`; verification means playlist/access metadata, not real player proof.
+- No provider registry, authorization, anime source priority, subtitle naming, live channel route or catalog changes. No new media-body requests or access-denial retries. The existing single HTTP request and hard deadline are unchanged. Synthetic tests cover late dub, bounded grace, history isolation, partial caching and compatible quality extension. Real device playback and elapsed network time require field validation.
+
 # 0.8.3 — Stable shared rendition groups and subtitle labels
 
 - Nuvio installation: `/v83/manifest.json`; `/manifest.json` serves the current version. The 0.8.2 Git commit is the full rollback reference; older clients/manifests remain available with the shared current backend.

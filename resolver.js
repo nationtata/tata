@@ -193,6 +193,25 @@ function activeProviders(list,type,anime=false){
 }
 let compiledEngine,compiledAnthologySource,compiledAnthology,composeMix;
 const providerHistory=new Map();
+// Only provider IDs from a successfully selected bilingual profile, never
+// an episode URL or credential, are remembered across lookups in this worker.
+const titleDubHistory=new Map();
+function rememberTitleDubProviders(type,id,stats,now=Date.now()){
+ if(!['movie','tv'].includes(type)||stats?.anime||!stats?.originalLanguage||stats.originalLanguage==='tr'||!stats.dubSelected||!stats.dubVerified)return;
+ const languages=stats.merged?.languages||stats.native?.languages||[];
+ if(!languages.includes(stats.originalLanguage)||!languages.includes('tr'))return;
+ const verified=new Set((stats.inventory||[]).filter(g=>g.audio.includes('tr')).map(g=>g.provider));
+ const providers=[...new Set((stats.selectedParts?.audio||[]).filter(a=>a.language==='tr').flatMap(a=>a.providers||[]))].filter(p=>verified.has(p)&&/^izlelan\/[a-z0-9_-]+$/.test(p)).map(p=>p.split('/')[1]);
+ if(!providers.length)return;
+ const key=titleMetadataKey(type,id),old=cachedTitleDubProviders(type,id,now);
+ if(titleDubHistory.size>=512)titleDubHistory.delete(titleDubHistory.keys().next().value);
+ titleDubHistory.set(key,{providers:[...new Set(providers.concat(old))].slice(0,3),until:now+3600000});
+}
+function cachedTitleDubProviders(type,id,now=Date.now()){
+ const key=titleMetadataKey(type,id),hit=titleDubHistory.get(key);
+ if(!hit)return [];if(hit.until<=now){titleDubHistory.delete(key);return []}
+ return hit.providers.slice();
+}
 // Only verified title metadata, not stream URLs or credentials, survives a job.
 // Movie and TV IDs have separate namespaces; episodes reuse their parent metadata.
 const titleMetadataCache=new Map();
@@ -342,7 +361,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    compiledAnthology.runInContext(ctx);anthologyLoaded=true;
  }
  const vmStart=Date.now();script.runInContext(ctx,{timeout:4500});const vmMs=Date.now()-vmStart;
- ctx.TY_PROVIDER_HISTORY=Object.fromEntries(providerHistory.get(args[1])||[]);ctx.TY_ANIME=args[4]===true||rememberedMetadata?.anime===true;ctx.TY_ORIGINAL_LANG=originalLanguage;ctx.TY_METADATA_KNOWN=!!rememberedMetadata;ctx.TY_REQUEST_IMDB=/^tt/.test(args[0])?args[0]:null;ctx.TY_PROVIDER_NETWORK=id=>structuredClone(networkStats.get(id)||{});
+ ctx.TY_TITLE_DUB_PROVIDERS=cachedTitleDubProviders(args[1],id);ctx.TY_PROVIDER_HISTORY=Object.fromEntries(providerHistory.get(args[1])||[]);ctx.TY_ANIME=args[4]===true||rememberedMetadata?.anime===true;ctx.TY_ORIGINAL_LANG=originalLanguage;ctx.TY_METADATA_KNOWN=!!rememberedMetadata;ctx.TY_REQUEST_IMDB=/^tt/.test(args[0])?args[0]:null;ctx.TY_PROVIDER_NETWORK=id=>structuredClone(networkStats.get(id)||{});
  ctx.TY_SCAN=true;ctx.TY_FAST_SCAN_MS=6200;ctx.TY_FAST_TOTAL_MS=8900;ctx.TY_ORIGIN='https://local.example';
  if(ctx.TY_ANIME===true)loadAnthology();
  if(hardDeadline&&args[1]!=='channel'){
@@ -365,9 +384,10 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.TY_ANIME===true?ctx.tyProviderRank(a)-ctx.tyProviderRank(b)||ctx.tyCompare(a,b):ctx.tyCompare(a,b));
    for(const candidate of options){
      const cap=hardDeadline?16:8;
-     const priority=ctx.TY_ANIME===true&&ctx.tyProviderRank(candidate)<4;
+     const dubPriority=ctx.TY_ANIME!==true&&!!originalLanguage&&originalLanguage!=='tr'&&(ctx.tyAudioLanguages(candidate).includes('tr')||ctx.TY_TITLE_DUB_PROVIDERS.includes(String(candidate._provider||'').split('/').at(-1)));
+     const priority=ctx.TY_ANIME===true&&ctx.tyProviderRank(candidate)<4||dubPriority;
      if(running.size>=cap)break;
-     if(hardDeadline&&(ctx.TY_ANIME===true||!originalLanguage)&&!priority&&running.size>=cap-2)continue;
+     if(hardDeadline&&(ctx.TY_ANIME===true||originalLanguage!=='tr')&&!priority&&running.size>=cap-2)continue;
      const k=candidate.url+'|'+ctx.tyHeaderKey(candidate);
      if(attempted.has(k))continue;
      attempted.add(k);running.add(k);
@@ -398,7 +418,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  if(stats){
    const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
    stats.calls=1200-budget;stats.metadataMs=metadataMs;stats.vmMs=vmMs;
-   stats.originalLanguage=originalLanguage||null;stats.titleMetadataCacheHit=!!rememberedMetadata;stats.playbackPreflight=ctx.tyPlaybackAudit?.()||[];stats.animeExtension=ctx.TY_ANIME_EXTENSION_AUDIT||[];
+   stats.originalLanguage=originalLanguage||null;stats.titleMetadataCacheHit=!!rememberedMetadata;stats.playbackPreflight=ctx.tyPlaybackAudit?.()||[];stats.animeExtension=stats.anime?ctx.TY_ANIME_EXTENSION_AUDIT||[]:[];stats.qualityExtension=!stats.anime?ctx.TY_ANIME_EXTENSION_AUDIT||[]:[];stats.dubGrace=ctx.TY_DUB_GRACE_AUDIT||null;stats.titleDubPriority=ctx.TY_TITLE_DUB_PROVIDERS;
    stats.playableManifests=ctx.TY_PROBE_OK?.size||checked.size;
    stats.native=ctx.TY_BASE_COUNTS;
    stats.manifests=ctx.TY_HLS_PROBED;
@@ -432,6 +452,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    stats.anthologyContribution={providerMatches:stats.sourceBreakdown?.anthology?.matched||0,declaredResults:stats.declaredInventory.filter(i=>String(i.provider||'').startsWith('anthology/')).length,verifiedGroups:stats.inventory.filter(i=>String(i.provider||'').startsWith('anthology/')).length,selectedBase:String(stats.selectedProvider||'').startsWith('anthology/')};
    stats.featureStatus=stats.dubVerified&&!stats.dubSelected?'TURKISH_AUDIO_NOT_SELECTED':stats.dubDeclared&&!stats.dubVerified?'TURKISH_AUDIO_UNVERIFIED':stats.omittedVerifiedQualities.length?'VERIFIED_QUALITY_NOT_SELECTED':'NO_CONFIRMED_OMISSION';
    stats.checkpointProfile=usedCheckpoint?checkpoint.stats.profile:undefined;
+   rememberTitleDubProviders(args[1],id,stats);
    if(args[1]!=='channel'){
      const map=providerHistory.get(args[1])||new Map();
      for(const p of stats.providers||[]){
@@ -515,6 +536,7 @@ function runChild(args,onProgress=()=>{}){
 function cacheTTL(value,now=Date.now()){
  const candidates=[value.stream?.url,...(value.mix?.videos||[]).map(a=>a.url),...(value.mix?.audio||[]).map(a=>a.url),...(value.mix?.subtitles||[]).map(a=>a.url),...(value.mix?.nativeGroups?.audio||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.mix?.nativeGroups?.subtitles||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.stream?.subtitles||[]).map(a=>a.url)].filter(Boolean);
  let ttl=600000;
+ if(value.stats?.dubDeclared===true&&value.stats?.dubSelected===false&&value.stats?.originalLanguage!=='tr')ttl=15000;
  for(const raw of candidates){
   try{
    const u=new URL(raw);
@@ -537,7 +559,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.8.3','izlelan-1.14.678','anthology-1.8.45','anime-profile-v7',...args]),now=Date.now();
+  const key=JSON.stringify(['0.8.4','izlelan-1.14.678','anthology-1.8.45','profile-v8',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
@@ -568,6 +590,6 @@ function createLookup(run=runChild){
  lookup.begin=begin;
  return lookup;
 }
-module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus,verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata};
+module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus,verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata,rememberTitleDubProviders,cachedTitleDubProviders};
 
 

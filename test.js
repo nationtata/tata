@@ -881,8 +881,8 @@ test('0.7.6 versioned clients and default manifest',async t=>{
  const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
  await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
- for(const route of ['/manifest.json','/v83/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.3');assert.equal(m.scrapers[0].filename,'providers/tekyayin-083.js');}
- const v82=await(await fetch(u+'/v82/manifest.json')).json();assert.equal(v82.version,'0.8.2');assert((await(await fetch(u+'/v83/providers/tekyayin-083.js')).text()).includes('Tek Yayın 0.8.3'));
+ for(const route of ['/manifest.json','/v84/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.4');assert.equal(m.scrapers[0].filename,'providers/tekyayin-084.js');}
+ const v82=await(await fetch(u+'/v82/manifest.json')).json();assert.equal(v82.version,'0.8.2');assert.equal((await(await fetch(u+'/v83/manifest.json')).json()).version,'0.8.3');assert((await(await fetch(u+'/v84/providers/tekyayin-084.js')).text()).includes('Tek Yayın 0.8.4'));assert((await(await fetch(u+'/v83/providers/tekyayin-083.js')).text()).includes('Tek Yayın 0.8.3'));
  const v81=await(await fetch(u+'/v81/manifest.json')).json();assert.equal(v81.version,'0.8.1');assert((await(await fetch(u+'/v82/providers/tekyayin-082.js')).text()).includes('Tek Yayın 0.8.2'));
  const v80=await(await fetch(u+'/v80/manifest.json')).json();assert.equal(v80.version,'0.8.0');assert((await(await fetch(u+'/v81/providers/tekyayin-081.js')).text()).includes('Tek Yayın 0.8.1'));
  const v79=await(await fetch(u+'/v79/manifest.json')).json();assert.equal(v79.version,'0.7.9');assert((await(await fetch(u+'/v80/providers/tekyayin-080.js')).text()).includes('Tek Yayın 0.8.0'));
@@ -1382,4 +1382,91 @@ test('0.8.3 confirmed non-anime keeps ordinary search ordering',async()=>{
  const started=[];c.tyRun=async p=>{started.push(p.id);return []};
  await c.tyAll(['99','tv',1,1]);
  assert.deepEqual(started.slice(0,2),['ace','loki']);assert.equal(new Set(started).size,started.length);
+});
+
+test('0.8.4 picture access check runs concurrently with slow audio; late Turkish audio survives the final merge',async()=>{
+ const calls=[];let releaseDub,releaseOriginal,composed;
+ const origGate=new Promise(r=>releaseOriginal=r),dubGate=new Promise(r=>releaseDub=r);
+ const master='#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Original",LANGUAGE="en",URI="en.m3u8"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Dub",LANGUAGE="tr",URI="tr.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720,CODECS="avc1.640028,mp4a.40.2",AUDIO="a"\nvideo.m3u8';
+ const c=iso(async(url,opt={})=>{
+   calls.push([url,opt.method||'GET']);
+   if(url.endsWith('/v1/mix')){composed=JSON.parse(opt.body);return {ok:true,json:async()=>({key:'a'.repeat(48)})}}
+   if(opt.method==='HEAD'){
+     if(url.endsWith('/en.ts'))await origGate;
+     if(url.endsWith('/tr.ts'))await dubGate;
+     return new Response(null,{status:200,headers:{'content-type':'video/mp2t'}});
+   }
+   let track=url.split('/').at(-1).replace('.m3u8','');
+   return {ok:true,url,text:async()=>track==='master'?master:'#EXTM3U\n#EXTINF:4,\n'+track+'.ts\n#EXT-X-ENDLIST'};
+ });
+ Object.assign(c,{setTimeout,clearTimeout,TY_VERIFY_SEGMENTS:true,TY_VERIFY_CHILD:true,TY_ORIGINAL_LANG:'en',TY_HARD_DEADLINE:true,TY_READY_ONLY:true});
+ const source={url:'https://fixture.example/master.m3u8',_provider:'izlelan/fixture',audioLanguages:['en','tr']};
+ const pending=c.tyProbeHls(source);
+ await new Promise(r=>setTimeout(r,30));
+ assert(calls.some(([url,m])=>url.endsWith('/video.ts')&&m==='HEAD'),'picture HEAD must not wait for audio');
+ releaseOriginal();await pending;
+ assert.equal(c.tyVerifiedBilingual(c.TY_PROBE_OK.get(source.url+'|'+c.tyHeaderKey(source))),false);
+ // Probe task may finish before all language checks, as in the regression.
+ assert(c.TY_DUB_TRACK_PENDING.get(source.url+'|'+c.tyHeaderKey(source))>0);
+ setTimeout(releaseDub,80);
+ const result=await c.tyMerge([source],Date.now()+1400);
+ assert.equal(result.length,1);
+ assert.deepEqual(composed.audio.map(a=>a.lang).sort(),['en','tr']);
+ assert(c.TY_DUB_GRACE_AUDIT.bilingualReady);
+ assert(!calls.some(([url,m])=>url.endsWith('.ts')&&m!=='HEAD'));
+});
+
+test('0.8.4 dub grace is bounded, does not wait for unrelated sources, and never runs on checkpoints or anime',async()=>{
+ const c=iso();Object.assign(c,{setTimeout,clearTimeout,TY_HARD_DEADLINE:true,TY_VERIFY_CHILD:true,TY_ORIGINAL_LANG:'en'});
+ const row={url:'https://fixture.example/master.m3u8',_provider:'izlelan/fixture',audioLanguages:['tr']};
+ const key=row.url+'|'+c.tyHeaderKey(row);c.TY_PROBE_PENDING.add(key);
+ await c.tyDubVerificationGrace([row],Date.now()+550);
+ assert(c.TY_DUB_GRACE_AUDIT.waitedMs<300);
+ assert.equal(c.TY_DUB_GRACE_AUDIT.bilingualReady,false);
+ assert.equal(c.TY_DUB_GRACE_AUDIT.pendingAtEnd,1);
+ for(const flags of [{TY_CHECKPOINT:true,TY_ANIME:false},{TY_CHECKPOINT:false,TY_ANIME:true}]){
+   Object.assign(c,flags);c.TY_DUB_GRACE_AUDIT=null;await c.tyDubVerificationGrace([row],Date.now()+1500);assert.equal(c.TY_DUB_GRACE_AUDIT,null);
+ }
+ Object.assign(c,{TY_CHECKPOINT:false,TY_ANIME:false});c.TY_DUB_GRACE_AUDIT=null;
+ await c.tyDubVerificationGrace([{...row,audioLanguages:['en']}],Date.now()+1500);assert.equal(c.TY_DUB_GRACE_AUDIT,null);
+});
+
+test('0.8.4 previously verified dub providers are remembered by title only, without changing anime priority',async()=>{
+ const {rememberTitleDubProviders,cachedTitleDubProviders}=require('./resolver');
+ const stats={originalLanguage:'en',dubSelected:true,dubVerified:true,merged:{languages:['en','tr']},inventory:[{provider:'izlelan/fixture',audio:['en','tr']}],selectedParts:{audio:[{language:'tr',providers:['izlelan/fixture','izlelan/unverified']}]},anime:false};
+ const now=Date.now();
+ rememberTitleDubProviders('tv','991234',stats,now);
+ assert.deepEqual(cachedTitleDubProviders('tv','991234',now+10),['fixture']);
+ assert.deepEqual(cachedTitleDubProviders('movie','991234',now+10),[]);
+ assert.deepEqual(cachedTitleDubProviders('tv','991235',now+10),[]);
+ rememberTitleDubProviders('tv','991234',{...stats,dubVerified:false,selectedParts:{audio:[{language:'tr',providers:['izlelan/other']}]}},now+20);
+ assert.deepEqual(cachedTitleDubProviders('tv','991234',now+21),['fixture']);
+ assert.deepEqual(cachedTitleDubProviders('tv','991234',now+3600001),[]);
+ const c=iso();Object.assign(c,{setTimeout,clearTimeout,TY_HARD_DEADLINE:true,TY_ADAPTIVE:true,TY_METADATA_KNOWN:true,TY_ORIGINAL_LANG:'en',TY_PROVIDER_LANES:4,TY_PROVIDER_EXTRA:1,TY_PROVIDER_EXPAND_MS:50,TY_SCAN_MS:250,TY_FAST_SCAN_MS:0,TY_FAST_TOTAL_MS:400,TY_TITLE_DUB_PROVIDERS:['fixture']});
+ c.TY_LIST=['ace','loki','law','kaido','fixture','bonclay'].map(id=>({id,source:'izlelan',types:['tv']}));
+ let started=[];c.tyRun=async p=>{started.push(p.id);return []};
+ await c.tyAll(['99','tv',1,1]);assert.equal(started[0],'fixture');
+ c.TY_ANIME=true;started=[];await c.tyAll(['99','tv',1,1]);assert.deepEqual(started.slice(0,2),['law','kaido']);
+});
+
+test('0.8.4 partial dub fallback has a short TTL without extending signed access lifetime',()=>{
+ const {cacheTTL}=require('./resolver');const now=1700000000000;
+ const value={stream:{url:'https://fixture.example/master.m3u8'},stats:{dubDeclared:true,dubSelected:false,originalLanguage:'en'}};
+ assert.equal(cacheTTL(value,now),15000);
+ assert.equal(cacheTTL({...value,stats:{...value.stats,dubSelected:true}},now),600000);
+ assert.equal(cacheTTL({...value,stream:{url:'https://fixture.example/master.m3u8?exp=1700000035'}},now),5000);
+});
+
+test('0.8.4 compatible non-anime quality extension keeps the verified bilingual audio group at every quality',async()=>{
+ const c=iso();Object.assign(c,{TY_HARD_DEADLINE:true,TY_ORIGINAL_LANG:'en',TY_VERIFY_CHILD:true});
+ const source={url:'https://fixture.example/base/master.m3u8',_provider:'izlelan/base',editionId:'fixture-cut'};
+ const donor={url:'https://fixture.example/donor/master.m3u8',_provider:'izlelan/donor',editionId:'fixture-cut'};
+ const group=(s,quality,langs)=>({s,master:true,video:[{url:s.url.replace('master','video'),group:'a',res:quality,bw:1000000,timeline:[4,8]}],audio:langs.map(lang=>({url:s.url.replace('master',lang),group:'a',lang,timeline:[4,8]})),subtitles:[],captions:[]});
+ const a=group(source,'1280x720',['en','tr']),b=group(donor,'1920x1080',['en']);
+ const extension=c.tyAnimeExtendProfile([a,b],new Map());
+ assert(extension);assert.equal(extension.payload.videos.length,2);
+ assert(extension.payload.videos.every(v=>v.ag==='a0'));
+ assert.deepEqual(Array.from(extension.payload.audio,a=>a.lang).sort(),['en','tr']);
+ assert.equal(c.tyAnimeExtendProfile([a,{...b,s:{...donor,editionId:'other-cut'}}],new Map()),null);
+ assert.equal(c.tyAnimeExtendProfile([group(source,'1280x720',['en']),b],new Map()),null);
 });

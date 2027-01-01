@@ -521,6 +521,31 @@ async function tyPlaybackReachable(base,body,headers,parent,source,stage='video'
 }
 
 var TY_PROBES=new Map(),TY_PROBE_OK=new Map(),TY_ANIME_SUBS=new Map();
+// Lifecycle of in-flight HLS probes and language checks is independent of
+// the first playable picture. A late Turkish track must not be lost merely
+// because the original-language variant has already been published.
+var TY_PROBE_PENDING=new Set(),TY_DUB_CANDIDATES=new Set(),TY_DUB_TRACK_PENDING=new Map();
+function tyVerifiedBilingual(g){
+ if(!g?.video?.length||g.encrypted||g.variables)return false;
+ var original=tyLang(TY_GLOBAL.TY_ORIGINAL_LANG||g.s.originalLanguage||g.s.original_language);
+ if(!original||original==='tr')return false;
+ return g.video.some(v=>{
+   if(!v.group)return false;
+   var langs=new Set(g.audio.filter(a=>a.group===v.group&&!a.declaredOnly).map(a=>{var l=tyLang(a.lang)||tyLang(a.name);return l==='original'?original:l}));
+   return langs.has(original)&&langs.has('tr');
+ });
+}
+async function tyDubVerificationGrace(rows,until){
+ if(TY_GLOBAL.TY_ANIME===true||TY_GLOBAL.TY_CHECKPOINT||TY_GLOBAL.TY_HARD_DEADLINE!==true||!TY_GLOBAL.TY_VERIFY_CHILD||tyLang(TY_GLOBAL.TY_ORIGINAL_LANG)==='tr'||typeof setTimeout!=='function'||!Number.isFinite(until))return;
+ var started=Date.now(),end=Math.min(started+850,until-450);
+ var candidates=tyUnique(rows.filter(tyHls),s=>s.url+'|'+tyHeaderKey(s)).map(s=>({s,key:s.url+'|'+tyHeaderKey(s)}));
+ var ready=()=>candidates.some(x=>tyVerifiedBilingual(TY_PROBE_OK.get(x.key)));
+ var pending=()=>candidates.filter(x=>(tyAudioLanguages(x.s).includes('tr')||TY_DUB_CANDIDATES.has(x.key))&&(TY_PROBE_PENDING.has(x.key)||(TY_DUB_TRACK_PENDING.get(x.key)||0)>0));
+ var initial=pending();
+ if(!initial.length||ready()||end<=started)return;
+ while(!ready()&&pending().length&&Date.now()<end)await new Promise(r=>setTimeout(r,Math.max(1,Math.min(50,end-Date.now()))));
+ TY_GLOBAL.TY_DUB_GRACE_AUDIT={waitedMs:Date.now()-started,pendingAtStart:initial.length,pendingAtEnd:pending().length,bilingualReady:ready(),providers:[...new Set(initial.map(x=>x.s._provider).filter(Boolean))]};
+}
 var TY_ANIME_EXTERNAL=new Map(),TY_ANIME_DIRECT=new Map(),TY_ANIME_SEGMENTS=new Map();
 function tySubtitleKey(a){return a.url+'|'+tyHeaderKey(a)}
 function tySubtitleFormat(a,mime){
@@ -713,12 +738,14 @@ async function tyProbeHls(s){
  var key=s.url+'|'+tyHeaderKey(s);
  if(TY_PROBES.has(key))return TY_PROBES.get(key);
  tyAnimeStartChecks(s);tyAnimeProbeSubtitles(s);
+ TY_PROBE_PENDING.add(key);
  var task=(async()=>{
   var response=await fetch(s.url,{headers:tyHeaders(s),tyPlaylist:true});
   if(!response.ok)return null;
   var body=(await response.text()).trim();
   if(!body.startsWith('#EXTM3U'))return null;
   var parsed=tyMaster(response.url||s.url,body),timeline=tyTimeline(body),master=parsed.video.length>0;
+  if(parsed.audio.some(a=>(tyLang(a.lang)||tyLang(a.name))==='tr'))TY_DUB_CANDIDATES.add(key);
   if(!parsed.video.length){
    if(!/#EXTINF:[0-9.]+/.test(body)||!body.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')))return null;
    if(!await tyPlaybackReachable(response.url||s.url,body,tyHeaders(s),s.url,s))return null;
@@ -756,14 +783,24 @@ async function tyProbeHls(s){
       return score(b)-score(a);
     }).slice(0,16);
     // Start every relevant track check in parallel with the picture.
-    var jobs=candidates.map(verifyAudio);var check=incremental?firstValid(jobs):Promise.all(jobs).then(valid=>valid.some(Boolean));
+    var jobs=candidates.map(a=>{
+     var relevant=TY_DUB_CANDIDATES.has(key)||tyAudioLanguages(s).includes('tr');
+     if(relevant)TY_DUB_TRACK_PENDING.set(key,(TY_DUB_TRACK_PENDING.get(key)||0)+1);
+     return verifyAudio(a).finally(()=>{if(relevant)TY_DUB_TRACK_PENDING.set(key,Math.max(0,(TY_DUB_TRACK_PENDING.get(key)||0)-1))});
+    });var check=incremental?firstValid(jobs):Promise.all(jobs).then(valid=>valid.some(Boolean));
     groupChecks.set(group,check);return check;
    }
    async function verifyVideo(v){
-    var [child,hasAudio]=await Promise.all([tyText(v.url,tyHeaders(s),true),verifyGroup(v.group)]);
-    if(!hasAudio||!child.startsWith('#EXTM3U')||!/#EXTINF:[0-9.]+/.test(child)||!child.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')))return null;
-    if(!await tyPlaybackReachable(v.url,child,tyHeaders(s),s.url,s))return null;
-    v.timeline=tyTimeline(child);readyVideos.add(v);publishVerified();return v;
+    // Start picture access verification as soon as its own playlist arrives.
+    // Do not serialize it behind the first available audio check.
+    var picture=tyText(v.url,tyHeaders(s),true).then(async child=>{
+      if(!child.startsWith('#EXTM3U')||!/#EXTINF:[0-9.]+/.test(child)||!child.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')))return false;
+      if(!await tyPlaybackReachable(v.url,child,tyHeaders(s),s.url,s))return false;
+      v.timeline=tyTimeline(child);return true;
+    }).catch(()=>false);
+    var [hasPicture,hasAudio]=await Promise.all([picture,verifyGroup(v.group)]);
+    if(!hasPicture||!hasAudio)return null;
+    readyVideos.add(v);publishVerified();return v;
    }
    async function checkVideos(list){return (await Promise.all(list.slice(0,16).map(v=>verifyVideo(v).catch(()=>null)))).filter(Boolean)}
    var subChecks=parsed.subtitles.filter(a=>tyTurkish(a)&&tyHttps(a.url)).slice(0,20);
@@ -781,7 +818,7 @@ async function tyProbeHls(s){
   }
   return {s,video:parsed.video,audio:parsed.audio,subtitles:parsed.subtitles,captions:parsed.captions,master,variables:/#EXT-X-DEFINE:/.test(body),encrypted:/#EXT-X-(?:SESSION-KEY|KEY)/.test(body)};
  })().catch(()=>null);
- TY_PROBES.set(key,task);task.then(result=>{if(result&&(!TY_GLOBAL.TY_HARD_DEADLINE||!TY_PROBE_OK.has(key)))TY_PROBE_OK.set(key,result)});
+ TY_PROBES.set(key,task);task.then(result=>{TY_PROBE_PENDING.delete(key);if(result&&(!TY_GLOBAL.TY_HARD_DEADLINE||!TY_PROBE_OK.has(key)))TY_PROBE_OK.set(key,result)});
  return task;
 }
 // Build a single master across separate and explicitly identified in-band
@@ -872,7 +909,8 @@ function tyHybridProfile(groups,timelines){
 // muxed or unlabelled media playlist contains video only.
 function tyAnimeExtendProfile(groups,timelines){
  TY_GLOBAL.TY_ANIME_EXTENSION_AUDIT=[];
- if(TY_GLOBAL.TY_ANIME!==true)return null;
+ var anime=TY_GLOBAL.TY_ANIME===true;
+ if(!anime&&TY_GLOBAL.TY_HARD_DEADLINE!==true)return null;
  var best=null,audit=TY_GLOBAL.TY_ANIME_EXTENSION_AUDIT;
  var sorted=groups.slice().sort((a,b)=>tyProviderRank(a.s)-tyProviderRank(b.s)||a.s.url.localeCompare(b.s.url));
  var time=(track,g)=>track.timeline||timelines.get(track.url+'|'+tyHeaderKey(g.s));
@@ -886,9 +924,9 @@ function tyAnimeExtendProfile(groups,timelines){
    if(!native||!native.nativeGroups.audio.length||!native.videos.length)continue;
    native=tyAnimeStablePayload(native);
    var original=tyLang(TY_GLOBAL.TY_ORIGINAL_LANG||anchor.s.originalLanguage||anchor.s.original_language);
-   if(!original)continue;
+   if(!original||!anime&&!tyVerifiedBilingual(anchor))continue;
    var first=native.nativeGroups.audio.find(a=>a.id===native.videos[0].ag);
-   if(!first||!first.tracks.length||first.tracks.some(a=>!tyHttps(a.url)||a.inband||a.declaredOnly)||!first.tracks.some(a=>a.lang===original))continue;
+   if(!first||!first.tracks.length||first.tracks.some(a=>!tyHttps(a.url)||a.inband||a.declaredOnly)||!first.tracks.some(a=>a.lang===original)||!anime&&!first.tracks.some(a=>a.lang==='tr'))continue;
    var keys=first.tracks.map(key).sort().join('|');
    if(!native.videos.every(v=>native.nativeGroups.audio.find(g=>g.id===v.ag)?.tracks.map(key).sort().join('|')===keys))continue;
    var baseVideos=native.videos.map(v=>anchor.video.find(w=>w.url===v.url)).filter(Boolean);
@@ -897,6 +935,10 @@ function tyAnimeExtendProfile(groups,timelines){
    if(!ref||!baseVideos.every(v=>tyAligned(time(v,anchor),ref)))continue;
    if(!first.tracks.every(a=>anchor.audio.some(x=>x.url===a.url&&tyAligned(time(x,anchor),ref))))continue;
    var subs=native.subtitles||[];
+   if(!anime&&!native.videos.every(v=>{
+     var group=native.nativeGroups.subtitles.find(g=>g.id===v.sg);
+     return subs.every(a=>group?.tracks.some(t=>t.url===a.url));
+   }))continue;
    if(subs.some(a=>!anchor.subtitles.some(x=>x.url===a.url&&tyAligned(time(x,anchor),ref))))continue;
    // Preserve every anchor quality and every selected language/subtitle.
    var seen=new Set(native.videos.map(tyResolution)),extra=[];
@@ -1079,6 +1121,7 @@ function tySelectedParts(best,payload,rows,subs){
 async function tyMerge(rows,until){
  if(!rows.length)return [];
  if(TY_GLOBAL.TY_ANIME===true){TY_GLOBAL.TY_ANIME_ROWS=rows.slice();rows.forEach(tyAnimeStartChecks);await tyAnimeSubtitleGrace(rows,until)}
+ else await tyDubVerificationGrace(rows,until);
  rows=rows.slice().sort((a,b)=>tyProviderRank(a)-tyProviderRank(b)||a.url.localeCompare(b.url));
  TY_GLOBAL.TY_VERIFIED_GROUPS=[];TY_GLOBAL.TY_ANIME_EXTENSION_AUDIT=[];TY_GLOBAL.TY_SELECTED_PARTS=null;TY_GLOBAL.TY_SUBTITLE_AUDIT=null;
  TY_GLOBAL.TY_VALID_HLS=[];TY_GLOBAL.TY_NATIVE_COUNTS=[];TY_GLOBAL.TY_HLS_PROBED=0;TY_GLOBAL.TY_INVENTORY=[];
@@ -1240,6 +1283,11 @@ async function tyAll(args){
    var lead=items.filter(p=>p.source==='izlelan'&&['law','kaido'].includes(p.id));
    lead.sort((a,b)=>['law','kaido'].indexOf(a.id)-['law','kaido'].indexOf(b.id));
    items=lead.concat(items.filter(p=>!lead.includes(p)));
+ }
+ if(hard&&TY_GLOBAL.TY_ADAPTIVE===true&&TY_GLOBAL.TY_ANIME!==true&&TY_GLOBAL.TY_METADATA_KNOWN&&tyLang(TY_GLOBAL.TY_ORIGINAL_LANG)!=='tr'){
+   var preferred=Array.isArray(TY_GLOBAL.TY_TITLE_DUB_PROVIDERS)?TY_GLOBAL.TY_TITLE_DUB_PROVIDERS:[];
+   var lead=items.filter(p=>preferred.includes(p.id)).sort((a,b)=>preferred.indexOf(a.id)-preferred.indexOf(b.id)).slice(0,3);
+   if(lead.length)items=lead.concat(items.filter(p=>!lead.includes(p)));
  }
  TY_GLOBAL.TY_BASE_ORDER=items.slice();
  var wait=TY_GLOBAL.TY_SCAN_MS||22000;
