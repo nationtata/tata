@@ -169,12 +169,12 @@ function normalize(s){
      const raw=String(sub.lang||language).toLowerCase().trim();
      const aliases={'turkish':'tr','tur':'tr','türkçe':'tr','turkce':'tr','english':'en','eng':'en','ingilizce':'en','korean':'ko','kor':'ko','korece':'ko'};
      const lang=aliases[raw]||raw;
-     const headers=cleanHeaders(sub.headers),name=String(sub.name||language).slice(0,90);
+     const headers=cleanHeaders(sub.headers),name=lang==='tr'?'Türkçe':String(sub.name||language).slice(0,90);
      const anime=s._animeProfile===true;
      if(anime&&(lang!=='tr'||!['vtt','srt','ass','ssa'].includes(sub.format)))continue;
      const id=anime?'tek-'+crypto.createHash('sha256').update(JSON.stringify([url,Object.entries(headers).map(([k,v])=>[k.toLowerCase(),v]).sort()])).digest('hex').slice(0,20):'tek-'+subtitles.length;
      if(subtitles.some(x=>x.id===id))continue;
-     subtitles.push({id,url,language,lang,name,label:name,headers,format:typeof sub.format==='string'?sub.format:undefined,...(anime?{langCode:'tur',title:name}:{})});
+     subtitles.push({id,url,language,lang,name,label:name,headers,format:typeof sub.format==='string'?sub.format:undefined,...(anime?{langCode:'tur',title:name}:lang==='tr'?{title:name}:{})});
    }catch{}
    if(subtitles.length===1000)break;
  }
@@ -398,7 +398,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  if(stats){
    const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
    stats.calls=1200-budget;stats.metadataMs=metadataMs;stats.vmMs=vmMs;
-   stats.originalLanguage=originalLanguage||null;stats.titleMetadataCacheHit=!!rememberedMetadata;stats.playbackPreflight=ctx.tyPlaybackAudit?.()||[];
+   stats.originalLanguage=originalLanguage||null;stats.titleMetadataCacheHit=!!rememberedMetadata;stats.playbackPreflight=ctx.tyPlaybackAudit?.()||[];stats.animeExtension=ctx.TY_ANIME_EXTENSION_AUDIT||[];
    stats.playableManifests=ctx.TY_PROBE_OK?.size||checked.size;
    stats.native=ctx.TY_BASE_COUNTS;
    stats.manifests=ctx.TY_HLS_PROBED;
@@ -537,7 +537,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.8.2','izlelan-1.14.678','anthology-1.8.45','anime-profile-v6',...args]),now=Date.now();
+  const key=JSON.stringify(['0.8.3','izlelan-1.14.678','anthology-1.8.45','anime-profile-v7',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);

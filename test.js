@@ -881,7 +881,8 @@ test('0.7.6 versioned clients and default manifest',async t=>{
  const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
  await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
- for(const route of ['/manifest.json','/v82/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.2');assert.equal(m.scrapers[0].filename,'providers/tekyayin-082.js');}
+ for(const route of ['/manifest.json','/v83/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.3');assert.equal(m.scrapers[0].filename,'providers/tekyayin-083.js');}
+ const v82=await(await fetch(u+'/v82/manifest.json')).json();assert.equal(v82.version,'0.8.2');assert((await(await fetch(u+'/v83/providers/tekyayin-083.js')).text()).includes('Tek Yayın 0.8.3'));
  const v81=await(await fetch(u+'/v81/manifest.json')).json();assert.equal(v81.version,'0.8.1');assert((await(await fetch(u+'/v82/providers/tekyayin-082.js')).text()).includes('Tek Yayın 0.8.2'));
  const v80=await(await fetch(u+'/v80/manifest.json')).json();assert.equal(v80.version,'0.8.0');assert((await(await fetch(u+'/v81/providers/tekyayin-081.js')).text()).includes('Tek Yayın 0.8.1'));
  const v79=await(await fetch(u+'/v79/manifest.json')).json();assert.equal(v79.version,'0.7.9');assert((await(await fetch(u+'/v80/providers/tekyayin-080.js')).text()).includes('Tek Yayın 0.8.0'));
@@ -1191,14 +1192,14 @@ test('0.8.0 Law native HLS subtitle group can follow aligned same-edition Kaido 
  kaido.s.editionId='cut-a';kaido.video[0].timeline=[3,8];assert.equal(c.tyAnimeLawHlsView(kaido,[law,kaido]).subtitles.length,0);
 });
 
-test('0.8.1 late trusted anime detection sends reserved lanes to Law and Kaido before remaining general sources',async()=>{
+test('0.8.3 cold title launches Law and Kaido immediately and late trusted classification avoids duplicate launches',async()=>{
  const c=iso();Object.assign(c,{setTimeout,clearTimeout,TY_HARD_DEADLINE:true,TY_ADAPTIVE:true,TY_PROVIDER_LANES:10,TY_PROVIDER_EXTRA:4,TY_PROVIDER_EXPAND_MS:500,TY_SCAN_MS:1300,TY_FAST_SCAN_MS:0,TY_FAST_TOTAL_MS:1600});
  const ids=['ace','loki','bonclay','katakuri','perona','bogard','mihawk','marco','kuma','roger','law','kaido','clover','shakky','teach'];
  c.TY_LIST=ids.map(id=>({id,source:'izlelan',types:['tv']}));
  const started=[];let fired=false;
  c.tyRun=async p=>{started.push(p.id);if(!fired){fired=true;setTimeout(()=>{c.TY_ANIME=true;c.TY_ORIGINAL_LANG='ja';c.TY_ON_ANIME?.()},40)}await new Promise(r=>setTimeout(r,110));return []};
  await c.tyAll(['99','tv',1,1]);
- assert.deepEqual(started.slice(8,10),['law','kaido']);assert.equal(c.TY_STATS.animeAtStart,false);assert(c.TY_STATS.animeDetectedMs<120);assert(c.TY_STATS.maxConcurrent<=14);assert.equal(new Set(started).size,started.length);
+ assert.deepEqual(started.slice(0,2),['law','kaido']);assert.equal(c.TY_STATS.animeAtStart,false);assert(c.TY_STATS.animeDetectedMs<120);assert(c.TY_STATS.maxConcurrent<=14);assert.equal(new Set(started).size,started.length);
 });
 
 test('0.8.1 HLS Turkish subtitle sampling allows empty intro but rejects fake and all-empty text',async()=>{
@@ -1316,4 +1317,69 @@ test('0.8.2 bounded final grace preserves the already-running Law video when its
  c.TY_PROBES.set(key,pending);
  await c.tyAnimeSubtitleGrace([law],Date.now()+1000);
  assert(c.TY_PROBE_OK.has(key));
+});
+
+test('0.8.3 verified same-edition video-only group can extend Law picture to 2160p with the same Japanese and Turkish audio and Turkish subtitles',async()=>{
+ let composed;
+ const c=iso(async(url,opt)=>{if(url.endsWith('/v1/mix')){composed=JSON.parse(opt.body);return{ok:true,json:async()=>({key:'a'.repeat(48)})}}throw Error('unexpected network')});
+ Object.assign(c,{TY_ANIME:true,TY_ORIGINAL_LANG:'ja',TY_VERIFY_CHILD:true,TY_READY_ONLY:true,TY_HARD_DEADLINE:true});
+ const law={url:'https://fixture.example/law/master.m3u8',_provider:'izlelan/law',editionId:'fixture-cut',subtitles:[{url:'https://fixture.example/law/alt.vtt',lang:'tr'}]};
+ const donor={url:'https://fixture.example/donor/master.m3u8',_provider:'izlelan/kaido',editionId:'fixture-cut'};
+ const v=(src,n,group,sub)=>({url:src.url.replace('master.m3u8',n+'.m3u8'),res:({720:'1280x720',1080:'1920x1080',2160:'3840x2160'})[n],bw:n*1000,group,sub,timeline:[4,8]});
+ const a=(src,lang,group)=>({url:src.url.replace('master.m3u8',lang+'.m3u8'),lang,group,timeline:[4,8]});
+ const base={s:law,master:true,video:[v(law,720,'a','s'),v(law,1080,'a','s')],audio:[a(law,'ja','a'),a(law,'tr','a')],subtitles:[a(law,'tr','s')].map(x=>({...x,url:law.url.replace('master.m3u8','sub.m3u8')})),captions:[]};
+ const other={s:donor,master:true,video:[v(donor,2160,'a')],audio:[a(donor,'en','a')],subtitles:[],captions:[]};
+ for(const g of [base,other])c.TY_PROBE_OK.set(g.s.url+'|'+c.tyHeaderKey(g.s),g);
+ const sub=c.tySubtitles(law)[0];c.TY_ANIME_EXTERNAL.set(c.tySubtitleKey(sub),{status:'METADATA_OK',format:'vtt'});
+ const result=await c.tyMerge([law,donor],Date.now()+900);
+ assert.equal(result.length,1);assert.match(result[0].url,/v1\/play/);
+ assert.deepEqual(composed.videos.map(v=>Number(v.res.split('x')[1])).sort((a,b)=>a-b),[720,1080,2160]);
+ assert(composed.videos.every(v=>v.ag==='a0'&&v.sg==='s0'));
+ assert.deepEqual(composed.nativeGroups.audio[0].tracks.map(a=>a.lang).sort(),['ja','tr']);
+ assert(composed.nativeGroups.audio[0].tracks.every(a=>a.url.startsWith('https://fixture.example/law/')));
+ assert.equal(composed.nativeGroups.subtitles[0].tracks.length,1);
+ assert.equal(result[0].subtitles[0].name,'Türkçe');
+ assert.equal(c.TY_SELECTED_PROVIDER,'izlelan/law');
+ assert(c.TY_SELECTED_PARTS.video.some(x=>x.quality===2160&&x.providers.includes('izlelan/kaido')));
+ assert(c.TY_ANIME_EXTENSION_AUDIT.some(x=>x.quality===2160&&x.status==='COMPATIBLE'));
+ assert.match(compose(composed),/RESOLUTION=3840x2160[^\n]*AUDIO="a0"[^\n]*SUBTITLES="s0"/);
+ for(const [change,reason] of [
+  [g=>{delete g.s.editionId},'EDITION_NOT_VERIFIED'],
+  [g=>{g.video[0].timeline=[3,8]},'TIMELINE_NOT_ALIGNED'],
+  [g=>{g.s.headers={Referer:'https://fixture.example/other'}},'HEADER_SET_MISMATCH'],
+  [g=>{g.video[0].group=undefined;g.audio=[]},'DONOR_AUDIO_LAYOUT_NOT_SEPARABLE'],
+  [g=>{g.encrypted=true},'PLAYLIST_NOT_MIXABLE']
+ ]){
+   const copy=structuredClone(other);change(copy);
+   assert.equal(c.tyAnimeExtendProfile([base,copy],new Map()),null);
+   assert(c.TY_ANIME_EXTENSION_AUDIT.some(x=>x.status===reason),reason);
+ }
+ c.TY_VERIFY_SEGMENTS=true;
+ assert.equal(c.tyAnimeExtendProfile([base,other],new Map()),null);
+ assert(c.TY_ANIME_EXTENSION_AUDIT.some(x=>x.status==='DONOR_ACCESS_UNVERIFIED'));
+ const accessKey=JSON.stringify([donor._provider,'video',other.video[0].url,c.tyHeaderKey(donor)]);
+ c.TY_PLAYBACK_CHECKS.set(accessKey,{provider:donor._provider,stage:'video',status:'HEAD_OK'});
+ assert.equal(c.tyAnimeExtendProfile([base,other],new Map()).payload.videos.length,3);
+});
+test('0.8.3 external Turkish alternatives have identical display names but independent IDs, and one native HLS track is unnumbered',()=>{
+ const {normalize}=require('./resolver');
+ const s={url:'https://fixture.example/master.m3u8',_animeProfile:true,subtitles:[{url:'https://fixture.example/a.vtt',lang:'tr',format:'vtt',name:'Türkçe 1'},{url:'https://fixture.example/b.vtt',lang:'tr',format:'vtt',name:'Türkçe 2'}]};
+ const result=normalize(s);
+ assert.deepEqual(result.subtitles.map(x=>x.name),['Türkçe','Türkçe']);
+ assert.deepEqual(result.subtitles.map(x=>x.label),['Türkçe','Türkçe']);
+ assert.deepEqual(result.subtitles.map(x=>x.title),['Türkçe','Türkçe']);
+ assert.equal(new Set(result.subtitles.map(x=>x.id)).size,2);
+ const fixture={videos:[{url:'https://fixture.example/v.m3u8',res:'1920x1080',bw:1000000}],audio:[],subtitles:[{url:'https://fixture.example/sub.m3u8',lang:'tr'}]};
+ assert.match(compose(fixture),/NAME="Türkçe",LANGUAGE="tr"/);
+ fixture.subtitles.push({url:'https://fixture.example/sub2.m3u8',lang:'tr'});
+ const names=[...compose(fixture).matchAll(/NAME="([^"]+)"/g)].map(x=>x[1]);
+ assert.deepEqual(names,['Türkçe','Türkçe (A)']);
+ assert.equal(new Set(names).size,2);
+});
+test('0.8.3 confirmed non-anime keeps ordinary search ordering',async()=>{
+ const c=iso();Object.assign(c,{setTimeout,clearTimeout,TY_HARD_DEADLINE:true,TY_ADAPTIVE:true,TY_METADATA_KNOWN:true,TY_ANIME:false,TY_PROVIDER_LANES:10,TY_PROVIDER_EXTRA:4,TY_PROVIDER_EXPAND_MS:50,TY_SCAN_MS:250,TY_FAST_SCAN_MS:0,TY_FAST_TOTAL_MS:400});
+ c.TY_LIST=['ace','loki','law','kaido','bonclay'].map(id=>({id,source:'izlelan',types:['tv']}));
+ const started=[];c.tyRun=async p=>{started.push(p.id);return []};
+ await c.tyAll(['99','tv',1,1]);
+ assert.deepEqual(started.slice(0,2),['ace','loki']);assert.equal(new Set(started).size,started.length);
 });

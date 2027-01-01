@@ -13,6 +13,7 @@ const manifest078=require('./manifest-v78.json');
 const manifest079=require('./manifest-v79.json');
 const manifest080=require('./manifest-v80.json');
 const manifest081=require('./manifest-v81.json');
+const manifest082=require('./manifest-v82.json');
 const template=fs.readFileSync(__dirname+'/plugin.js','utf8');
 const origin=process.env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:'+(process.env.PORT||10000);
 const bundle=require('./bundle'),pack=bundle.getPack();
@@ -32,6 +33,7 @@ const code078=fs.readFileSync(__dirname+'/client-v78.js','utf8').replace('__ORIG
 const code079=fs.readFileSync(__dirname+'/client-v79.js','utf8').replace('__ORIGIN__',origin);
 const code080=fs.readFileSync(__dirname+'/client-v80.js','utf8').replace('__ORIGIN__',origin);
 const code081=fs.readFileSync(__dirname+'/client-v81.js','utf8').replace('__ORIGIN__',origin);
+const code082=fs.readFileSync(__dirname+'/client-v82.js','utf8').replace('__ORIGIN__',origin);
 const {parseRoute,createLookup,activeProviders,warmPool,workerStatus}=require('./resolver');
 const lookup=createLookup();
 const engine=template.replace('/*PACKED*/',()=>generalJs).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
@@ -50,13 +52,18 @@ function compose(data){
   if(!Array.isArray(videos)||!Array.isArray(audio)||!Array.isArray(subtitles)||!videos.length||videos.length>100||audio.length>100||subtitles.length>200)throw Error('playlist size');
   const list=['#EXTM3U','#EXT-X-VERSION:6'];
   function renditions(tracks,type,group){
-    const languages=new Set();
+    const languages=new Set(),names=new Set();
     const preferred=tracks.findIndex(a=>a.preferred);
     for(const [i,a] of tracks.entries()){
       const lang=/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})?$/.test(a.lang)?a.lang:'und';
-      const name=String(type==='SUBTITLES'&&lang==='tr'?'Türkçe':a.name||lang).replace(/[^a-zA-Z0-9 ._()çÇğĞİıöÖşŞüÜ-]/g,'').slice(0,48)||lang;
+      let name=String(type==='SUBTITLES'&&lang==='tr'?'Türkçe':a.name||lang).replace(/[^a-zA-Z0-9 ._()çÇğĞİıöÖşŞüÜ-]/g,'').slice(0,48)||lang;
+      if(type==='SUBTITLES'){
+        const base=name;let n=0;
+        while(names.has(name)){n++;name=base+' ('+(n<=26?String.fromCharCode(64+n):String.fromCharCode(65+Math.floor((n-27)/26))+String.fromCharCode(65+(n-27)%26))+')'}
+        names.add(name);
+      }
       const channels=type==='AUDIO'&&/^[0-9]{1,2}(\/[A-Z0-9]+)?$/.test(a.channels)?',CHANNELS="'+a.channels+'"':'';
-      list.push('#EXT-X-MEDIA:TYPE='+type+',GROUP-ID="'+group+'",NAME="'+name+(type==='AUDIO'?'':' '+(i+1))+'",LANGUAGE="'+lang+'",DEFAULT='+(i===(preferred<0&&type==='AUDIO'?0:preferred)?'YES':'NO')+',AUTOSELECT='+(languages.has(lang)?'NO':'YES')+channels+(type==='AUDIO'&&data.native===true&&a.inband===true?'':',URI="'+mediaURL(a.url)+'"'));
+      list.push('#EXT-X-MEDIA:TYPE='+type+',GROUP-ID="'+group+'",NAME="'+name+'",LANGUAGE="'+lang+'",DEFAULT='+(i===(preferred<0&&type==='AUDIO'?0:preferred)?'YES':'NO')+',AUTOSELECT='+(languages.has(lang)?'NO':'YES')+channels+(type==='AUDIO'&&data.native===true&&a.inband===true?'':',URI="'+mediaURL(a.url)+'"'));
       languages.add(lang);
     }
   }
@@ -81,8 +88,8 @@ function compose(data){
     const gid='cc'+ccGroups.size;ccGroups.set(key,gid);
     for(const [i,a] of caps.entries()){
       const lang=/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(a.lang)?a.lang:'und';
-      const name=String(a.name||lang).replace(/[^a-zA-Z0-9 ._()-]/g,'').slice(0,48)||lang;
-      list.push('#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="'+gid+'",NAME="'+name+' '+(i+1)+'",LANGUAGE="'+lang+'",INSTREAM-ID="'+a.instream+'",DEFAULT=NO,AUTOSELECT=YES');
+      const name=lang==='tr'?'Türkçe':String(a.name||lang).replace(/[^a-zA-Z0-9 ._()-]/g,'').slice(0,48)||lang;
+      list.push('#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="'+gid+'",NAME="'+name+(caps.length>1&&i>0?' ('+a.instream+')':'')+'",LANGUAGE="'+lang+'",INSTREAM-ID="'+a.instream+'",DEFAULT=NO,AUTOSELECT=YES');
     }
    }
    videoGroups.set(v,ccGroups.get(key));
@@ -126,7 +133,8 @@ function handler(req,res,resolve=lookup){
  if(route==='/v79/manifest.json')return send(200,JSON.stringify(manifest079));
  if(route==='/v80/manifest.json')return send(200,JSON.stringify(manifest080));
  if(route==='/v81/manifest.json')return send(200,JSON.stringify(manifest081));
- if(route==='/v82/manifest.json')return send(200,JSON.stringify(manifest));
+ if(route==='/v82/manifest.json')return send(200,JSON.stringify(manifest082));
+ if(route==='/v83/manifest.json')return send(200,JSON.stringify(manifest));
  if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json'||route==='/v67/manifest.json'||route==='/v68/manifest.json'||route==='/v69/manifest.json'||route==='/v74/manifest.json')return send(200,JSON.stringify(manifest));
  if(route==='/v70/providers/tekyayin-070.js')return send(200,code070,'application/javascript; charset=utf-8');
  if(route==='/v71/providers/tekyayin-071.js')return send(200,code071,'application/javascript; charset=utf-8');
@@ -140,7 +148,8 @@ function handler(req,res,resolve=lookup){
  if(route==='/v79/providers/tekyayin-079.js')return send(200,code079,'application/javascript; charset=utf-8');
  if(route==='/v80/providers/tekyayin-080.js')return send(200,code080,'application/javascript; charset=utf-8');
  if(route==='/v81/providers/tekyayin-081.js')return send(200,code081,'application/javascript; charset=utf-8');
- if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77|78|79|80|81|82)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77|78|79|80|81|82))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/v82/providers/tekyayin-082.js')return send(200,code082,'application/javascript; charset=utf-8');
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77|78|79|80|81|82|83)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77|78|79|80|81|82|83))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan+anthology-anime-adaptive"}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan+anthology-anime-adaptive",providers:registry.map(p=>({source:p.source,group:p.group||null,id:p.id,name:p.name,version:p.version,types:p.types,sourceTypes:p.sourceTypes||p.types,anime:p.anime===true,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0),activeAnime:activeProviders([p],'tv',true).length>0}))},null,2));
  // API 10: one HTTP request waits for a final bounded lookup. A closed

@@ -1,3 +1,12 @@
+# 0.8.3 — Stable shared rendition groups and subtitle labels
+
+- Nuvio installation: `/v83/manifest.json`; `/manifest.json` serves the current version. The 0.8.2 Git commit is the full rollback reference; older clients/manifests remain available with the shared current backend.
+- Cold movie/TV searches with unknown classification start Law and Kaido in the first two existing lanes. Confirmed non-anime titles keep their ordinary order. Metadata determines anime classification as before; late detection reorders only unstarted work. No expanded provider bundle or deadline.
+- A new anime quality-extension path starts with an existing native profile, preserves every anchor quality and its verified separable original/dub audio and selectable Turkish subtitles, and adds eligible 720/1080/2160 variants in one common HLS rendition group. It requires matching explicit edition IDs, header sets, aligned segment timelines, a verified external-only donor audio group, successful video access metadata, and no conflicting burned subtitles or unknown/encrypted playlist variables. In-band or unlabelled audio is not assumed replaceable. The existing profile remains if compatibility cannot be established. No media downloading or repackaging is added.
+- `animeExtension` records compatibility decisions per anchor/donor/resolution without logging source URLs. Correctly matched but unverified cross-provider editions are not promised as 4K. Tests exercise synthetic media metadata and HLS composition; real-device playback remains a field test.
+- All Turkish external subtitle display names/labels/titles are exactly Türkçe, with independent IDs preserved. Native HLS subtitles use Türkçe for the first option; alternatives use distinct alphabetic suffixes only when in the same rendition group (RFC 8216 section 4.3.4.1.1 requires unique NAME values). No numeric suffixes are generated. Keep valid playlists rather than emit invalid duplicate HLS names.
+- Existing anime access restrictions, single-request delivery, metadata validation, live TV and unrelated catalogs remain unchanged.
+
 # 0.8.2 — Playback access and anime startup
 
 - Nuvio installation: `/v82/manifest.json`; `/manifest.json` serves the current version. The v81 manifest/client is retained; all versions share the current backend. The 0.8.1 Git commit is the full rollback reference.
