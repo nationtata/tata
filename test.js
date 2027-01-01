@@ -881,7 +881,8 @@ test('0.7.6 versioned clients and default manifest',async t=>{
  const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
  await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
- for(const route of ['/manifest.json','/v84/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.4');assert.equal(m.scrapers[0].filename,'providers/tekyayin-084.js');}
+ for(const route of ['/manifest.json','/v85/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.5');assert.equal(m.scrapers[0].filename,'providers/tekyayin-085.js');}
+ const v84=await(await fetch(u+'/v84/manifest.json')).json();assert.equal(v84.version,'0.8.4');assert((await(await fetch(u+'/v85/providers/tekyayin-085.js')).text()).includes('Tek Yayın 0.8.5'));
  const v83=await(await fetch(u+'/v83/manifest.json')).json();assert.equal(v83.version,'0.8.3');assert((await(await fetch(u+'/v84/providers/tekyayin-084.js')).text()).includes('Tek Yayın 0.8.4'));
  const v82=await(await fetch(u+'/v82/manifest.json')).json();assert.equal(v82.version,'0.8.2');assert((await(await fetch(u+'/v83/providers/tekyayin-083.js')).text()).includes('Tek Yayın 0.8.3'));
  const v81=await(await fetch(u+'/v81/manifest.json')).json();assert.equal(v81.version,'0.8.1');assert((await(await fetch(u+'/v82/providers/tekyayin-082.js')).text()).includes('Tek Yayın 0.8.2'));
@@ -1448,4 +1449,87 @@ test('0.8.4 non-anime quality extension requires explicit same edition and fully
  assert(result.payload.videos.every(v=>v.ag==='a0'));
  assert.equal(c.tyAnimeExtendProfile([a,{...b,s:{...donor,editionId:'different'}}],new Map()),null);
  assert.equal(c.tyAnimeExtendProfile([a,{...b,audioLayout:[{group:'a',external:false}]}],new Map()),null);
+});
+
+test('0.8.5 unsupported HEAD is native-only metadata evidence; denied audio is never rescued',async()=>{
+ const root='https://fixture.example/';
+ const master='#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Track 1",LANGUAGE="ja",URI="ja.m3u8"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English Stereo",LANGUAGE="en",URI="en.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1920x1080,AUDIO="a"\nvideo.m3u8';
+ const textFor=url=>'#EXTM3U\n#EXTINF:4,\n'+url.split('/').at(-1).replace('.m3u8','.ts')+'\n#EXT-X-ENDLIST';
+ for(const status of [405,501,403,429]){
+  const calls=[];let payload;
+  const c=iso(async(url,opt)=>{
+   calls.push([url,opt.method||'GET']);
+   if(url.endsWith('/v1/mix')){payload=JSON.parse(opt.body);return{ok:true,json:async()=>({key:'a'.repeat(48)})}}
+   if(url.endsWith('.vtt'))return new Response(opt.method==='HEAD'?null:'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFixture cue\n',{status:200,headers:{'content-type':'text/vtt'}});
+   if(opt.method==='HEAD')return new Response(null,{status:/\/(ja|en)\.ts$/.test(url)?status:200,headers:{'content-type':'video/mp2t'}});
+   return {ok:true,url,text:async()=>url===root+'law/master.m3u8'?master:textFor(url)};
+  });
+  Object.assign(c,{setTimeout,clearTimeout,TY_AUDIO_STABILITY:true,TY_ANIME:true,TY_ORIGINAL_LANG:'ja',TY_VERIFY_CHILD:true,TY_VERIFY_SEGMENTS:true,TY_HARD_DEADLINE:true,TY_READY_ONLY:true,TY_AUDIO_DEADLINE:Date.now()+1600});
+  const law={url:root+'law/master.m3u8',_provider:'izlelan/law',subtitles:[{url:root+'law/tr.vtt',lang:'tr'}]};
+  const ace={url:root+'ace/1080.m3u8',_provider:'izlelan/ace',quality:'1080p',audioLanguage:'original'};
+  const g=await c.tyProbeHls(law);await c.tyProbeHls(ace);
+  const r=await c.tyMerge([law,ace],Date.now()+1300);assert.equal(r.length,1);
+  if(status===405||status===501){
+   assert(g);assert.equal(g.audio.length,0);assert.equal(g.metadataAudio.length,2);
+   assert.equal(c.TY_SELECTED_PROVIDER,'izlelan/law');
+   assert.equal(r[0].subtitles.length,1);
+   assert.deepEqual(payload.audio.map(a=>[a.lang,a.name,a.metadataOnly]),[['ja','Orijinal',true]]);
+   assert(payload.videos.every(v=>v.url.includes('/law/')));
+   assert.equal(c.tyAudioAudit(true).find(x=>x.language==='ja').metadataOnly,1);
+   assert(!c.TY_INVENTORY.find(x=>x.provider==='izlelan/law').audio.length);
+   assert.equal(c.tyAnimeExtendProfile([g],new Map()),null);
+  }else{assert.equal(g,null);assert.equal(c.TY_SELECTED_PROVIDER,'izlelan/ace');assert.equal(r[0].subtitles.length,0)}
+  assert(!calls.some(([url,method])=>url.endsWith('.ts')&&method!=='HEAD'));
+  assert.equal(calls.filter(([url,method])=>url.endsWith('/ja.ts')&&method==='HEAD').length,1);
+ }
+});
+test('0.8.5 picture preflight starts before a delayed audio HEAD returns',async()=>{
+ const master='#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",URI="en.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1920x1080,AUDIO="a"\nvideo.m3u8';
+ const events=[];
+ const c=iso(async(url,opt)=>{
+  if(opt.method==='HEAD'){
+   events.push(url.endsWith('en.ts')?'audio-start':'video-start');
+   if(url.endsWith('en.ts')){await new Promise(r=>setTimeout(r,75));events.push('audio-end')}
+   return new Response(null,{status:200});
+  }
+  return {ok:true,url,text:async()=>url.endsWith('master.m3u8')?master:'#EXTM3U\n#EXTINF:4,\n'+url.split('/').at(-1).replace('.m3u8','.ts')+'\n#EXT-X-ENDLIST'};
+ });
+ Object.assign(c,{setTimeout,clearTimeout,TY_VERIFY_CHILD:true,TY_VERIFY_SEGMENTS:true,TY_HARD_DEADLINE:true,TY_ORIGINAL_LANG:'en'});
+ assert(await c.tyProbeHls({url:'https://fixture.example/master.m3u8'}));
+ assert(events.indexOf('video-start')<events.indexOf('audio-end'));
+});
+test('0.8.5 final manifest audio names are canonical, ordered, and unique per group',()=>{
+ const videos=[{url:'https://fixture.example/video.m3u8',res:'1920x1080'}];
+ const payload={videos,audio:[{url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Turkish Stereo'},{url:'https://fixture.example/en.m3u8',lang:'en',name:'Pilot Stereo',preferred:true},{url:'https://fixture.example/duplicate.m3u8',lang:'en',name:'Track 2'}]};
+ assert.deepEqual([...compose(payload).matchAll(/TYPE=AUDIO[^\n]*NAME="([^"]+)"/g)].map(m=>m[1]),['Orijinal','Dublaj']);
+ assert(!compose(payload).includes('duplicate.m3u8'));
+ payload.audio=[{url:'https://fixture.example/tr.m3u8',lang:'tr',name:'Orijinal',preferred:true},{url:'https://fixture.example/en.m3u8',lang:'en',name:'Track 2'}];
+ assert.deepEqual([...compose(payload).matchAll(/TYPE=AUDIO[^\n]*NAME="([^"]+)"/g)].map(m=>m[1]),['Orijinal']);
+});
+test('0.8.5 parent history survives a store reload; known providers only, TTL, and no stream URLs',()=>{
+ const {createDubHistoryStore,cacheTTL}=require('./resolver'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ty85-test-')),file=path.join(dir,'history.json');let clock=1000;
+ try{
+  createDubHistoryStore(file,()=>clock).record('tv','249522',['kalgara','https://fixture.example/token'],{language:'en',anime:false});
+  const store=createDubHistoryStore(file,()=>clock);
+  assert.deepEqual(store.read('tv','249522').providers,['kalgara']);
+  assert.equal(store.read('tv','249522').meta.language,'en');
+  assert(!fs.readFileSync(file,'utf8').includes('fixture.example'));
+  assert.deepEqual(store.read('movie','249522').providers,[]);
+  clock+=3600001;
+  assert.deepEqual(createDubHistoryStore(file,()=>clock).read('tv','249522').providers,[]);
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+ assert.equal(cacheTTL({stream:{url:'https://fixture.example/master.m3u8'},stats:{metadataOnlyAudioSelected:true}}),0);
+ assert.equal(cacheTTL({stream:{url:'https://fixture.example/master.m3u8'},stats:{omittedVerifiedQualities:[1080]}}),15000);
+});
+
+test('0.8.5 explicit method restriction excludes unsupported audio from native metadata fallback',async()=>{
+ const master='#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Original",LANGUAGE="ja",URI="a.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1920x1080,AUDIO="a"\nv.m3u8';
+ const c=iso(async(url,opt)=>{
+  if(opt.method==='HEAD')return new Response(null,{status:url.endsWith('/a.ts')?405:200,headers:{allow:'POST'}});
+  return {ok:true,url,text:async()=>url.endsWith('master.m3u8')?master:'#EXTM3U\n#EXTINF:4,\n'+url.split('/').at(-1).replace('.m3u8','.ts')+'\n#EXT-X-ENDLIST'};
+ });
+ Object.assign(c,{setTimeout,clearTimeout,TY_AUDIO_STABILITY:true,TY_VERIFY_CHILD:true,TY_VERIFY_SEGMENTS:true,TY_HARD_DEADLINE:true,TY_ORIGINAL_LANG:'ja'});
+ assert.equal(await c.tyProbeHls({url:'https://fixture.example/master.m3u8'}),null);
+ assert.equal(c.tyPlaybackAudit().find(a=>a.stage==='audio').statuses.METHOD_RESTRICTED,1);
 });
