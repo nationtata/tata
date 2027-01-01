@@ -928,7 +928,8 @@ const youtubeSeries = [
     ],
     "episodes": {
       "1:1": "2M2ZjEwXBdQ",
-      "1:2": "fyC_j_eLqVI"
+      "1:2": "fyC_j_eLqVI",
+      "1:3": "gYwJp0-YRQ8"
     }
   },
   {
@@ -940,7 +941,8 @@ const youtubeSeries = [
     ],
     "episodes": {
       "1:1": "L850aVhWq1c",
-      "1:2": "J1JNcuS-Hdw"
+      "1:2": "J1JNcuS-Hdw",
+      "1:3": "4ycAuZyoiyA"
     }
   },
   {
@@ -997,7 +999,8 @@ const youtubeSeries = [
       "1:14": "b1Bkn-nldzM",
       "1:15": "syZEeNlMrUk",
       "1:16": "lMSW-S4-jDA",
-      "1:18": "WvwcpUWxdxk"
+      "1:18": "WvwcpUWxdxk",
+      "1:19": "_YUaW2YpXYM"
     }
   },
   {
