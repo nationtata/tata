@@ -881,7 +881,8 @@ test('0.7.6 versioned clients and default manifest',async t=>{
  const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
  await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
- for(const route of ['/manifest.json','/v85/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.5');assert.equal(m.scrapers[0].filename,'providers/tekyayin-085.js');}
+ for(const route of ['/manifest.json','/v86/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.6');assert.equal(m.scrapers[0].filename,'providers/tekyayin-086.js');}
+ const v85=await(await fetch(u+'/v85/manifest.json')).json();assert.equal(v85.version,'0.8.5');assert((await(await fetch(u+'/v86/providers/tekyayin-086.js')).text()).includes('Tek Yayın 0.8.6'));
  const v84=await(await fetch(u+'/v84/manifest.json')).json();assert.equal(v84.version,'0.8.4');assert((await(await fetch(u+'/v85/providers/tekyayin-085.js')).text()).includes('Tek Yayın 0.8.5'));
  const v83=await(await fetch(u+'/v83/manifest.json')).json();assert.equal(v83.version,'0.8.3');assert((await(await fetch(u+'/v84/providers/tekyayin-084.js')).text()).includes('Tek Yayın 0.8.4'));
  const v82=await(await fetch(u+'/v82/manifest.json')).json();assert.equal(v82.version,'0.8.2');assert((await(await fetch(u+'/v83/providers/tekyayin-083.js')).text()).includes('Tek Yayın 0.8.3'));
@@ -1532,4 +1533,93 @@ test('0.8.5 explicit method restriction excludes unsupported audio from native m
  Object.assign(c,{setTimeout,clearTimeout,TY_AUDIO_STABILITY:true,TY_VERIFY_CHILD:true,TY_VERIFY_SEGMENTS:true,TY_HARD_DEADLINE:true,TY_ORIGINAL_LANG:'ja'});
  assert.equal(await c.tyProbeHls({url:'https://fixture.example/master.m3u8'}),null);
  assert.equal(c.tyPlaybackAudit().find(a=>a.stage==='audio').statuses.METHOD_RESTRICTED,1);
+});
+
+test('0.8.6 source discovery retries public metadata GET once but refuses retry for access denial, rate limits, missing, method, DNS and policy errors',async()=>{
+ const {isDiscoveryRead,discoveryTransient,retryDiscoveryRead}=require('./resolver');
+ const url='https://fixture.example/catalog?page=2',opts={tyProviderId:'fixture'};
+ assert(isDiscoveryRead(url,opts));
+ for(const [u,o] of [[url,{...opts,headers:{Cookie:'session=fixture'}}],[url,{...opts,headers:{Authorization:'Bearer fixture'}}],[url,{...opts,method:'POST'}],[url,{...opts,tyPlaylist:true}],[url,{...opts,tyMediaProbe:true}],[url,{...opts,tyDirectMetadata:true}],[url,{...opts,headers:{Range:'bytes=0-0'}}],['https://fixture.example/catalog?token=fixture',opts],['https://fixture.example/clip.mp4',opts],['https://fixture.example/video.m3u8',opts],['http://fixture.example/catalog',opts]])assert.equal(isDiscoveryRead(u,o),false);
+ for(const [status,expected] of [[500,2],[502,2],[503,2],[504,2],[401,1],[403,1],[451,1],[429,1],[404,1],[405,1],[410,1],[501,1]]){
+   let calls=0,taken=0,reasons=[];
+   const r=await retryDiscoveryRead(async()=>++calls===1?new Response(null,{status}):new Response('fixture',{status:200}),{eligible:true,deadline:Date.now()+2000,takeRetry:()=>{taken++;return true},delay:async()=>{},onRetry:x=>reasons.push(x)});
+   assert.equal(calls,expected,status);assert.equal(taken,expected-1);assert.equal(reasons.length,expected-1);
+   assert.equal(r.status,expected===2?200:status);
+ }
+ for(const code of ['EAI_AGAIN','ECONNRESET','ENOTFOUND','CERT_HAS_EXPIRED','DESTINATION_POLICY']){
+   let calls=0;const run=retryDiscoveryRead(async()=>{if(++calls===1){const e=Error('fixture');e.code=code;throw e}return new Response(null,{status:200})},{eligible:true,deadline:Date.now()+2000,takeRetry:()=>true,delay:async()=>{}});
+   if(['EAI_AGAIN','ECONNRESET'].includes(code)){assert.equal((await run).status,200);assert.equal(calls,2)}else{await assert.rejects(run);assert.equal(calls,1)}
+ }
+ assert.equal(discoveryTransient(new Response(null,{status:503,headers:{'Retry-After':'10'}})),null);
+});
+
+test('0.8.6 metadata retries honor deadline, cancellation, budget and explicit Retry-After',async()=>{
+ const {retryDiscoveryRead}=require('./resolver');
+ for(const [eligible,deadline,signal,budget,retryAfter] of [[false,2000,null,true,false],[true,100,null,true,false],[true,2000,AbortSignal.abort(),true,false],[true,2000,null,false,false],[true,2000,null,true,true]]){
+   let count=0;const r=await retryDiscoveryRead(async()=>{count++;return new Response(null,{status:503,headers:retryAfter?{'Retry-After':'10'}:{}})},{eligible,deadline:Date.now()+deadline,signal,takeRetry:()=>budget,delay:async()=>{}});
+   assert.equal(r.status,503);assert.equal(count,1);
+ }
+});
+
+test('0.8.6 direct anime preflight uses a separate HEAD timeout and recovers from a transient failure, never from denial',async()=>{
+ const {probeTimeout}=require('./resolver');assert.equal(probeTimeout({tyDirectMetadata:true}),3500);assert.equal(probeTimeout({tySubtitleProbe:true}),2200);
+ const row={url:'https://fixture.example/video.mp4',quality:'720p',audioLanguages:['original'],_provider:'fixture/example'};
+ for(const [failure,ok,attempts,status] of [[503,true,2,'METADATA_OK'],['EAI_AGAIN',true,2,'METADATA_OK'],[403,false,1,'ACCESS_DENIED'],[429,false,1,'THROTTLED'],[405,false,1,'HEAD_UNSUPPORTED'],[404,false,1,'NOT_FOUND'],['ENOTFOUND',false,1,'NETWORK_UNVERIFIED']]){
+   let calls=0;
+   const c=iso(async(url,opts)=>{
+     assert.equal(url,row.url);assert.equal(opts.method,'HEAD');assert.equal(opts.tyDirectMetadata,true);assert(!opts.tySubtitleProbe);
+     if(++calls===1){if(typeof failure==='string'){const e=Error('fixture');e.code=failure;throw e}return new Response(null,{status:failure})}
+     return new Response(null,{status:200,headers:{'content-type':'video/mp4','content-length':'100'}});
+   });
+   Object.assign(c,{setTimeout,clearTimeout,TY_ANIME:true,TY_ORIGINAL_LANG:'ja',TY_VERIFY_CHILD:true,TY_HARD_DEADLINE:true,TY_DIRECT_DEADLINE:Date.now()+2000});
+   c.tyAnimeStartChecks(row);const item=c.TY_ANIME_DIRECT.get(c.tySubtitleKey(row));await item.job;
+   const r=await c.tyMerge([row],Date.now()+600);
+   assert.equal(r.length,Number(ok),String(failure));assert.equal(calls,attempts);
+   const audit=c.tyDirectAudit()[0];assert.equal(audit.status,status);assert.equal(audit.attempts,attempts);assert(!JSON.stringify(audit).includes('https://'));
+ }
+});
+
+test('0.8.6 direct verification does not retry after deadline or accept non-video metadata',async()=>{
+ const row={url:'https://fixture.example/video.mp4',_provider:'fixture/one'};
+ let calls=0;const c=iso(async()=>{calls++;return new Response(null,{status:503})});
+ c.TY_DIRECT_DEADLINE=Date.now()+100;assert.equal(await c.tyVerifyDirect(row),false);assert.equal(calls,1);
+ const bad=iso(async()=>new Response(null,{status:200,headers:{'content-type':'text/html'}}));
+ assert.equal(await bad.tyVerifyDirect(row),false);assert.equal(bad.tyDirectAudit()[0].status,'FORMAT_UNSUPPORTED');
+});
+
+test('0.8.6 provider diagnostics distinguish absent output from unsupported contracts and restricted optional modules without exposing messages',async()=>{
+ const c=iso();const p={id:'fixture',source:'fixture',types:['tv']};
+ c.TY_PACKED.fixture=function(module,exports,global,global2,window,req){module.exports.getStreams=async()=>{try{req('fs')}catch{};return {unexpected:true}}};
+ let info={};assert.equal((await c.tyRun(p,['99','tv',1,1],()=>true,null,info)).length,0);
+ assert.equal(info.unavailableModules.fs,1);assert.equal(info.stage,'COMPLETE');assert.equal(info.outputShape,'UNSUPPORTED');assert.equal(c.tyProviderStatus({...info,outcome:'empty'}),'FORMAT_UNSUPPORTED');
+ c.TY_PACKED.fixture=function(module){module.exports.getStreams=async()=>[]};
+ info={};await c.tyRun(p,['99','tv',1,1],()=>true,null,info);assert.equal(c.tyProviderStatus({...info,outcome:'empty'}),'NO_RESULT');
+ c.TY_PACKED.fixture=function(module){module.exports.getStreams=async()=>{throw Error('private diagnostic text')}};
+ info={};await assert.rejects(c.tyRun(p,['99','tv',1,1],()=>true,null,info));assert.equal(info.stage,'EXECUTE');assert(!JSON.stringify(info).includes('private diagnostic text'));
+});
+
+test('0.8.6 late anime classification interleaves eligible source groups without extra lanes, duplicate starts or denied providers',async()=>{
+ const c=iso();Object.assign(c,{setTimeout,clearTimeout,TY_HARD_DEADLINE:true,TY_ADAPTIVE:true,TY_PROVIDER_LANES:4,TY_PROVIDER_EXTRA:0,TY_PROVIDER_EXPAND_MS:600,TY_SCAN_MS:500,TY_FAST_SCAN_MS:0,TY_FAST_TOTAL_MS:700});
+ c.TY_LIST=[...['law','kaido','ace','loki','bogard','perona','bonclay','teach','shiki','kalgara','shanks','mihawk'].map(id=>({id,source:'izlelan',types:['tv']})),...['anthology_asyaanimeleri','anthology_seicode','anthology_diziwatch','anthology_animeprax'].map(id=>({id,source:'anthology',types:['tv'],group:'ANTHOLOGY_ANIME',anime:true}))];
+ const started=[];let fired=false;
+ c.tyRun=async p=>{started.push(p.id);if(!fired){fired=true;setTimeout(()=>{c.TY_ANIME=true;c.TY_ON_ANIME?.()},5)}await new Promise(r=>setTimeout(r,20));return []};
+ await c.tyAll(['99','tv',1,1]);
+ assert.deepEqual(started.slice(0,2),['law','kaido']);assert(started.slice(4,8).some(x=>x.startsWith('anthology_')));assert(started.slice(4,8).some(x=>!x.startsWith('anthology_')));assert(!started.includes('anthology_animeprax'));assert.equal(new Set(started).size,started.length);assert(c.TY_STATS.maxConcurrent<=4);
+});
+
+test('0.8.6 transport rejects misuse of direct metadata probe before any network access',async()=>{
+ const {safeFetch}=require('./resolver');
+ await assert.rejects(safeFetch('https://fixture.example/video.mp4',{method:'GET',tyDirectMetadata:true}),/probe conflict/);
+ await assert.rejects(safeFetch('https://fixture.example/video.mp4',{method:'HEAD',tyDirectMetadata:true,tySubtitleProbe:true}),/probe conflict/);
+});
+test('0.8.6 standard Headers objects preserve comparison and permitted delivery metadata without widening the delivery allowlist',()=>{
+ const c=iso();c.Headers=Headers;
+ const one={url:'https://fixture.example/a.mp4',headers:new Headers({'Accept':'video/mp4','Referer':'https://fixture.example/one'})};
+ const two={url:one.url,headers:new Headers({'Accept':'video/mp4','Referer':'https://fixture.example/two'})};
+ assert.notEqual(c.tyHeaderKey(one),c.tyHeaderKey(two));assert.equal(c.tyHeaders(one).accept,'video/mp4');
+ const {normalize,discoveryTransient}=require('./resolver');
+ const normalized=normalize({...one,headers:new Headers({...Object.fromEntries(one.headers),Cookie:'fixture-secret',Authorization:'Bearer fixture-secret'})});
+ assert.equal(normalized.headers.accept,'video/mp4');assert(!('cookie' in normalized.headers));assert(!('authorization' in normalized.headers));
+ assert.equal(discoveryTransient(null,Object.assign(Error('synthetic abort'),{name:'AbortError',cause:{name:'TimeoutError'}})),'TIMEOUT');
+ assert.equal(discoveryTransient(null,Object.assign(Error('synthetic cancellation'),{name:'AbortError',cause:{name:'AbortError'}})),null);
 });

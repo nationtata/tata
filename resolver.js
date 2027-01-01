@@ -18,6 +18,7 @@ function web(s){
 const agent=new https.Agent({keepAlive:true,maxSockets:8,maxTotalSockets:64,maxFreeSockets:12,timeout:12000});
 const playlistAgent=new https.Agent({keepAlive:true,maxSockets:6,maxTotalSockets:32,maxFreeSockets:8,timeout:10000});
 const preflightAgent=new https.Agent({keepAlive:true,maxSockets:4,maxTotalSockets:16,maxFreeSockets:6,timeout:10000});
+const directAgent=new https.Agent({keepAlive:true,maxSockets:2,maxTotalSockets:8,maxFreeSockets:4,timeout:10000});
 const dnsMemo=new Map();
 async function publicIP(host){
  const hit=dnsMemo.get(host);
@@ -39,14 +40,15 @@ function abortable(p,signal){
    p.then(resolve,reject).finally(()=>signal.removeEventListener('abort',stop));
  });
 }
+function probeTimeout(options={}){return options.tyDirectMetadata?3500:options.tySegmentMetadata?1000:options.tyMediaProbe?2400:options.tySubtitleProbe?2200:options.tyPlaylist?6500:10000}
 async function safeFetch(url,options={},redirects=0,overallSignal){
  const u=web(String(url));
  const method=String(options.method||'GET').toUpperCase();
  const subtitleGet=options.tySubtitleProbe===true&&method==='GET';
- if(subtitleGet&&options.tyMediaProbe)throw Error('probe conflict');
+ if(subtitleGet&&options.tyMediaProbe||options.tyDirectMetadata&&(method!=='HEAD'||options.tyMediaProbe||options.tySubtitleProbe||options.tySegmentMetadata||options.tyPlaylist))throw Error('probe conflict');
  if(!['GET','HEAD','POST'].includes(method))throw Error('method');
  if(method!=='HEAD'&&!options.tyMediaProbe&&/\.(?:mp4|mkv|webm|mov|m4v|mp3|aac|m4a|wav|flac|ts|m4s|ac3|eac3)(?:$|[?#])/i.test(u.href))throw Error('media body unsupported');
- const signal=overallSignal||AbortSignal.timeout(options.tySegmentMetadata?1000:options.tyMediaProbe?2400:options.tySubtitleProbe?2200:options.tyPlaylist?6500:10000);
+ const signal=overallSignal||AbortSignal.timeout(probeTimeout(options));
  const headers={};
  for(const [k,v] of new Headers(options.headers||{})){
    if(!/^(host|connection|proxy-.*|x-forwarded-.*|forwarded|transfer-encoding|content-length|upgrade|authorization|accept-encoding)$/i.test(k))headers[k]=v;
@@ -59,7 +61,7 @@ async function safeFetch(url,options={},redirects=0,overallSignal){
  const body=options.body==null?null:Buffer.from(typeof options.body==='string'?options.body:String(options.body));
  if(body&&body.length>262144)throw Error('request too large');
  return new Promise((resolve,reject)=>{
-   const req=https.request(u,{method,headers,agent:options.tySegmentMetadata||options.tyMediaProbe?preflightAgent:options.tyPlaylist?playlistAgent:agent,signal,family:4,
+   const req=https.request(u,{method,headers,agent:options.tyDirectMetadata?directAgent:options.tySegmentMetadata||options.tyMediaProbe?preflightAgent:options.tyPlaylist?playlistAgent:agent,signal,family:4,
      lookup:(host,opts,cb)=>opts.all?cb(null,[{address:ip,family:4}]):cb(null,ip,4)},res=>{
      const status=res.statusCode;
      if(status>=300&&status<400&&res.headers.location){
@@ -140,6 +142,34 @@ async function safeFetch(url,options={},redirects=0,overallSignal){
    req.on('error',reject);req.end(body);
  });
 }
+
+function isDiscoveryRead(url,opts={}){
+ if(!opts?.tyProviderId||String(opts.method||'GET').toUpperCase()!=='GET'||opts.body!=null||opts.tyPlaylist||opts.tyMediaProbe||opts.tySubtitleProbe||opts.tySegmentMetadata||opts.tyDirectMetadata)return false;
+ try{
+   const u=web(String(url));
+   if(/\.(?:m3u8|mp4|mkv|webm|mov|m4v|mp3|aac|m4a|wav|flac|ts|m4s|ac3|eac3)(?:$|[?#])/i.test(u.href))return false;
+   if([...u.searchParams.keys()].some(k=>/^(?:t|s|e|key|api[_-]?key|token|access[_-]?token|auth|signature|sig|policy|expire[s]?|exp|x-amz-.*)$/i.test(k)))return false;
+   return ![...new Headers(opts.headers||{}).keys()].some(k=>/cookie|authorization|token|key|range/i.test(k));
+ }catch{return false}
+}
+function discoveryTransient(response,error){
+ if(error)return ['EAI_AGAIN','ECONNRESET','ECONNREFUSED','ETIMEDOUT'].includes(error.code)?error.code:(error.name==='TimeoutError'||error.cause?.name==='TimeoutError')?'TIMEOUT':null;
+ if(!response||response.headers?.get('retry-after'))return null;
+ return [500,502,503,504].includes(response.status)?'HTTP_'+response.status:null;
+}
+async function retryDiscoveryRead(read,{eligible,deadline,signal,takeRetry,onRetry=()=>{},delay=()=>new Promise(r=>setTimeout(r,60))}){
+ let response,error;
+ try{response=await read()}catch(e){error=e}
+ const reason=eligible?discoveryTransient(response,error):null;
+ if(!reason||signal?.aborted||Date.now()+450>=deadline||!takeRetry()){
+   if(error)throw error;return response;
+ }
+ await delay();
+ if(signal?.aborted||Date.now()+350>=deadline){if(error)throw error;return response}
+ onRetry(reason);
+ // A bounded second GET only; no repeated retry, no access-control workaround.
+ return read(AbortSignal.timeout(Math.max(1,Math.min(1400,deadline-Date.now()))));
+}
 function parseRoute(path){
  const live=/^\/api\/3\/channel\/([a-z0-9_.-]{1,110})\.json$/i.exec(path);
  if(live && /^[a-z0-9]/i.test(live[1]))return ['tv:'+live[1],'channel',null,null];
@@ -156,7 +186,7 @@ async function mapId(id,type,get=safeFetch){
 }
 function cleanHeaders(h){
  const result={};
- for(const [k,v] of Object.entries(h||{})){
+ for(const [k,v] of (h instanceof Headers?h.entries():Object.entries(h||{}))){
    if(/^(referer|origin|user-agent|accept|accept-language|range)$/i.test(k)&&typeof v==='string'&&v.length<4096&&!/[\r\n]/.test(v))result[k]=v;
  }
  return result;
@@ -280,7 +310,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  const start=Date.now(),script=prepareWorker();
  // Shared DNS/TLS pools are warm, but each lookup owns a new sandbox, memo,
  // deadline and abort controller. No provider or media result leaks across jobs.
- const get=(url,opts={})=>{
+ const get=(url,opts={},retrySignal)=>{
    const requested=String(url),config=requested===anthologyConfigMain;
    const target=config?anthologyConfigPinned:requested;
    if(config&&(!opts.method||String(opts.method).toUpperCase()==='GET')){
@@ -290,7 +320,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
        Object.defineProperty(cached,'url',{value:target});return Promise.resolve(cached);
      }
    }
-   return safeFetch(target,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(opts.tySegmentMetadata?1000:opts.tyMediaProbe?2400:opts.tySubtitleProbe?2200:opts.tyPlaylist?6500:10000)])).then(async response=>{
+   return safeFetch(target,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(probeTimeout(opts)),...(retrySignal?[retrySignal]:[])])).then(async response=>{
      if(config&&response.ok){
        const body=await response.text();
        if(body.length<512000){
@@ -311,7 +341,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  let memoBytes=0;
  const registry=require('./registry.json');
  const moduleURLs=new Set(registry.map(x=>x.url));
- const networkStats=new Map();
+ const networkStats=new Map();let discoveryRetries=0;const discoveryRetryReasons={},retriedDiscoveryKeys=new Set();
  async function network(url,opts){
    const provider=typeof opts?.tyProviderId==='string'?opts.tyProviderId:null;
    if(!provider)return networkInner(url,opts);
@@ -337,6 +367,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    }
  }
  async function networkInner(url,opts){
+   opts=opts||{};
    if(jobSignal.aborted)throw Error('deadline');
    if(--budget<0)throw Error('limit');
    if(url==='https://local.example/v1/mix'){
@@ -346,10 +377,17 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    if(moduleURLs.has(url))throw Error('not bundled');
    const signal=opts?.tyProviderSignal;
    if(signal?.aborted)throw Error('deadline');
-   if(opts?.tySubtitleProbe||opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return abortable(get(url,opts),signal);
-   const key=JSON.stringify([url,[...new Headers(opts?.headers||{}).entries()],!!opts?.tyPlaylist,opts?.redirect||'follow']);
+   if(opts?.tySubtitleProbe||opts?.tySegmentMetadata||opts?.tyDirectMetadata||opts?.body||opts?.method&&opts.method.toUpperCase()!=='GET')return abortable(get(url,opts),signal);
+   const key=JSON.stringify([url,[...new Headers(opts?.headers||{}).entries()],!!opts?.tyPlaylist,!!opts?.tyMediaProbe,opts?.redirect||'follow']);
    if(!memo.has(key)){
-     memo.set(key,get(url,opts).then(async r=>{
+     const canRetry=args[1]!=='channel'&&isDiscoveryRead(url,opts);
+     const read=retrySignal=>get(url,opts,retrySignal);
+     const retryDeadline=hardDeadline?hardDeadline-2000:start+6200;
+     memo.set(key,retryDiscoveryRead(read,{eligible:canRetry,deadline:retryDeadline,signal:jobSignal,
+       takeRetry:()=>{if(discoveryRetries>=6||retriedDiscoveryKeys.has(key)||signal?.aborted||budget<=0)return false;retriedDiscoveryKeys.add(key);discoveryRetries++;budget--;return true},
+       onRetry:reason=>{discoveryRetryReasons[reason]=(discoveryRetryReasons[reason]||0)+1;
+         const diag=networkStats.get(opts?.tyProviderId);if(diag){diag.retries=(diag.retries||0)+1;diag.retryReasons??={};diag.retryReasons[reason]=(diag.retryReasons[reason]||0)+1;}}
+     }).then(async r=>{
        const b=Buffer.from(await r.arrayBuffer());
        if(b.length>300000||memoBytes+b.length>5000000)memo.delete(key);
        else memoBytes+=b.length;
@@ -377,7 +415,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  const ctx=vm.createContext({module:{exports:{}},require:k=>{
     if(['cheerio','react-native-cheerio','cheerio-without-node-native'].includes(k))return require('cheerio');
     throw Error('Unavailable module');
- },fetch:network,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout:schedule,clearTimeout:unschedule,console:{log(){},warn(){},error(){}}},
+ },fetch:network,Headers,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,AbortController,AbortSignal,setTimeout:schedule,clearTimeout:unschedule,console:{log(){},warn(){},error(){}}},
  {codeGeneration:{strings:false,wasm:false}});
  function loadAnthology(){
    if(process.env.TY_ANTHOLOGY_ANIME==='false'||anthologyLoaded||!compiledAnthologySource)return;
@@ -392,7 +430,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    const remaining=hardDeadline-Date.now();
    if(remaining<400)return {stream:null,mix:null,stats:{phase:'metadata-deadline'}};
    ctx.TY_HARD_DEADLINE=true;ctx.TY_ADAPTIVE=true;ctx.TY_PROVIDER_LANES=10;ctx.TY_PROVIDER_EXTRA=4;ctx.TY_PROVIDER_EXPAND_MS=1000;
-   ctx.TY_FAST_TOTAL_MS=remaining;ctx.TY_AUDIO_STABILITY=true;ctx.TY_AUDIO_DEADLINE=hardDeadline-650;ctx.TY_VERIFIED_DUB_HISTORY=[...new Set([...(state.sharedHistory?.providers||[]),...rememberedDubProviders(args[1],id)])].slice(0,8);
+   ctx.TY_FAST_TOTAL_MS=remaining;ctx.TY_DIRECT_DEADLINE=hardDeadline-350;ctx.TY_AUDIO_STABILITY=true;ctx.TY_AUDIO_DEADLINE=hardDeadline-650;ctx.TY_VERIFIED_DUB_HISTORY=[...new Set([...(state.sharedHistory?.providers||[]),...rememberedDubProviders(args[1],id)])].slice(0,8);
    ctx.TY_FAST_SCAN_MS=Math.max(1,Math.min(7100,remaining-1800));
    ctx.TY_SCAN_MS=ctx.TY_FAST_SCAN_MS;
    ctx.TY_READY_ONLY=true;
@@ -441,6 +479,8 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  if(stats){
    const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
    stats.calls=1200-budget;stats.metadataMs=metadataMs;stats.vmMs=vmMs;
+   stats.discoveryRetry={reserved:discoveryRetries,reasons:discoveryRetryReasons};stats.directPreflight=ctx.tyDirectAudit?.()||[];
+   stats.discoveryRuntime={mode:'render-vm',anthologyConfigRevision:'239c30acaf3f',headersAPI:true,unavailableModuleProviders:(stats.providers||[]).filter(p=>Object.keys(p.unavailableModules||{}).length).length};
    stats.originalLanguage=originalLanguage||null;stats.titleMetadataCacheHit=!!rememberedMetadata;stats.playbackPreflight=ctx.tyPlaybackAudit?.()||[];stats.animeExtension=ctx.TY_ANIME_EXTENSION_AUDIT||[];
    stats.playableManifests=ctx.TY_PROBE_OK?.size||checked.size;stats.audioGraceMs=ctx.TY_AUDIO_GRACE_MS||0;stats.audioValidation=ctx.tyAudioAudit?.()||[];stats.audioRenditionAudit=ctx.tyAudioAudit?.(true)||[];
    stats.native=ctx.TY_BASE_COUNTS;
@@ -518,7 +558,7 @@ if(require.main===module){
 const workers=new Set();let keepWarm=false;
 function workerStatus(){return {total:workers.size,ready:[...workers].filter(w=>w.ready).length,idle:[...workers].filter(w=>w.ready&&!w.task).length,busy:[...workers].filter(w=>w.task).length}}
 function spawnWorker(){
- const proc=fork(__filename,[],{env:{NODE_ENV:'production'},silent:true,execArgv:['--max-old-space-size=128','--disable-proto=throw']});
+ const proc=fork(__filename,[],{env:{NODE_ENV:'production',...(process.env.TY_ANTHOLOGY_ANIME==='false'?{TY_ANTHOLOGY_ANIME:'false'}:{})},silent:true,execArgv:['--max-old-space-size=128','--disable-proto=throw']});
  proc.stdout.resume();proc.stderr.resume();
  const w={proc,ready:false,task:null,jobs:0,dead:false,initMs:0};workers.add(w);
  let readyResolve,readyReject;
@@ -597,7 +637,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.8.5','izlelan-1.14.678','anthology-1.8.45','audio-profile-v9',...args]),now=Date.now();
+  const key=JSON.stringify(['0.8.6','izlelan-1.14.678','anthology-1.8.45','discovery-profile-v10',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
@@ -628,6 +668,6 @@ function createLookup(run=runChild){
  lookup.begin=begin;
  return lookup;
 }
-module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus,verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata,rememberedDubProviders,rememberDubProviders,createDubHistoryStore};
+module.exports={web,probeTimeout,isDiscoveryRead,discoveryTransient,retryDiscoveryRead,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus,verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata,rememberedDubProviders,rememberDubProviders,createDubHistoryStore};
 
 

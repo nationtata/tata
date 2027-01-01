@@ -1,4 +1,4 @@
-// Tek Yayın 0.8.5 • Nuvio Full. One request, one final movie/TV result.
+// Tek Yayın 0.8.6 • Nuvio Full. One request, one final movie/TV result.
 var TY_API = '__ORIGIN__/api/10/';
 async function getStreams(id,type,season,episode) {
   var anime=false;
@@ -105,7 +105,7 @@ async function readResult(route,anime){
     }
     var final=data&&!data.pending&&data.streams&&data.streams[0];
     return final&&typeof final.url==='string'&&/^https:\/\//i.test(final.url)?[final]:[];
-  }catch(e){console.log('Tek Yayin 0.8.5 network error');return []}
+  }catch(e){console.log('Tek Yayin 0.8.6 network error');return []}
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};
 if(typeof globalThis!=='undefined')globalThis.getStreams=getStreams;

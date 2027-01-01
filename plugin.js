@@ -30,7 +30,7 @@ function tyAbs(base,p){
  var parts=[];path.split('/').forEach(function(x){if(x==='..')parts.pop();else if(x!=='.')parts.push(x)});
  return m[1]+'//'+m[2]+parts.join('/');
 }
-function tyHeaders(s){return s.headers||(s.behaviorHints&&s.behaviorHints.proxyHeaders&&s.behaviorHints.proxyHeaders.request)||{}}
+function tyHeaders(s){var h=s.headers||(s.behaviorHints&&s.behaviorHints.proxyHeaders&&s.behaviorHints.proxyHeaders.request)||{};return typeof Headers==='function'&&h instanceof Headers?Object.fromEntries(h.entries()):h}
 function tyHls(s){return /\.m3u8(?:$|[?#])/i.test(s.url)||s.isHls===true||/^(hls|m3u8)$/i.test(s.type||s.format||'')}
 function tyHeight(s){
  var m=String([s.quality,s.title,s.url].join(' ')).match(/(?:^|\D)(2160|1440|1080|720|576|540|480|360|240)(?:p|\D|$)/i);
@@ -44,7 +44,7 @@ async function tyText(url,headers,playlist){
  if(!r.ok)throw Error('HTTP '+r.status);
  return (await r.text()).replace(/\r\n/g,'\n').trim();
 }
-function tyLoad(p,src,network){
+function tyLoad(p,src,network,info){
  var load=TY_PACKED[p.id];
  if(!load){
  var lib=TY_GLOBAL.CryptoJS;
@@ -57,7 +57,16 @@ function tyLoad(p,src,network){
  var mod={exports:{}};
  // Namespacing avoids plugins overwriting each other's exported functions.
 
- load.call(local,mod,mod.exports,local,local,local,typeof require==='function'?require:undefined,network||fetch);
+ // Record restricted-module requests even if the provider catches them. Do not
+ // expose host filesystem, process, network modules or arbitrary require targets.
+ var scopedRequire=typeof require==='function'?function(name){
+   try{return require(name)}catch(e){
+     if(info){var key=['fs','path','axios','crypto-js','cheerio','react-native-cheerio','cheerio-without-node-native'].includes(name)?name:'OTHER';
+       info.unavailableModules=info.unavailableModules||{};info.unavailableModules[key]=(info.unavailableModules[key]||0)+1;}
+     throw e;
+   }
+ }:undefined;
+ load.call(local,mod,mod.exports,local,local,local,scopedRequire,network||fetch);
  return mod.exports.getStreams||local.getStreams;
 }
 // The identity contract is the typed provider request. Explicit contradictory
@@ -79,6 +88,7 @@ function tyCandidateStatus(s,args){
 }
 function tyNormalizeCandidates(raw,p,args,info){
  var list=Array.isArray(raw)?raw:raw&&Array.isArray(raw.streams)?raw.streams:[];
+ info.outputShape=Array.isArray(raw)?'ARRAY':raw&&Array.isArray(raw.streams)?'STREAMS':raw==null?'EMPTY':'UNSUPPORTED';
  info.raw=list.length;info.rejected={};info.contractOnly=0;info.explicitId=0;
  return list.map(function(s){
    if(typeof s==='string')return {url:s};
@@ -101,20 +111,21 @@ function tyProviderStatus(info){
  if(n.timeout)return 'TIMEOUT';
  if(n.failed||n.throttled)return 'NETWORK_ERROR';
  if(info.outcome==='error')return 'EXECUTION_ERROR';
+ if(info.outputShape==='UNSUPPORTED')return 'FORMAT_UNSUPPORTED';
  return 'NO_RESULT';
 }
 async function tyRun(p,args,canRun,signal,info){
- info=info||{};var started=Date.now();
+ info=info||{};var started=Date.now();info.stage='LOAD';
  var src=TY_PACKED[p.id]?'':await tyText(p.url);
  function network(url,opts){
    if(!canRun())return Promise.reject(Error('time budget'));
    return fetch(url,Object.assign({},opts||{},{tyProviderId:p.id},signal?{tyProviderSignal:signal}:{}));
  }
- var fn=tyLoad(p,src,network);
+ info.stage='LOAD';var fn=tyLoad(p,src,network,info);
  info.loadMs=Date.now()-started;
  if(typeof fn!=='function')throw Error('provider export');
- started=Date.now();var list=await fn.apply(null,args);info.executionMs=Date.now()-started;
- started=Date.now();var result=tyNormalizeCandidates(list,p,args,info);info.filterMs=Date.now()-started;
+ info.stage='EXECUTE';started=Date.now();var list=await fn.apply(null,args);info.executionMs=Date.now()-started;
+ info.stage='NORMALIZE';started=Date.now();var result=tyNormalizeCandidates(list,p,args,info);info.filterMs=Date.now()-started;info.stage='COMPLETE';
  return result;
 }
 var TY_ANIME_PRIORITY=['law','kaido','bogard','anthology_asyaanimeleri','ace','loki','perona','bonclay','teach','shiki','kalgara','shanks','mihawk','hawkins'];
@@ -620,7 +631,7 @@ async function tySubtitleHead(a,requireCues=false){
    return detected?{status:'METADATA_OK',format:detected,method:'GET',headStatus,...(requireCues==='segment'?{hasCue:cue}:{})}:{status:'FORMAT_UNSUPPORTED',method:'GET',headStatus};
  }catch{return {status:'NETWORK_ERROR',method:probeMethod,...(headStatus!=null?{headStatus}:{})}}
 }
-function tyAnimeStartChecks(s){
+function tyAnimeStartChecks(s,until){
  if(TY_GLOBAL.TY_ANIME!==true||!TY_GLOBAL.TY_VERIFY_CHILD)return;
  for(var a of tyUnique(tySubtitles(s),tySubtitleKey)){
    if(tySubtitleHls(a))continue;
@@ -630,11 +641,7 @@ function tyAnimeStartChecks(s){
    item.job=tySubtitleHead(a,true).then(result=>Object.assign(item,result));
  }
  if(!tyHls(s)&&TY_ANIME_DIRECT.size<(tyIsLaw(s)?12:10)){
-   var key=tySubtitleKey(s);
-   if(!TY_ANIME_DIRECT.has(key)){
-     let item={status:'PENDING'};TY_ANIME_DIRECT.set(key,item);
-     item.job=tyVerifyDirect(s).then(ok=>item.status=ok?'METADATA_OK':'UNVERIFIED').catch(()=>item.status='UNVERIFIED');
-   }
+   tyStartDirectCheck(s,until);
  }
 }
 function tyAnimeExternalReady(s){
@@ -1134,14 +1141,54 @@ function tySubtitles(s){
  }
  return list;
 }
-async function tyVerifyDirect(s){
- try{
-  if(tyHls(s))return false;
-  var r=await fetch(s.url,{method:'HEAD',headers:tyHeaders(s),...(TY_GLOBAL.TY_ANIME===true?{tySubtitleProbe:true}:{})});
-  if(!r.ok)return false;
-  var type=(r.headers.get('content-type')||'').toLowerCase(),length=r.headers.get('content-length');
-  return (type.startsWith('video/')||type.startsWith('application/octet-stream')&&/\.(mp4|mkv|webm|mov|m4v)(?:[?#]|$)/i.test(s.url))&&(!length||Number(length)>0);
- }catch{return false}
+function tyStartDirectCheck(s,until){
+ var key=tySubtitleKey(s),previous=TY_ANIME_DIRECT.get(key);
+ if(previous)return previous;
+ var deadline=Math.min(Number(TY_GLOBAL.TY_DIRECT_DEADLINE)||Infinity,Number(until)||Infinity);
+ var item={provider:s._provider||null,status:'PENDING',attempts:0};
+ TY_ANIME_DIRECT.set(key,item);
+ var begun=Date.now();
+ item.job=(async()=>{
+  for(var attempt=0;attempt<2;attempt++){
+   if(Date.now()>=deadline){item.status='DEADLINE';break}
+   item.attempts++;var transient=false;delete item.httpStatus;delete item.failureReason;
+   try{
+    // Direct video metadata has its own bounded transport budget, not the
+    // subtitle-probe deadline. No GET fallback or changed request headers.
+    var r=await fetch(s.url,{method:'HEAD',headers:tyHeaders(s),tyDirectMetadata:true});
+    if(r.status)item.httpStatus=r.status;
+    if(r.ok){
+     var type=(r.headers.get('content-type')||'').toLowerCase(),length=r.headers.get('content-length');
+     var good=(type.startsWith('video/')||type.startsWith('application/octet-stream')&&/\.(mp4|mkv|webm|mov|m4v)(?:[?#]|$)/i.test(s.url))&&(!length||Number(length)>0);
+     item.status=good?'METADATA_OK':'FORMAT_UNSUPPORTED';break;
+    }
+    var code=r.status;
+    item.status=[401,403,451].includes(code)?'ACCESS_DENIED':[404,410].includes(code)?'NOT_FOUND':code===429?'THROTTLED':[405,501].includes(code)?'HEAD_UNSUPPORTED':code>=500?'UPSTREAM_ERROR':'HTTP_UNVERIFIED';
+    transient=[500,502,503,504].includes(code)&&!r.headers?.get?.('retry-after');
+   }catch(e){
+    var code=String(e?.code||'');
+    var timed=e?.name==='TimeoutError'||e?.cause?.name==='TimeoutError'||code==='ETIMEDOUT';
+    transient=/^(ECONNRESET|EAI_AGAIN|ECONNREFUSED)$/.test(code)||timed;
+    item.status='NETWORK_UNVERIFIED';
+    item.failureReason=code==='EAI_AGAIN'?'DNS_TEMPORARY':code==='ENOTFOUND'?'DNS_NOT_FOUND':timed?'TIMEOUT':/^(ECONNRESET|ECONNREFUSED)$/.test(code)?'CONNECTION':'OTHER';
+   }
+   // One identical HEAD for recognized transient failures, within the original
+   // lookup deadline. Explicit refusals and method errors are terminal.
+   if(!transient||attempt||Date.now()+450>=deadline)break;
+   item.status='PENDING';
+   if(typeof setTimeout==='function')await new Promise(r=>setTimeout(r,60));
+  }
+  item.ms=Date.now()-begun;
+  return item.status==='METADATA_OK';
+ })();
+ return item;
+}
+async function tyVerifyDirect(s,until){
+ if(tyHls(s))return false;
+ return tyStartDirectCheck(s,until).job;
+}
+function tyDirectAudit(){
+ return Array.from(TY_ANIME_DIRECT.values(),a=>({provider:a.provider,status:a.status,attempts:a.attempts,retries:Math.max(0,(a.attempts||0)-1),...(a.httpStatus?{httpStatus:a.httpStatus}:{}),...(a.failureReason?{failureReason:a.failureReason}:{}),...(a.ms!=null?{ms:a.ms}:{})}));
 }
 function tySelectedParts(best,payload,rows,subs){
  var sources=TY_GLOBAL.TY_VERIFIED_GROUPS||[],out={video:[],audio:[],embeddedSubtitles:[],externalSubtitles:[]};
@@ -1160,7 +1207,7 @@ function tySelectedParts(best,payload,rows,subs){
 async function tyMerge(rows,until){
  if(!rows.length)return [];
  await tyAudioGrace(rows,until);
- if(TY_GLOBAL.TY_ANIME===true){TY_GLOBAL.TY_ANIME_ROWS=rows.slice();rows.forEach(tyAnimeStartChecks);await tyAnimeSubtitleGrace(rows,until)}
+ if(TY_GLOBAL.TY_ANIME===true){TY_GLOBAL.TY_ANIME_ROWS=rows.slice();rows.forEach(s=>tyAnimeStartChecks(s,until));await tyAnimeSubtitleGrace(rows,until)}
  rows=rows.slice().sort((a,b)=>tyProviderRank(a)-tyProviderRank(b)||a.url.localeCompare(b.url));
  TY_GLOBAL.TY_VERIFIED_GROUPS=[];TY_GLOBAL.TY_ANIME_EXTENSION_AUDIT=[];TY_GLOBAL.TY_SELECTED_PARTS=null;TY_GLOBAL.TY_SUBTITLE_AUDIT=null;
  TY_GLOBAL.TY_VALID_HLS=[];TY_GLOBAL.TY_NATIVE_COUNTS=[];TY_GLOBAL.TY_HLS_PROBED=0;TY_GLOBAL.TY_INVENTORY=[];
@@ -1193,11 +1240,10 @@ async function tyMerge(rows,until){
    if(!direct.length&&!TY_GLOBAL.TY_CHECKPOINT){
      if(TY_GLOBAL.TY_ANIME===true){
        direct=await tyPool(list.filter(s=>!tyHls(s)&&TY_ANIME_DIRECT.get(tySubtitleKey(s))?.status==='PENDING'),4,Math.min(until,Date.now()+2200),async s=>{await TY_ANIME_DIRECT.get(tySubtitleKey(s))?.job;return TY_ANIME_DIRECT.get(tySubtitleKey(s))?.status==='METADATA_OK'?s:null});
-     }else direct=await tyPool(list.filter(s=>!tyHls(s)).slice(0,8),4,Math.min(until,Date.now()+3500),async s=>await tyVerifyDirect(s)?s:null);
+     }else direct=await tyPool(list.filter(s=>!tyHls(s)).slice(0,8),4,Math.min(until,Date.now()+3500),async s=>await tyVerifyDirect(s,until)?s:null);
    }
    if(!direct.length)return [];
    best=direct.sort(tyCompare)[0];
-   if(TY_GLOBAL.TY_ANIME===true)for(var d of direct)TY_ANIME_DIRECT.set(tySubtitleKey(d),{status:'METADATA_OK'});
  }
  if(TY_GLOBAL.TY_ANIME===true&&TY_GLOBAL.TY_VERIFY_CHILD){
    // Native direct video (including declared hard subtitles) competes with
@@ -1443,7 +1489,12 @@ async function tyAll(args){
  function refreshAnimeOrder(){
    if(TY_GLOBAL.TY_ANIME!==true||animeOrdered)return;
    var lateAnime=tyOrder(args[1]).filter(p=>p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&!items.includes(p));
-   items.splice(pos,items.length-pos,...tyPrioritizeAnime(lateAnime.concat(items.slice(pos))));
+   var remaining=tyPrioritizeAnime(lateAnime.concat(items.slice(pos)));
+   var iz=remaining.filter(p=>p.source!=='anthology'),anth=remaining.filter(p=>p.source==='anthology'),ordered=[];
+   // Late discovery uses the same lane budget, but don't leave the entire
+   // eligible anime group behind the normal queue. Preserve in-source order.
+   while(iz.length||anth.length){ordered.push(...iz.splice(0,2),...anth.splice(0,1))}
+   items.splice(pos,items.length-pos,...ordered);
    TY_GLOBAL.TY_BASE_ORDER=items.slice();animeOrdered=true;
    stats.animeDetectedMs=Date.now()-start;
    // A non-anime checkpoint is not a valid fallback after classification.
