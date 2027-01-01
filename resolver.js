@@ -192,7 +192,18 @@ function activeProviders(list,type,anime=false){
  return list.filter(p=>p.source==='izlelan'&&p.types.includes(type)||anthologyAnimeEnabled&&anime===true&&p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&p.anime===true&&!animeAccessDenied.has(p.id)&&p.types.includes(type));
 }
 let compiledEngine,compiledAnthologySource,compiledAnthology,composeMix;
-const providerHistory=new Map();
+const providerHistory=new Map(),verifiedDubHistory=new Map();
+function rememberedDubProviders(type,id,now=Date.now()){
+ const rec=verifiedDubHistory.get(JSON.stringify([type,id]));
+ return rec&&rec.until>now?rec.providers.slice():[];
+}
+function rememberDubProviders(type,id,inventory,now=Date.now()){
+ const key=JSON.stringify([type,id]),old=rememberedDubProviders(type,id,now);
+ const fresh=[...new Set(inventory.filter(x=>x.audio?.includes('tr')&&x.provider).map(x=>x.provider.split('/').at(-1)))].sort();
+ if(!fresh.length)return;
+ if(verifiedDubHistory.size>=128&&!verifiedDubHistory.has(key))verifiedDubHistory.delete(verifiedDubHistory.keys().next().value);
+ verifiedDubHistory.set(key,{providers:[...new Set(fresh.concat(old))].slice(0,8),until:now+3600000});
+}
 // Only verified title metadata, not stream URLs or credentials, survives a job.
 // Movie and TV IDs have separate namespaces; episodes reuse their parent metadata.
 const titleMetadataCache=new Map();
@@ -349,7 +360,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    const remaining=hardDeadline-Date.now();
    if(remaining<400)return {stream:null,mix:null,stats:{phase:'metadata-deadline'}};
    ctx.TY_HARD_DEADLINE=true;ctx.TY_ADAPTIVE=true;ctx.TY_PROVIDER_LANES=10;ctx.TY_PROVIDER_EXTRA=4;ctx.TY_PROVIDER_EXPAND_MS=1000;
-   ctx.TY_FAST_TOTAL_MS=remaining;
+   ctx.TY_FAST_TOTAL_MS=remaining;ctx.TY_AUDIO_STABILITY=true;ctx.TY_AUDIO_DEADLINE=hardDeadline-650;ctx.TY_VERIFIED_DUB_HISTORY=rememberedDubProviders(args[1],id);
    ctx.TY_FAST_SCAN_MS=Math.max(1,Math.min(7100,remaining-1800));
    ctx.TY_SCAN_MS=ctx.TY_FAST_SCAN_MS;
    ctx.TY_READY_ONLY=true;
@@ -365,9 +376,9 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.TY_ANIME===true?ctx.tyProviderRank(a)-ctx.tyProviderRank(b)||ctx.tyCompare(a,b):ctx.tyCompare(a,b));
    for(const candidate of options){
      const cap=hardDeadline?16:8;
-     const priority=ctx.TY_ANIME===true&&ctx.tyProviderRank(candidate)<4;
+     const priority=ctx.TY_ANIME===true&&ctx.tyProviderRank(candidate)<4||ctx.TY_ANIME!==true&&ctx.tyAudioLanguages(candidate).includes('tr');
      if(running.size>=cap)break;
-     if(hardDeadline&&(ctx.TY_ANIME===true||!originalLanguage)&&!priority&&running.size>=cap-2)continue;
+     if(hardDeadline&&(ctx.TY_ANIME===true||!originalLanguage||options.some(s=>ctx.tyAudioLanguages(s).includes('tr')&&!attempted.has(s.url+'|'+ctx.tyHeaderKey(s))))&&!priority&&running.size>=cap-2)continue;
      const k=candidate.url+'|'+ctx.tyHeaderKey(candidate);
      if(attempted.has(k))continue;
      attempted.add(k);running.add(k);
@@ -399,7 +410,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
    stats.calls=1200-budget;stats.metadataMs=metadataMs;stats.vmMs=vmMs;
    stats.originalLanguage=originalLanguage||null;stats.titleMetadataCacheHit=!!rememberedMetadata;stats.playbackPreflight=ctx.tyPlaybackAudit?.()||[];stats.animeExtension=ctx.TY_ANIME_EXTENSION_AUDIT||[];
-   stats.playableManifests=ctx.TY_PROBE_OK?.size||checked.size;
+   stats.playableManifests=ctx.TY_PROBE_OK?.size||checked.size;stats.audioGraceMs=ctx.TY_AUDIO_GRACE_MS||0;stats.audioValidation=ctx.tyAudioAudit?.()||[];
    stats.native=ctx.TY_BASE_COUNTS;
    stats.manifests=ctx.TY_HLS_PROBED;
    stats.inventory=ctx.TY_INVENTORY||[];
@@ -426,7 +437,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
      const original=originalLanguage;
      stats.originalAudioEvidence=!stream?'NOT_SELECTED':tracks.some(t=>!t.declaredOnly&&t.lang===original)?'PLAYLIST_TRACK_METADATA':tracks.some(t=>t.lang===original)||declared.some(l=>l===original||l==='original')?'PROVIDER_DECLARATION_ONLY':'UNVERIFIED';
    }
-   stats.dubDeclared=stats.declaredInventory.some(i=>i.declaredAudio.includes('tr'));
+   stats.dubDeclared=stats.declaredInventory.some(i=>i.declaredAudio.includes('tr'))||stats.audioValidation.some(i=>i.declared>0);
    stats.dubVerified=stats.inventory.some(i=>i.audio.includes('tr'));
    stats.dubSelected=usedCheckpoint?!!selected?.dub:!!selected?.languages?.includes('tr');
    stats.anthologyContribution={providerMatches:stats.sourceBreakdown?.anthology?.matched||0,declaredResults:stats.declaredInventory.filter(i=>String(i.provider||'').startsWith('anthology/')).length,verifiedGroups:stats.inventory.filter(i=>String(i.provider||'').startsWith('anthology/')).length,selectedBase:String(stats.selectedProvider||'').startsWith('anthology/')};
@@ -438,10 +449,10 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
        if(p.status==='PENDING'||p.status==='TIMEOUT')continue;
        const h=map.get(p.id)||{samples:0,successes:0,dubs:0,avgMs:0};
        h.samples++;h.successes+=Number(p.status==='SUCCESS');h.avgMs=h.avgMs?0.8*h.avgMs+0.2*p.ms:p.ms;
-       h.dubs+=Number(stats.declaredInventory.some(x=>x.provider?.endsWith('/'+p.id)&&x.declaredAudio.includes('tr')));
+       h.dubs+=Number(stats.inventory.some(x=>x.provider?.endsWith('/'+p.id)&&x.audio.includes('tr')));
        map.set(p.id,h);
      }
-     providerHistory.set(args[1],map);
+     providerHistory.set(args[1],map);rememberDubProviders(args[1],id,stats.inventory);
    }
  }
  return {stats,stream,mix:usedCheckpoint?checkpoint.mix:stream?.url.startsWith('https://local.example/')?mix:null};
@@ -515,6 +526,9 @@ function runChild(args,onProgress=()=>{}){
 function cacheTTL(value,now=Date.now()){
  const candidates=[value.stream?.url,...(value.mix?.videos||[]).map(a=>a.url),...(value.mix?.audio||[]).map(a=>a.url),...(value.mix?.subtitles||[]).map(a=>a.url),...(value.mix?.nativeGroups?.audio||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.mix?.nativeGroups?.subtitles||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.stream?.subtitles||[]).map(a=>a.url)].filter(Boolean);
  let ttl=600000;
+  // Don't pin a known incomplete result for minutes. A refresh may retry
+  // a transiently unavailable rendition; verified complete profiles keep normal expiry.
+  if(value.stats?.dubDeclared&&!value.stats?.dubSelected)ttl=0;
  for(const raw of candidates){
   try{
    const u=new URL(raw);
@@ -537,7 +551,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.8.3','izlelan-1.14.678','anthology-1.8.45','anime-profile-v7',...args]),now=Date.now();
+  const key=JSON.stringify(['0.8.4','izlelan-1.14.678','anthology-1.8.45','audio-profile-v8',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
@@ -568,6 +582,6 @@ function createLookup(run=runChild){
  lookup.begin=begin;
  return lookup;
 }
-module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus,verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata};
+module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus,verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata,rememberedDubProviders,rememberDubProviders};
 
 

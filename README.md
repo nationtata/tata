@@ -1,3 +1,12 @@
+# 0.8.4 — Turkish audio verification and stable quality profiles
+
+- Nuvio: `/v84/manifest.json`; the default manifest serves 0.8.4. The v83 manifest/client remain on the shared current backend. The 0.8.3 commit is the full rollback reference.
+- Pending Turkish audio checks retain their existing verification lane and publish stable, incrementally verified HLS inventory. Final delivery may wait up to 1,150 ms for in-flight Turkish audio and its associated probe, within the existing 9.5-second worker deadline. Checkpoints do not wait. A deadline or a genuine access/format failure may still lead to a fallback.
+- Separate audio segment metadata requires positive HEAD success. At most one identical HEAD retry is allowed for recognized transient transport errors or HTTP 500/502/503/504 within the deadline; no retry of access denial, rate limit, missing segments, unsupported methods or destination-policy failures. No new media-body retrieval or access-control bypass. Audit reports Turkish track pending/verified/rejected counts, retries, and wait time without source URLs.
+- Verified Turkish track metadata (not provider labels) updates bounded per-worker title/type history for one hour and promotes up to three previously verified providers for ordinary film and TV searches. No provider URLs, tokens or credentials are retained in history; current searches revalidate each track. Results with a known missing Turkish option are not cached as stable results; existing verified-result expiry and signed URL TTL rules remain.
+- The existing separable rendition extension is available to non-anime films/TV with verified original and Turkish tracks, explicit matching edition IDs, aligned timelines, matching request headers, positively checked video access and no encryption/variables or conflicting burned subtitles. A donor with unknown/muxed audio is ineligible. If no compatible 1080p/2160p exists, retain the verified anchor rather than invent an option. 
+- Tests use synthetic manifests and metadata, not live media playback. The real-device Beast Games regression, exact upstream network failure cause, and any delivery-time improvement require authorized field verification. Live TV, provider registry and unrelated catalogs are unchanged.
+
 # 0.8.3 — Stable shared rendition groups and subtitle labels
 
 - Nuvio installation: `/v83/manifest.json`; `/manifest.json` serves the current version. The 0.8.2 Git commit is the full rollback reference; older clients/manifests remain available with the shared current backend.
