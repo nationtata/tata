@@ -881,7 +881,8 @@ test('0.7.6 versioned clients and default manifest',async t=>{
  const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
  await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
- for(const route of ['/manifest.json','/v81/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.1');assert.equal(m.scrapers[0].filename,'providers/tekyayin-081.js');}
+ for(const route of ['/manifest.json','/v82/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.2');assert.equal(m.scrapers[0].filename,'providers/tekyayin-082.js');}
+ const v81=await(await fetch(u+'/v81/manifest.json')).json();assert.equal(v81.version,'0.8.1');assert((await(await fetch(u+'/v82/providers/tekyayin-082.js')).text()).includes('Tek Yayın 0.8.2'));
  const v80=await(await fetch(u+'/v80/manifest.json')).json();assert.equal(v80.version,'0.8.0');assert((await(await fetch(u+'/v81/providers/tekyayin-081.js')).text()).includes('Tek Yayın 0.8.1'));
  const v79=await(await fetch(u+'/v79/manifest.json')).json();assert.equal(v79.version,'0.7.9');assert((await(await fetch(u+'/v80/providers/tekyayin-080.js')).text()).includes('Tek Yayın 0.8.0'));
  const v78=await(await fetch(u+'/v78/manifest.json')).json();assert.equal(v78.version,'0.7.8');assert((await(await fetch(u+'/v78/providers/tekyayin-078.js')).text()).includes('Tek Yayın 0.7.8'));
@@ -1254,4 +1255,65 @@ test('0.8.1 unknown anime original language does not make a random English track
  assert.equal(c.tyLanguageRank({audioLanguage:'original'}),5);
  c.TY_ORIGINAL_LANG='ko';assert.equal(c.tyLanguageRank({audioLanguage:'en'}),0);
  assert.equal(c.tyLanguageRank({audioLanguage:'ko'}),5);
+});
+
+test('0.8.2 unsigned HLS access metadata rejects forbidden or missing video and non-media response, but preserves unknown HEAD support',async()=>{
+ const playlist='#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nfixture.ts\n#EXT-X-ENDLIST';
+ for(const [status,mime,expected,reason] of [[403,'',false,'ACCESS_DENIED'],[410,'',false,'SEGMENT_MISSING'],[200,'text/html',false,'NOT_MEDIA'],[200,'video/mp2t',true,'HEAD_OK'],[405,'',true,'HEAD_UNSUPPORTED']]){
+  const calls=[];const c=iso(async(url,opt)=>{
+    calls.push({method:opt.method||'GET',metadata:opt.tySegmentMetadata===true});
+    if(opt.method==='HEAD')return new Response(null,{status,headers:mime?{'content-type':mime}:{}});
+    return new Response(playlist);
+  });
+  c.TY_VERIFY_SEGMENTS=true;c.TY_VERIFY_CHILD=true;
+  const row={url:'https://fixture.example/video.m3u8',_provider:'izlelan/fixture'};
+  assert.equal(!!(await c.tyProbeHls(row)),expected);
+  assert.equal(calls.length,2);assert.equal(calls[1].method,'HEAD');assert.equal(calls[1].metadata,true);
+  assert.equal(c.tyPlaybackAudit()[0].statuses[reason],1);
+  assert(!JSON.stringify(c.tyPlaybackAudit()).includes('fixture.example'));
+ }
+});
+test('0.8.2 checks separate audio access without downloading media',async()=>{
+ const master='#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Original",LANGUAGE="ja",URI="audio.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1280x720,CODECS="avc1.640028,mp4a.40.2",AUDIO="a"\nvideo.m3u8';
+ const calls=[];const c=iso(async(url,opt)=>{
+  calls.push([url,opt.method||'GET']);
+  if(opt.method==='HEAD')return new Response(null,{status:url.endsWith('audio.ts')?403:200});
+  const body=url.endsWith('/master.m3u8')?master:'#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n'+(url.endsWith('/audio.m3u8')?'audio.ts':'video.ts')+'\n#EXT-X-ENDLIST';
+  return {ok:true,url,text:async()=>body};
+ });
+ Object.assign(c,{TY_VERIFY_SEGMENTS:true,TY_VERIFY_CHILD:true,TY_ORIGINAL_LANG:'ja'});
+ assert.equal(await c.tyProbeHls({url:'https://fixture.example/master.m3u8',_provider:'izlelan/fixture'}),null);
+ assert(calls.some(([url,method])=>url.endsWith('audio.ts')&&method==='HEAD'));
+ assert(!calls.some(([url,method])=>url.endsWith('.ts')&&method!=='HEAD'));
+ assert.equal(c.tyPlaybackAudit().find(a=>a.stage==='audio').statuses.ACCESS_DENIED,1);
+});
+test('0.8.2 verified title classification is keyed by type and ID and expires independently of episodes',()=>{
+ const {verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata}=require('./resolver');
+ const meta={id:998877,original_language:'ja',genres:[{id:16}]};
+ assert.deepEqual(verifiedTitleMetadata(meta,'998877'),{language:'ja',anime:true});
+ assert.equal(verifiedTitleMetadata(meta,'998878'),null);
+ assert.deepEqual(verifiedTitleMetadata({...meta,original_language:'en'},998877),{language:'en',anime:false});
+ assert.deepEqual(rememberTitleMetadata('tv',998877,meta,1000),{language:'ja',anime:true});
+ assert.equal(cachedTitleMetadata('movie',998877,1001),null);
+ assert.equal(cachedTitleMetadata('tv',998878,1001),null);
+ assert.deepEqual(cachedTitleMetadata('tv',998877,1001),{language:'ja',anime:true});
+ assert.equal(cachedTitleMetadata('tv',998877,3601000),null);
+});
+test('0.8.2 client uses explicit Japanese animation metadata for the same single HTTP request, not English animation',async()=>{
+ const calls=[];const c=vm.createContext({module:{exports:{}},fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({streams:[{url:'https://fixture.example/play.m3u8'}]})}},console});
+ vm.runInContext(code,c);
+ await c.module.exports.getStreams({tmdbId:'991',type:'tv',season:1,episode:2,genre_ids:[16],original_language:'ja'});
+ await c.module.exports.getStreams({tmdbId:'992',type:'tv',season:1,episode:2,genre_ids:[16],original_language:'en'});
+ assert.equal(calls.length,2);assert(calls[0].endsWith('/tv/991/1/2.json?anime=1'));assert(calls[1].endsWith('/tv/992/1/2.json'));
+});
+test('0.8.2 bounded final grace preserves the already-running Law video when its verified subtitle arrived first',async()=>{
+ const c=iso();Object.assign(c,{TY_ANIME:true,TY_VERIFY_CHILD:true,setTimeout,clearTimeout});
+ const law={url:'https://fixture.example/law.m3u8',_provider:'izlelan/law',subtitles:[{url:'https://fixture.example/fixture.vtt',lang:'tr'}]};
+ const sub=c.tySubtitles(law)[0],key=c.tySubtitleKey(law);
+ c.TY_ANIME_EXTERNAL.set(c.tySubtitleKey(sub),{status:'METADATA_OK',track:{...sub,format:'vtt'}});
+ // ready subtitle and still-pending picture
+ const pending=new Promise(resolve=>setTimeout(()=>{c.TY_PROBE_OK.set(key,{s:law,video:[{}]});resolve(true)},65));
+ c.TY_PROBES.set(key,pending);
+ await c.tyAnimeSubtitleGrace([law],Date.now()+1000);
+ assert(c.TY_PROBE_OK.has(key));
 });

@@ -12,6 +12,7 @@ const manifest077=require('./manifest-v77.json');
 const manifest078=require('./manifest-v78.json');
 const manifest079=require('./manifest-v79.json');
 const manifest080=require('./manifest-v80.json');
+const manifest081=require('./manifest-v81.json');
 const template=fs.readFileSync(__dirname+'/plugin.js','utf8');
 const origin=process.env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:'+(process.env.PORT||10000);
 const bundle=require('./bundle'),pack=bundle.getPack();
@@ -30,6 +31,7 @@ const code077=fs.readFileSync(__dirname+'/client-v77.js','utf8').replace('__ORIG
 const code078=fs.readFileSync(__dirname+'/client-v78.js','utf8').replace('__ORIGIN__',origin);
 const code079=fs.readFileSync(__dirname+'/client-v79.js','utf8').replace('__ORIGIN__',origin);
 const code080=fs.readFileSync(__dirname+'/client-v80.js','utf8').replace('__ORIGIN__',origin);
+const code081=fs.readFileSync(__dirname+'/client-v81.js','utf8').replace('__ORIGIN__',origin);
 const {parseRoute,createLookup,activeProviders,warmPool,workerStatus}=require('./resolver');
 const lookup=createLookup();
 const engine=template.replace('/*PACKED*/',()=>generalJs).replace('/*REGISTRY*/[]',()=>JSON.stringify(registry)).replace('__ORIGIN__',origin);
@@ -123,7 +125,8 @@ function handler(req,res,resolve=lookup){
  if(route==='/v78/manifest.json')return send(200,JSON.stringify(manifest078));
  if(route==='/v79/manifest.json')return send(200,JSON.stringify(manifest079));
  if(route==='/v80/manifest.json')return send(200,JSON.stringify(manifest080));
- if(route==='/v81/manifest.json')return send(200,JSON.stringify(manifest));
+ if(route==='/v81/manifest.json')return send(200,JSON.stringify(manifest081));
+ if(route==='/v82/manifest.json')return send(200,JSON.stringify(manifest));
  if(route==='/manifest.json'||route==='/v3/manifest.json'||route==='/v4/manifest.json'||route==='/v5/manifest.json'||route==='/v51/manifest.json'||route==='/v52/manifest.json'||route==='/v53/manifest.json'||route==='/v54/manifest.json'||route==='/v55/manifest.json'||route==='/v60/manifest.json'||route==='/v63/manifest.json'||route==='/v64/manifest.json'||route==='/v65/manifest.json'||route==='/v66/manifest.json'||route==='/v67/manifest.json'||route==='/v68/manifest.json'||route==='/v69/manifest.json'||route==='/v74/manifest.json')return send(200,JSON.stringify(manifest));
  if(route==='/v70/providers/tekyayin-070.js')return send(200,code070,'application/javascript; charset=utf-8');
  if(route==='/v71/providers/tekyayin-071.js')return send(200,code071,'application/javascript; charset=utf-8');
@@ -136,7 +139,8 @@ function handler(req,res,resolve=lookup){
  if(route==='/v78/providers/tekyayin-078.js')return send(200,code078,'application/javascript; charset=utf-8');
  if(route==='/v79/providers/tekyayin-079.js')return send(200,code079,'application/javascript; charset=utf-8');
  if(route==='/v80/providers/tekyayin-080.js')return send(200,code080,'application/javascript; charset=utf-8');
- if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77|78|79|80|81)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77|78|79|80|81))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
+ if(route==='/v81/providers/tekyayin-081.js')return send(200,code081,'application/javascript; charset=utf-8');
+ if(/^\/(?:v(?:[345]|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77|78|79|80|81|82)\/)?providers\/tekyayin(?:-0(?:21|22|30|40|41|50|51|52|53|54|55|60|63|64|65|66|67|68|69|74|75|76|77|78|79|80|81|82))?\.js$/.test(route))return send(200,code,'application/javascript; charset=utf-8');
  if(route==='/healthz')return send(200,JSON.stringify({ok:pack.ids.length===registry.length,version:manifest.version,...counts,packed:pack.ids.length,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan+anthology-anime-adaptive"}));
  if(route==='/providers.json')return send(200,JSON.stringify({version:manifest.version,counts,active,workers:workerStatus(),initialLanes:10,maxLanes:14,mode:"izlelan+anthology-anime-adaptive",providers:registry.map(p=>({source:p.source,group:p.group||null,id:p.id,name:p.name,version:p.version,types:p.types,sourceTypes:p.sourceTypes||p.types,anime:p.anime===true,packed:pack.ids.includes(p.id),activeTypes:p.types.filter(type=>activeProviders([p],type).length>0),activeAnime:activeProviders([p],'tv',true).length>0}))},null,2));
  // API 10: one HTTP request waits for a final bounded lookup. A closed

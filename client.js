@@ -1,10 +1,13 @@
-// Tek Yayın 0.8.1 • Nuvio Full. One request, one final movie/TV result.
+// Tek Yayın 0.8.2 • Nuvio Full. One request, one final movie/TV result.
 var TY_API = '__ORIGIN__/api/10/';
 async function getStreams(id,type,season,episode) {
   var anime=false;
   if (id && typeof id==='object') {
     var x=id;
-    anime=x.anime===true||x.isAnime===true;
+    var genres=Array.isArray(x.genre_ids)?x.genre_ids:Array.isArray(x.genres)?x.genres.map(g=>typeof g==='object'&&g?g.id:g):[];
+    var lang=String(x.original_language||x.originalLanguage||'').toLowerCase();
+    var country=Array.isArray(x.origin_country)?x.origin_country:[];
+    anime=x.anime===true||x.isAnime===true||(genres.some(g=>Number(g)===16)&&(lang==='ja'||lang==='jpn'||country.includes('JP')));
     id=x.id||x.tmdbId||x.imdbId||x.videoId||x.rawTmdbId;
     type=x.type||x.mediaType||type;
     if(x.season!=null)season=x.season;
@@ -102,7 +105,7 @@ async function readResult(route,anime){
     }
     var final=data&&!data.pending&&data.streams&&data.streams[0];
     return final&&typeof final.url==='string'&&/^https:\/\//i.test(final.url)?[final]:[];
-  }catch(e){console.log('Tek Yayin 0.8.1 network error');return []}
+  }catch(e){console.log('Tek Yayin 0.8.2 network error');return []}
 }
 if(typeof module!=='undefined')module.exports={getStreams:getStreams};
 if(typeof globalThis!=='undefined')globalThis.getStreams=getStreams;

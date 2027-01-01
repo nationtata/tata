@@ -45,7 +45,7 @@ async function safeFetch(url,options={},redirects=0,overallSignal){
  if(subtitleGet&&options.tyMediaProbe)throw Error('probe conflict');
  if(!['GET','HEAD','POST'].includes(method))throw Error('method');
  if(method!=='HEAD'&&!options.tyMediaProbe&&/\.(?:mp4|mkv|webm|mov|m4v|mp3|aac|m4a|wav|flac|ts|m4s|ac3|eac3)(?:$|[?#])/i.test(u.href))throw Error('media body unsupported');
- const signal=overallSignal||AbortSignal.timeout(options.tyMediaProbe?2400:options.tySubtitleProbe?2200:options.tyPlaylist?6500:10000);
+ const signal=overallSignal||AbortSignal.timeout(options.tySegmentMetadata?1000:options.tyMediaProbe?2400:options.tySubtitleProbe?2200:options.tyPlaylist?6500:10000);
  const headers={};
  for(const [k,v] of new Headers(options.headers||{})){
    if(!/^(host|connection|proxy-.*|x-forwarded-.*|forwarded|transfer-encoding|content-length|upgrade|authorization|accept-encoding)$/i.test(k))headers[k]=v;
@@ -193,6 +193,27 @@ function activeProviders(list,type,anime=false){
 }
 let compiledEngine,compiledAnthologySource,compiledAnthology,composeMix;
 const providerHistory=new Map();
+// Only verified title metadata, not stream URLs or credentials, survives a job.
+// Movie and TV IDs have separate namespaces; episodes reuse their parent metadata.
+const titleMetadataCache=new Map();
+function verifiedTitleMetadata(meta,id){
+ if(!meta||String(meta.id)!==String(id)||!/^[a-z]{2}$/.test(meta.original_language))return null;
+ const animation=Array.isArray(meta.genres)&&meta.genres.some(g=>g?.id===16);
+ const japanese=meta.original_language==='ja'||(Array.isArray(meta.origin_country)&&meta.origin_country.includes('JP'))||(Array.isArray(meta.production_countries)&&meta.production_countries.some(c=>c?.iso_3166_1==='JP'));
+ return {language:meta.original_language,anime:animation&&japanese};
+}
+function titleMetadataKey(type,id){return type+':'+String(id)}
+function rememberTitleMetadata(type,id,meta,now=Date.now()){
+ if(!['tv','movie'].includes(type))return null;
+ const value=verifiedTitleMetadata(meta,id);if(!value)return null;
+ if(titleMetadataCache.size>=512)titleMetadataCache.delete(titleMetadataCache.keys().next().value);
+ titleMetadataCache.set(titleMetadataKey(type,id),{value,until:now+3600000});return value;
+}
+function cachedTitleMetadata(type,id,now=Date.now()){
+ const key=titleMetadataKey(type,id),entry=titleMetadataCache.get(key);
+ if(!entry)return null;if(entry.until<=now){titleMetadataCache.delete(key);return null}
+ return entry.value;
+}
 const anthologyConfigCache=new Map();
 const anthologyConfigMain='https://raw.githubusercontent.com/falsisdev/anthology/main/config.json';
 const anthologyConfigPinned='https://raw.githubusercontent.com/falsisdev/anthology/239c30acaf3f7a2beaba9769dcd4bab9299ef263/config.json';
@@ -226,7 +247,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
        Object.defineProperty(cached,'url',{value:target});return Promise.resolve(cached);
      }
    }
-   return safeFetch(target,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(opts.tyMediaProbe?2400:opts.tySubtitleProbe?2200:opts.tyPlaylist?6500:10000)])).then(async response=>{
+   return safeFetch(target,opts,0,AbortSignal.any([jobSignal,AbortSignal.timeout(opts.tySegmentMetadata?1000:opts.tyMediaProbe?2400:opts.tySubtitleProbe?2200:opts.tyPlaylist?6500:10000)])).then(async response=>{
      if(config&&response.ok){
        const body=await response.text();
        if(body.length<512000){
@@ -241,7 +262,8 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  };
  const id=await mapId(args[0],args[1],get);const metadataMs=Date.now()-start;
  let mix=null,checkpoint=null,budget=1200,anthologyLoaded=false;
- let originalLanguage='';
+ const rememberedMetadata=cachedTitleMetadata(args[1],id);
+ let originalLanguage=rememberedMetadata?.language||'';
  const memo=new Map();
  let memoBytes=0;
  const registry=require('./registry.json');
@@ -296,11 +318,10 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    try{
      const u=new URL(href);
      if(u.hostname==='api.themoviedb.org'&&new RegExp('^/3/'+(args[1]==='tv'?'tv':'movie')+'/'+id+'/?$').test(u.pathname)){
-       const meta=JSON.parse(b.toString('utf8'));
-       if(String(meta.id)===String(id)&&/^[a-z]{2}$/.test(meta.original_language)){
-         originalLanguage=meta.original_language;ctx.TY_ORIGINAL_LANG=originalLanguage;
-         const animation=(meta.genres||[]).some(g=>g.id===16);
-         if(animation&&(meta.original_language==='ja'||(meta.origin_country||[]).includes('JP')||(meta.production_countries||[]).some(c=>c.iso_3166_1==='JP'))){
+       const meta=status===200?rememberTitleMetadata(args[1],id,JSON.parse(b.toString('utf8'))):null;
+       if(meta){
+         originalLanguage=meta.language;ctx.TY_ORIGINAL_LANG=originalLanguage;
+         if(meta.anime){
            const newlyDetected=ctx.TY_ANIME!==true;ctx.TY_ANIME=true;loadAnthology();
            if(newlyDetected){ctx.TY_ON_ANIME?.();pump()}
          }
@@ -321,7 +342,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    compiledAnthology.runInContext(ctx);anthologyLoaded=true;
  }
  const vmStart=Date.now();script.runInContext(ctx,{timeout:4500});const vmMs=Date.now()-vmStart;
- ctx.TY_PROVIDER_HISTORY=Object.fromEntries(providerHistory.get(args[1])||[]);ctx.TY_ANIME=args[4]===true;ctx.TY_REQUEST_IMDB=/^tt/.test(args[0])?args[0]:null;ctx.TY_PROVIDER_NETWORK=id=>structuredClone(networkStats.get(id)||{});
+ ctx.TY_PROVIDER_HISTORY=Object.fromEntries(providerHistory.get(args[1])||[]);ctx.TY_ANIME=args[4]===true||rememberedMetadata?.anime===true;ctx.TY_ORIGINAL_LANG=originalLanguage;ctx.TY_METADATA_KNOWN=!!rememberedMetadata;ctx.TY_REQUEST_IMDB=/^tt/.test(args[0])?args[0]:null;ctx.TY_PROVIDER_NETWORK=id=>structuredClone(networkStats.get(id)||{});
  ctx.TY_SCAN=true;ctx.TY_FAST_SCAN_MS=6200;ctx.TY_FAST_TOTAL_MS=8900;ctx.TY_ORIGIN='https://local.example';
  if(ctx.TY_ANIME===true)loadAnthology();
  if(hardDeadline&&args[1]!=='channel'){
@@ -377,7 +398,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  if(stats){
    const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
    stats.calls=1200-budget;stats.metadataMs=metadataMs;stats.vmMs=vmMs;
-   stats.originalLanguage=originalLanguage||null;
+   stats.originalLanguage=originalLanguage||null;stats.titleMetadataCacheHit=!!rememberedMetadata;stats.playbackPreflight=ctx.tyPlaybackAudit?.()||[];
    stats.playableManifests=ctx.TY_PROBE_OK?.size||checked.size;
    stats.native=ctx.TY_BASE_COUNTS;
    stats.manifests=ctx.TY_HLS_PROBED;
@@ -516,7 +537,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.8.1','izlelan-1.14.678','anthology-1.8.45','anime-profile-v5',...args]),now=Date.now();
+  const key=JSON.stringify(['0.8.2','izlelan-1.14.678','anthology-1.8.45','anime-profile-v6',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
@@ -547,6 +568,6 @@ function createLookup(run=runChild){
  lookup.begin=begin;
  return lookup;
 }
-module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus};
+module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus,verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata};
 
 

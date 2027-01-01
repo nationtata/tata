@@ -478,16 +478,48 @@ function tyFirstSegment(base,body){
  }
  return '';
 }
-async function tyPlaybackReachable(base,body,headers,parent){
- if(TY_GLOBAL.TY_VERIFY_SEGMENTS!==true)return true;
- var segment=tyFirstSegment(base,body);
- if(!segment)return false;
- if(!/[?&](?:t|token|s|e|exp|expires|sig|signature|auth|policy)=/i.test(segment+' '+base+' '+(parent||'')))return true;
- try{
-  var response=await fetch(segment,{method:'GET',headers:headers||{},tyMediaProbe:true});
-  return !!response&&response.ok;
- }catch(e){return false}
+// Metadata-only checks for previously unchecked unsigned media playlists.
+// Explicit denials/missing segments are not playable candidates. Unsupported HEAD
+// and network failures are distinct unknown states, not claimed playback success.
+var TY_PLAYBACK_CHECKS=new Map();
+function tyPlaybackAudit(){
+ var byProvider=new Map();
+ for(var item of TY_PLAYBACK_CHECKS.values()){
+  var key=item.provider+'|'+item.stage;
+  var entry=byProvider.get(key)||{provider:item.provider,stage:item.stage,statuses:{}};
+  entry.statuses[item.status]=(entry.statuses[item.status]||0)+1;byProvider.set(key,entry);
+ }
+ return Array.from(byProvider.values());
 }
+async function tyPlaybackReachable(base,body,headers,parent,source,stage='video'){
+ if(TY_GLOBAL.TY_VERIFY_SEGMENTS!==true)return true;
+ var segment=tyFirstSegment(base,body),provider=source?._provider||'unknown';
+ var key=JSON.stringify([provider,stage,base,tyHeaderKey({headers})]);
+ if(TY_PLAYBACK_CHECKS.has(key))return TY_PLAYBACK_CHECKS.get(key).job;
+ var item={provider,stage,status:'PENDING'};TY_PLAYBACK_CHECKS.set(key,item);
+ item.job=(async()=>{
+   if(!segment){item.status='NO_SEGMENT';return false}
+   var signed=/[?&](?:t|token|s|e|exp|expires|sig|signature|auth|policy)=/i.test(segment+' '+base+' '+(parent||''));
+   // Keep the existing signed video preflight behavior; new checks only use HEAD.
+   var oldSigned=signed&&stage==='video';
+   try{
+    var response=await fetch(segment,{method:oldSigned?'GET':'HEAD',headers:headers||{},...(oldSigned?{tyMediaProbe:true}:{tySegmentMetadata:true})});
+    var code=Number(response?.status)||0;
+    if(response?.ok){
+      var mime=String(response.headers?.get?.('content-type')||'').toLowerCase();
+      if(/^(?:text\/html|application\/(?:json|xhtml\+xml))(?:;|$)/.test(mime)){item.status='NOT_MEDIA';return false}
+      item.status=oldSigned?'SIGNED_ACCESS_OK':'HEAD_OK';return true;
+    }
+    if([401,403,451].includes(code)){item.status='ACCESS_DENIED';return false}
+    if([404,410].includes(code)){item.status='SEGMENT_MISSING';return false}
+    if([405,501].includes(code)){item.status='HEAD_UNSUPPORTED';return !oldSigned}
+    item.status=code===429?'THROTTLED':code>=500?'UPSTREAM_ERROR':'HTTP_UNVERIFIED';
+    return !oldSigned;
+   }catch{item.status='NETWORK_UNVERIFIED';return !oldSigned}
+ })();
+ return item.job;
+}
+
 var TY_PROBES=new Map(),TY_PROBE_OK=new Map(),TY_ANIME_SUBS=new Map();
 var TY_ANIME_EXTERNAL=new Map(),TY_ANIME_DIRECT=new Map(),TY_ANIME_SEGMENTS=new Map();
 function tySubtitleKey(a){return a.url+'|'+tyHeaderKey(a)}
@@ -605,8 +637,10 @@ async function tyAnimeHlsSubtitleOK(url,body,headers){
 async function tyAnimeSubtitleGrace(rows,until){
  if(TY_GLOBAL.TY_ANIME!==true||!TY_GLOBAL.TY_VERIFY_CHILD||TY_GLOBAL.TY_CHECKPOINT||typeof setTimeout!=='function'||!Number.isFinite(until))return;
  var jobs=tyUnique(rows.flatMap(tySubtitles),tySubtitleKey).map(a=>TY_ANIME_EXTERNAL.get(tySubtitleKey(a))).concat([...TY_ANIME_SEGMENTS.values()]).filter(a=>a?.status==='PENDING'&&a.job).map(a=>a.job);
+ var lawPending=rows.filter(s=>tyIsLaw(s)&&tyHls(s)&&tyAnimeExternalReady(s).length>0).map(s=>s.url+'|'+tyHeaderKey(s)).filter(k=>!TY_PROBE_OK.has(k)&&TY_PROBES.has(k)).map(k=>TY_PROBES.get(k));
+ jobs=jobs.concat(lawPending);
  if(!jobs.length)return;
- var ms=Math.min(650,until-Date.now()-200);
+ var ms=Math.min(650,until-Date.now()-350);
  if(ms<=0)return;
  var timer;
  try{await Promise.race([Promise.allSettled(jobs),new Promise(r=>{timer=setTimeout(r,ms)})])}finally{if(timer)clearTimeout(timer)}
@@ -687,10 +721,10 @@ async function tyProbeHls(s){
   var parsed=tyMaster(response.url||s.url,body),timeline=tyTimeline(body),master=parsed.video.length>0;
   if(!parsed.video.length){
    if(!/#EXTINF:[0-9.]+/.test(body)||!body.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')))return null;
-   if(!await tyPlaybackReachable(response.url||s.url,body,tyHeaders(s),s.url))return null;
+   if(!await tyPlaybackReachable(response.url||s.url,body,tyHeaders(s),s.url,s))return null;
    parsed.video=[{url:s.url,bw:0,res:tyHeightRes(s),timeline}];
   }else if(TY_GLOBAL.TY_VERIFY_CHILD){
-   // Inspect only child playlist text, never media segments.
+   // Inspect child playlist text and bounded access metadata; do not download media bodies.
    var choices=parsed.video.filter(v=>{
     var codec=v.codecs||'';
     return tyHttps(v.url)&&(!codec||/avc|hev|hvc|vp9|vp09|av01|mp4v/i.test(codec))&&(!codec||v.group||/mp4a|ac-3|ec-3|opus|flac|alac|mp3/i.test(codec));
@@ -708,7 +742,7 @@ async function tyProbeHls(s){
    }
    async function verifyAudio(a){
     if(!a.url){validAudio.add(a);publishVerified();return true}
-    if(!checks.has(a.url))checks.set(a.url,tyText(a.url,tyHeaders(s),true).then(b=>b.startsWith('#EXTM3U')&&/#EXTINF:[0-9.]+/.test(b)?{timeline:tyTimeline(b)}:false).catch(()=>false));
+    if(!checks.has(a.url))checks.set(a.url,tyText(a.url,tyHeaders(s),true).then(async b=>b.startsWith('#EXTM3U')&&/#EXTINF:[0-9.]+/.test(b)&&await tyPlaybackReachable(a.url,b,tyHeaders(s),s.url,s,'audio')?{timeline:tyTimeline(b)}:false).catch(()=>false));
     var verified=await checks.get(a.url);if(verified){a.timeline=verified.timeline;validAudio.add(a);publishVerified();return true}return false;
    }
    var groupChecks=new Map();
@@ -728,7 +762,7 @@ async function tyProbeHls(s){
    async function verifyVideo(v){
     var [child,hasAudio]=await Promise.all([tyText(v.url,tyHeaders(s),true),verifyGroup(v.group)]);
     if(!hasAudio||!child.startsWith('#EXTM3U')||!/#EXTINF:[0-9.]+/.test(child)||!child.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')))return null;
-    if(!await tyPlaybackReachable(v.url,child,tyHeaders(s),s.url))return null;
+    if(!await tyPlaybackReachable(v.url,child,tyHeaders(s),s.url,s))return null;
     v.timeline=tyTimeline(child);readyVideos.add(v);publishVerified();return v;
    }
    async function checkVideos(list){return (await Promise.all(list.slice(0,16).map(v=>verifyVideo(v).catch(()=>null)))).filter(Boolean)}
@@ -1052,7 +1086,7 @@ async function tyMerge(rows,until){
    var lawStatus=lawSelected+lawHlsSelected?'SELECTED':lawExternal.length?
      (Object.keys(lawRelations).length===1?Object.keys(lawRelations)[0]:'MULTIPLE_COMPATIBILITY_REASONS'):lawRows.length?'NO_VERIFIED_TURKISH_TRACK':'NO_MATCH';
    if(['SAME_SOURCE','ALIGNED_EDITION'].includes(lawStatus))lawStatus='VERIFIED_COMPATIBLE_NOT_SELECTED';
-   TY_GLOBAL.TY_SUBTITLE_AUDIT={law:{matched:lawRows.length,verifiedExternal:lawExternal.length,selected:lawSelected+lawHlsSelected,status:lawStatus,relations:lawRelations},declared:raw.length,externalSelected:subs.length,embeddedSelected:mix?.subtitles||0,
+   TY_GLOBAL.TY_SUBTITLE_AUDIT={law:{matched:lawRows.length,verifiedVideo:lawRows.filter(s=>TY_PROBE_OK.get(s.url+'|'+tyHeaderKey(s))?.video?.length).length,verifiedExternal:lawExternal.length,selected:lawSelected+lawHlsSelected,status:lawStatus,relations:lawRelations},declared:raw.length,externalSelected:subs.length,embeddedSelected:mix?.subtitles||0,
       metadata:counts,methods,headFallbacks,segmentChecks,burnedInDeclared:tyAnimeSubtitleDeclaration(best).burned,turkishSubtitleDeclared:tyAnimeSubtitleDeclaration(best).declared,omittedIncompatible:Math.max(0,raw.filter(a=>TY_ANIME_EXTERNAL.get(tySubtitleKey(a))?.status==='METADATA_OK').length-subs.length)};
  }
  TY_GLOBAL.TY_SELECTED_PROVIDER=best._provider||null;
@@ -1289,11 +1323,11 @@ async function tyAll(args){
    var lanes=Math.max(1,Math.min(items.length,Number(TY_GLOBAL.TY_PROVIDER_LANES)||8));
    // For requests without an anime hint, reserve two of the existing
    // ten lanes briefly for trusted metadata, not a new upstream request.
-   var reserve=adaptive&&!animeOrdered&&lanes>=8&&wait>=1000?2:0;
+   var reserve=adaptive&&!animeOrdered&&!TY_GLOBAL.TY_METADATA_KNOWN&&lanes>=8&&wait>=1000?2:0;
    var jobs=Array.from({length:lanes-reserve},()=>lane());
    if(reserve)jobs.push((async()=>{
      var timer;
-     try{await new Promise(resolve=>{TY_GLOBAL.TY_ON_ANIME=()=>{refreshAnimeOrder();resolve()};timer=setTimeout(resolve,Math.min(350,wait/5))})}
+     try{await new Promise(resolve=>{TY_GLOBAL.TY_ON_ANIME=()=>{refreshAnimeOrder();resolve()};timer=setTimeout(resolve,Math.min(1000,wait/3))})}
      finally{clearTimeout(timer);TY_GLOBAL.TY_ON_ANIME=refreshAnimeOrder}
      if(!finished)return Promise.all(Array.from({length:reserve},()=>lane()));
    })());
