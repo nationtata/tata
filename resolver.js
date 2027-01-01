@@ -17,6 +17,7 @@ function web(s){
 // Pool public HTTPS connections, and revalidate every redirect destination.
 const agent=new https.Agent({keepAlive:true,maxSockets:8,maxTotalSockets:64,maxFreeSockets:12,timeout:12000});
 const playlistAgent=new https.Agent({keepAlive:true,maxSockets:6,maxTotalSockets:32,maxFreeSockets:8,timeout:10000});
+const preflightAgent=new https.Agent({keepAlive:true,maxSockets:4,maxTotalSockets:16,maxFreeSockets:6,timeout:10000});
 const dnsMemo=new Map();
 async function publicIP(host){
  const hit=dnsMemo.get(host);
@@ -58,7 +59,7 @@ async function safeFetch(url,options={},redirects=0,overallSignal){
  const body=options.body==null?null:Buffer.from(typeof options.body==='string'?options.body:String(options.body));
  if(body&&body.length>262144)throw Error('request too large');
  return new Promise((resolve,reject)=>{
-   const req=https.request(u,{method,headers,agent:options.tyPlaylist?playlistAgent:agent,signal,family:4,
+   const req=https.request(u,{method,headers,agent:options.tySegmentMetadata||options.tyMediaProbe?preflightAgent:options.tyPlaylist?playlistAgent:agent,signal,family:4,
      lookup:(host,opts,cb)=>opts.all?cb(null,[{address:ip,family:4}]):cb(null,ip,4)},res=>{
      const status=res.statusCode;
      if(status>=300&&status<400&&res.headers.location){
@@ -192,7 +193,49 @@ function activeProviders(list,type,anime=false){
  return list.filter(p=>p.source==='izlelan'&&p.types.includes(type)||anthologyAnimeEnabled&&anime===true&&p.source==='anthology'&&p.group==='ANTHOLOGY_ANIME'&&p.anime===true&&!animeAccessDenied.has(p.id)&&p.types.includes(type));
 }
 let compiledEngine,compiledAnthologySource,compiledAnthology,composeMix;
-const providerHistory=new Map();
+const providerHistory=new Map(),verifiedDubHistory=new Map();
+function rememberedDubProviders(type,id,now=Date.now()){
+ const rec=verifiedDubHistory.get(JSON.stringify([type,id]));
+ return rec&&rec.until>now?rec.providers.slice():[];
+}
+function rememberDubProviders(type,id,inventory,now=Date.now()){
+ const key=JSON.stringify([type,id]),old=rememberedDubProviders(type,id,now);
+ const fresh=[...new Set(inventory.filter(x=>x.audio?.includes('tr')&&x.provider).map(x=>x.provider.split('/').at(-1)))].sort();
+ if(!fresh.length)return;
+ if(verifiedDubHistory.size>=128&&!verifiedDubHistory.has(key))verifiedDubHistory.delete(verifiedDubHistory.keys().next().value);
+ verifiedDubHistory.set(key,{providers:[...new Set(fresh.concat(old))].slice(0,8),until:now+3600000});
+}
+// Keep learning across recycled/cold workers. Only typed IDs and registry
+// provider IDs are persisted; no stream URLs, headers, tokens or subtitle data.
+function createDubHistoryStore(file,now=Date.now){
+ const fs=require('node:fs'),known=new Set(require('./registry.json').map(p=>p.id)),entries=new Map();
+ function key(type,id){return ['tv','movie'].includes(type)&&/^(tt)?[0-9]{1,12}$/.test(String(id))?type+':'+id:null}
+ function clean(record){
+   if(!record||!Number.isFinite(record.until)||record.until<=now()||record.until>now()+3601000)return null;
+   const providers=[...new Set(Array.isArray(record.providers)?record.providers.filter(p=>known.has(p)):[])].slice(0,8);
+   const meta=record.meta&&/^[a-z]{2}$/.test(record.meta.language)&&typeof record.meta.anime==='boolean'?{language:record.meta.language,anime:record.meta.anime}:null;
+   return {providers,meta,until:record.until};
+ }
+ try{if(file&&fs.statSync(file).size<=96000){for(const [id,record] of Object.entries(JSON.parse(fs.readFileSync(file,'utf8'))).slice(0,128)){
+   const m=/^(tv|movie):((?:tt)?[0-9]{1,12})$/.exec(id),valid=clean(record);if(m&&valid)entries.set(id,valid);
+ }}}catch{}
+ function read(type,id){const k=key(type,id),v=clean(entries.get(k));if(!v)entries.delete(k);return v||{providers:[],meta:null}}
+ function record(type,id,providers,meta){
+   const k=key(type,id);if(!k)return;
+   const old=read(type,id),next=clean({providers:[...new Set([...(providers||[]),...old.providers])],meta:meta||old.meta,until:now()+3600000});
+   if(!next||!next.providers.length&&!next.meta)return;
+   entries.delete(k);entries.set(k,next);
+   for(const [id,v] of entries)if(!clean(v))entries.delete(id);
+   while(entries.size>128)entries.delete(entries.keys().next().value);
+   if(file)try{const temp=file+'.'+process.pid+'.tmp';fs.writeFileSync(temp,JSON.stringify(Object.fromEntries(entries)),{mode:0o600});fs.renameSync(temp,file)}catch{}
+ }
+ return {read,record};
+}
+let sharedDubHistory;
+function parentHistory(){
+ if(!sharedDubHistory)sharedDubHistory=createDubHistoryStore(process.env.TY_HISTORY_FILE||require('node:path').join(require('node:os').tmpdir(),'tek-yayin-dub-history-v1.json'));
+ return sharedDubHistory;
+}
 // Only verified title metadata, not stream URLs or credentials, survives a job.
 // Movie and TV IDs have separate namespaces; episodes reuse their parent metadata.
 const titleMetadataCache=new Map();
@@ -262,7 +305,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  };
  const id=await mapId(args[0],args[1],get);const metadataMs=Date.now()-start;
  let mix=null,checkpoint=null,budget=1200,anthologyLoaded=false;
- const rememberedMetadata=cachedTitleMetadata(args[1],id);
+ const rememberedMetadata=cachedTitleMetadata(args[1],id)||state.sharedHistory?.meta||null;
  let originalLanguage=rememberedMetadata?.language||'';
  const memo=new Map();
  let memoBytes=0;
@@ -349,7 +392,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    const remaining=hardDeadline-Date.now();
    if(remaining<400)return {stream:null,mix:null,stats:{phase:'metadata-deadline'}};
    ctx.TY_HARD_DEADLINE=true;ctx.TY_ADAPTIVE=true;ctx.TY_PROVIDER_LANES=10;ctx.TY_PROVIDER_EXTRA=4;ctx.TY_PROVIDER_EXPAND_MS=1000;
-   ctx.TY_FAST_TOTAL_MS=remaining;
+   ctx.TY_FAST_TOTAL_MS=remaining;ctx.TY_AUDIO_STABILITY=true;ctx.TY_AUDIO_DEADLINE=hardDeadline-650;ctx.TY_VERIFIED_DUB_HISTORY=[...new Set([...(state.sharedHistory?.providers||[]),...rememberedDubProviders(args[1],id)])].slice(0,8);
    ctx.TY_FAST_SCAN_MS=Math.max(1,Math.min(7100,remaining-1800));
    ctx.TY_SCAN_MS=ctx.TY_FAST_SCAN_MS;
    ctx.TY_READY_ONLY=true;
@@ -365,9 +408,9 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.TY_ANIME===true?ctx.tyProviderRank(a)-ctx.tyProviderRank(b)||ctx.tyCompare(a,b):ctx.tyCompare(a,b));
    for(const candidate of options){
      const cap=hardDeadline?16:8;
-     const priority=ctx.TY_ANIME===true&&ctx.tyProviderRank(candidate)<4;
+     const priority=ctx.TY_ANIME===true&&ctx.tyProviderRank(candidate)<4||ctx.TY_ANIME!==true&&ctx.tyAudioLanguages(candidate).includes('tr');
      if(running.size>=cap)break;
-     if(hardDeadline&&(ctx.TY_ANIME===true||!originalLanguage)&&!priority&&running.size>=cap-2)continue;
+     if(hardDeadline&&(ctx.TY_ANIME===true||!originalLanguage||options.some(s=>ctx.tyAudioLanguages(s).includes('tr')&&!attempted.has(s.url+'|'+ctx.tyHeaderKey(s))))&&!priority&&running.size>=cap-2)continue;
      const k=candidate.url+'|'+ctx.tyHeaderKey(candidate);
      if(attempted.has(k))continue;
      attempted.add(k);running.add(k);
@@ -399,7 +442,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    const rows=ctx.tyUnique(ctx.TY_ROWS,s=>s.url);
    stats.calls=1200-budget;stats.metadataMs=metadataMs;stats.vmMs=vmMs;
    stats.originalLanguage=originalLanguage||null;stats.titleMetadataCacheHit=!!rememberedMetadata;stats.playbackPreflight=ctx.tyPlaybackAudit?.()||[];stats.animeExtension=ctx.TY_ANIME_EXTENSION_AUDIT||[];
-   stats.playableManifests=ctx.TY_PROBE_OK?.size||checked.size;
+   stats.playableManifests=ctx.TY_PROBE_OK?.size||checked.size;stats.audioGraceMs=ctx.TY_AUDIO_GRACE_MS||0;stats.audioValidation=ctx.tyAudioAudit?.()||[];stats.audioRenditionAudit=ctx.tyAudioAudit?.(true)||[];
    stats.native=ctx.TY_BASE_COUNTS;
    stats.manifests=ctx.TY_HLS_PROBED;
    stats.inventory=ctx.TY_INVENTORY||[];
@@ -412,25 +455,30 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    stats.declaredInventory=ctx.TY_DECLARED_INVENTORY||[];
    const selected=usedCheckpoint?checkpoint.stats.profile:stats.merged||stats.native||{};
    const selectedQualities=selected?.qualities||[];
-   const verifiedQualities=[...new Set(stats.inventory.flatMap(i=>i.qualities))];
+   const manifestQualities=[...new Set(stats.inventory.flatMap(i=>i.qualities))];
+   const verifiedQualities=[...new Set(stats.inventory.flatMap(i=>i.accessVerifiedQualities||i.qualities))];
+   stats.omittedManifestQualities=manifestQualities.filter(q=>!selectedQualities.includes(q));
    stats.mergeStatus=stream?(usedCheckpoint?'CHECKPOINT':stats.merged?'MERGED':'FALLBACK'):'NOT_PLAYABLE';
    stats.omittedVerifiedQualities=verifiedQualities.filter(q=>!selectedQualities.includes(q));
-   stats.omittedQualityDetails=stats.omittedVerifiedQualities.map(quality=>{
-     const candidates=stats.inventory.filter(i=>i.qualities.includes(quality)).map(i=>({provider:i.provider,timelineVerified:(i.timelineVerifiedQualities||[]).includes(quality),encrypted:i.encrypted===true,playlistVariables:i.playlistVariables===true}));
-     const reason=candidates.length&&candidates.every(i=>i.encrypted)?'ENCRYPTED_PLAYLIST':candidates.length&&candidates.every(i=>!i.timelineVerified)?'TIMELINE_NOT_VERIFIED':'NOT_SELECTED_AFTER_COMPATIBILITY_AND_PROFILE_RANKING';
+   stats.omittedQualityDetails=stats.omittedManifestQualities.map(quality=>{
+     const candidates=stats.inventory.filter(i=>i.qualities.includes(quality)).map(i=>({provider:i.provider,timelineVerified:(i.timelineVerifiedQualities||[]).includes(quality),accessVerified:(i.accessVerifiedQualities||[]).includes(quality),metadataOnlyAudio:i.metadataOnlyAudio||[],embeddedAudio:i.embeddedAudio===true,encrypted:i.encrypted===true,playlistVariables:i.playlistVariables===true}));
+     const reason=candidates.length&&candidates.every(i=>i.encrypted)?'ENCRYPTED_PLAYLIST':candidates.length&&candidates.every(i=>!i.accessVerified)?'VIDEO_ACCESS_NOT_VERIFIED':candidates.length&&candidates.every(i=>!i.timelineVerified)?'TIMELINE_NOT_VERIFIED':candidates.length&&candidates.every(i=>i.embeddedAudio)?'INBAND_AUDIO_OR_COMPATIBILITY_NOT_VERIFIED':'NOT_SELECTED_AFTER_COMPATIBILITY_AND_PROFILE_RANKING';
      return {quality,candidates,reason};
    });
    if(stats.anime){
      const declared=stats.native?.declaredLanguages||[];
      const tracks=usedCheckpoint?(checkpoint.mix?.audio||[]):ctx.TY_SELECTED_PAYLOAD?.audio||[];
      const original=originalLanguage;
-     stats.originalAudioEvidence=!stream?'NOT_SELECTED':tracks.some(t=>!t.declaredOnly&&t.lang===original)?'PLAYLIST_TRACK_METADATA':tracks.some(t=>t.lang===original)||declared.some(l=>l===original||l==='original')?'PROVIDER_DECLARATION_ONLY':'UNVERIFIED';
+     stats.originalAudioEvidence=!stream?'NOT_SELECTED':tracks.some(t=>t.lang===original&&t.metadataOnly)?'HEAD_UNSUPPORTED_METADATA_ONLY':tracks.some(t=>!t.declaredOnly&&t.lang===original)?'PLAYLIST_TRACK_METADATA':tracks.some(t=>t.lang===original)||declared.some(l=>l===original||l==='original')?'PROVIDER_DECLARATION_ONLY':'UNVERIFIED';
    }
-   stats.dubDeclared=stats.declaredInventory.some(i=>i.declaredAudio.includes('tr'));
+   stats.dubDeclared=stats.declaredInventory.some(i=>i.declaredAudio.includes('tr'))||stats.audioValidation.some(i=>i.declared>0);
    stats.dubVerified=stats.inventory.some(i=>i.audio.includes('tr'));
    stats.dubSelected=usedCheckpoint?!!selected?.dub:!!selected?.languages?.includes('tr');
+   const selectedPayload=usedCheckpoint?checkpoint.mix:ctx.TY_SELECTED_PAYLOAD;
+   stats.metadataOnlyAudioSelected=!!ctx.tyPayloadMetadataOnly(selectedPayload);
+   stats.dubMetadataOnlySelected=!!(selectedPayload?.nativeGroups?selectedPayload.nativeGroups.audio.flatMap(g=>g.tracks):selectedPayload?.audio||[]).some(a=>a.lang==='tr'&&a.metadataOnly);
    stats.anthologyContribution={providerMatches:stats.sourceBreakdown?.anthology?.matched||0,declaredResults:stats.declaredInventory.filter(i=>String(i.provider||'').startsWith('anthology/')).length,verifiedGroups:stats.inventory.filter(i=>String(i.provider||'').startsWith('anthology/')).length,selectedBase:String(stats.selectedProvider||'').startsWith('anthology/')};
-   stats.featureStatus=stats.dubVerified&&!stats.dubSelected?'TURKISH_AUDIO_NOT_SELECTED':stats.dubDeclared&&!stats.dubVerified?'TURKISH_AUDIO_UNVERIFIED':stats.omittedVerifiedQualities.length?'VERIFIED_QUALITY_NOT_SELECTED':'NO_CONFIRMED_OMISSION';
+   stats.featureStatus=stats.dubMetadataOnlySelected?'TURKISH_AUDIO_METADATA_ONLY':stats.dubVerified&&!stats.dubSelected?'TURKISH_AUDIO_NOT_SELECTED':stats.dubDeclared&&!stats.dubVerified?'TURKISH_AUDIO_UNVERIFIED':stats.omittedVerifiedQualities.length?'VERIFIED_QUALITY_NOT_SELECTED':stats.omittedManifestQualities.length?'MANIFEST_QUALITY_NOT_SELECTED':'NO_CONFIRMED_OMISSION';
    stats.checkpointProfile=usedCheckpoint?checkpoint.stats.profile:undefined;
    if(args[1]!=='channel'){
      const map=providerHistory.get(args[1])||new Map();
@@ -438,10 +486,16 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
        if(p.status==='PENDING'||p.status==='TIMEOUT')continue;
        const h=map.get(p.id)||{samples:0,successes:0,dubs:0,avgMs:0};
        h.samples++;h.successes+=Number(p.status==='SUCCESS');h.avgMs=h.avgMs?0.8*h.avgMs+0.2*p.ms:p.ms;
-       h.dubs+=Number(stats.declaredInventory.some(x=>x.provider?.endsWith('/'+p.id)&&x.declaredAudio.includes('tr')));
+       h.dubs+=Number(stats.inventory.some(x=>x.provider?.endsWith('/'+p.id)&&x.audio.includes('tr')));
        map.set(p.id,h);
      }
      providerHistory.set(args[1],map);
+     // A successful independent audio check can guide future verification,
+     // even if its picture has not finished; current playback still revalidates.
+     const audioEvidence=stats.audioValidation.filter(i=>i.verified>0).map(i=>({provider:i.provider,audio:['tr']}));
+     rememberDubProviders(args[1],id,stats.inventory.concat(audioEvidence));
+     stats.learnedDubProviders=rememberedDubProviders(args[1],id);
+     stats.learnedTitleMetadata=cachedTitleMetadata(args[1],id)||rememberedMetadata||null;
    }
  }
  return {stats,stream,mix:usedCheckpoint?checkpoint.mix:stream?.url.startsWith('https://local.example/')?mix:null};
@@ -453,7 +507,7 @@ if(require.main===module){
  process.on('disconnect',()=>process.exit(0));
  process.on('message',message=>{
    if(Array.isArray(message?.args)&&!active){
-     active=true;state={};
+     active=true;state={sharedHistory:message.sharedHistory};
      resolveOne(message.args,state,value=>process.send({kind:'progress',value}),message.hardDeadline||0).then(value=>{
        active=false;process.send({kind:'result',value});
      }).catch(()=>{active=false;process.send({kind:'error'})});
@@ -477,7 +531,9 @@ function spawnWorker(){
      value=task.checkpoint;value.stats={...value.stats,phase:'worker-checkpoint',workerWarm:task.wasReady,workerWaitMs:(task.sentAt||Date.now())-task.start,workerInitMs:w.initMs};task.resolve(value);
    }else if(error)task.reject(error);else{
      w.jobs++;
-     if(value?.stats){value.stats.workerWarm=task.wasReady;value.stats.workerWaitMs=(task.sentAt||Date.now())-task.start;value.stats.workerInitMs=w.initMs;}
+     if(value?.stats){
+       if(task.args[1]!=='channel')parentHistory().record(task.args[1],task.args[0],value.stats.learnedDubProviders,value.stats.learnedTitleMetadata);
+       value.stats.workerWarm=task.wasReady;value.stats.workerWaitMs=(task.sentAt||Date.now())-task.start;value.stats.workerInitMs=w.initMs;}
      task.resolve(value);
    }
    if(error||w.jobs>=32){w.dead=true;workers.delete(w);proc.kill();if(keepWarm&&!workers.size)setTimeout(()=>warmPool().catch(()=>{}),120).unref();}
@@ -504,17 +560,21 @@ function runChild(args,onProgress=()=>{}){
  const start=Date.now(),hardDeadline=args[1]==='channel'?0:start+9500;
  const w=[...workers].find(x=>!x.dead&&!x.task&&x.ready)||[...workers].find(x=>!x.dead&&!x.task)||spawnWorker();
  return new Promise((resolve,reject)=>{
-   const task={resolve,reject,onProgress,start,wasReady:w.ready,sentAt:0,timer:null};w.task=task;
+   const task={resolve,reject,onProgress,start,wasReady:w.ready,sentAt:0,timer:null,args};w.task=task;
    task.timer=setTimeout(()=>w.proc.kill('SIGKILL'),hardDeadline?Math.max(1,hardDeadline-Date.now()+250):44000);
    w.readyPromise.then(()=>{
      if(w.task!==task||w.dead)return;
-     task.sentAt=Date.now();w.proc.send({args,hardDeadline},e=>{if(e)w.proc.kill()});
+     task.sentAt=Date.now();w.proc.send({args,hardDeadline,sharedHistory:args[1]==='channel'?null:parentHistory().read(args[1],args[0])},e=>{if(e)w.proc.kill()});
    }).catch(()=>{if(w.task===task&&!w.dead)w.proc.kill()});
  });
 }
 function cacheTTL(value,now=Date.now()){
  const candidates=[value.stream?.url,...(value.mix?.videos||[]).map(a=>a.url),...(value.mix?.audio||[]).map(a=>a.url),...(value.mix?.subtitles||[]).map(a=>a.url),...(value.mix?.nativeGroups?.audio||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.mix?.nativeGroups?.subtitles||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.stream?.subtitles||[]).map(a=>a.url)].filter(Boolean);
  let ttl=600000;
+  // Don't pin a known incomplete result for minutes. A refresh may retry
+  // a transiently unavailable rendition; verified complete profiles keep normal expiry.
+  if(value.stats?.dubDeclared&&!value.stats?.dubSelected||value.stats?.metadataOnlyAudioSelected)ttl=0;
+  else if(value.stats?.omittedVerifiedQualities?.length||value.stats?.omittedManifestQualities?.length)ttl=Math.min(ttl,15000);
  for(const raw of candidates){
   try{
    const u=new URL(raw);
@@ -537,7 +597,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.8.3','izlelan-1.14.678','anthology-1.8.45','anime-profile-v7',...args]),now=Date.now();
+  const key=JSON.stringify(['0.8.5','izlelan-1.14.678','anthology-1.8.45','audio-profile-v9',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);
@@ -568,6 +628,6 @@ function createLookup(run=runChild){
  lookup.begin=begin;
  return lookup;
 }
-module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus,verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata};
+module.exports={web,mapId,parseRoute,createLookup,normalize,safeFetch,cacheTTL,activeProviders,warmPool,shutdownWorkers,workerStatus,verifiedTitleMetadata,rememberTitleMetadata,cachedTitleMetadata,rememberedDubProviders,rememberDubProviders,createDubHistoryStore};
 
 
