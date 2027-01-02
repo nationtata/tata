@@ -1,3 +1,11 @@
+# 0.8.7 — Reliable provider preference and Ace as last resort
+
+- Install at `/v87/manifest.json`; default is 0.8.7. Version 0.8.6 client and manifest are retained against the shared backend; exact 0.8.6 rollback commit is `0e39fbe7572906312a2558dceee29622928a8b4c`.
+- Anime source priority starts with Law, then AsyaAnimeleri, then the other eligible providers. Original-language and verified Turkish-subtitle suitability and actual audio evidence still outrank equivalent provider preference. An empty response from Law is not a pending lookup; no artificial wait or retry for a completed NO_RESULT.
+- For films, series and anime, Ace is a last usable fallback, not a higher-resolution or faster-response winner. Verified suitable non-Ace native profiles (including plain HLS) take precedence. When such HLS alternatives exist, exclude Ace from the compatible rendition mix; avoid attaching Ace-only external subtitles to a non-Ace base. No change to edition/header/timeline compatibility checks.
+- Already-running alternative direct/picture preflights get a final bounded grace (up to 650 ms within the existing hard deadline); direct alternatives to Ace use the existing metadata-only checks with an eight-candidate cap for ordinary lookups. Ace does not cause an early-complete checkpoint and cannot supersede a completed non-Ace checkpoint on feature score alone. Ace-dependent results are not retained in the lookup cache.
+- Search diagnostics identify the selection policy and Ace fallback. Registry hashes, allowed access, existing provider time limits, and live-TV catalog are unchanged. Native playback still requires real-device validation; successful metadata/playlist preflight is not proof of playback.
+
 # 0.8.6 — Source discovery resilience and direct video diagnostics
 
 - Install at `/v86/manifest.json`; default is 0.8.6. The v85 manifest/client are retained against the shared backend; the 0.8.5 exact-tree restore commit `2a368d69723fb6823a2adf484dee57e5b077dca7` remains the complete rollback reference.

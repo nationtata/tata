@@ -442,7 +442,8 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
  let latestRows=[];
  function pump(){
    if(jobSignal.aborted)return;
-   if(ctx.TY_ANIME===true)latestRows.forEach(s=>ctx.tyAnimeStartChecks(s));
+   if(ctx.TY_ANIME===true)latestRows.slice().sort(ctx.tyCompare).forEach(s=>ctx.tyAnimeStartChecks(s));
+   else ctx.tyStartAlternativeDirectChecks(latestRows,hardDeadline||undefined);
    const options=ctx.tyUnique(latestRows.filter(s=>ctx.tyHls(s)),s=>s.url+'|'+ctx.tyHeaderKey(s)).sort((a,b)=>ctx.TY_ANIME===true?ctx.tyProviderRank(a)-ctx.tyProviderRank(b)||ctx.tyCompare(a,b):ctx.tyCompare(a,b));
    for(const candidate of options){
      const cap=hardDeadline?16:8;
@@ -491,6 +492,7 @@ async function resolveOneInner(args,state,publish,hardDeadline,jobSignal,schedul
    stats.subtitles=stream?.subtitles?.length||0;
    stats.subtitleAudit=usedCheckpoint?checkpoint.stats.subtitleAudit:ctx.TY_SUBTITLE_AUDIT;
    stats.selectedProvider=usedCheckpoint?checkpoint.stats.selectedProvider:ctx.TY_SELECTED_PROVIDER||null;
+   stats.selectionPolicy={aceFallback:String(stats.selectedProvider||'').split('/').at(-1)==='ace',animePriority:['law','anthology_asyaanimeleri'],policy:'ACE_LAST_USABLE'};
    stats.selectedParts=usedCheckpoint?checkpoint.stats.parts:ctx.TY_SELECTED_PARTS;
    stats.declaredInventory=ctx.TY_DECLARED_INVENTORY||[];
    const selected=usedCheckpoint?checkpoint.stats.profile:stats.merged||stats.native||{};
@@ -611,6 +613,7 @@ function runChild(args,onProgress=()=>{}){
 function cacheTTL(value,now=Date.now()){
  const candidates=[value.stream?.url,...(value.mix?.videos||[]).map(a=>a.url),...(value.mix?.audio||[]).map(a=>a.url),...(value.mix?.subtitles||[]).map(a=>a.url),...(value.mix?.nativeGroups?.audio||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.mix?.nativeGroups?.subtitles||[]).flatMap(g=>g.tracks.map(a=>a.url)),...(value.stream?.subtitles||[]).map(a=>a.url)].filter(Boolean);
  let ttl=600000;
+ if(String(value.stats?.selectedProvider||'').split('/').at(-1)==='ace'||value.stats?.profile?.aceFallback||Object.values(value.stats?.selectedParts||{}).flat().some(p=>(p.providers||[]).some(id=>String(id).split('/').at(-1)==='ace')))return 0;
   // Don't pin a known incomplete result for minutes. A refresh may retry
   // a transiently unavailable rendition; verified complete profiles keep normal expiry.
   if(value.stats?.dubDeclared&&!value.stats?.dubSelected||value.stats?.metadataOnlyAudioSelected)ttl=0;
@@ -637,7 +640,7 @@ function createLookup(run=runChild){
  const inflight=new Map(),cache=new Map();
  let window=Date.now(),calls=0;
  function begin(args){
-  const key=JSON.stringify(['0.8.6','izlelan-1.14.678','anthology-1.8.45','discovery-profile-v10',...args]),now=Date.now();
+  const key=JSON.stringify(['0.8.7','izlelan-1.14.678','anthology-1.8.45','discovery-profile-v11',...args]),now=Date.now();
   const hit=cache.get(key);
   if(hit&&hit.until>now)return {cached:true,value:hit.value,final:Promise.resolve(hit.value),first:Promise.resolve(null),latest:null,pinFirst(){}};
   if(inflight.has(key))return inflight.get(key);

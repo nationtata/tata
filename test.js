@@ -726,7 +726,7 @@ test('0.8.0 eligible İzlelan anime source ordering for movies and episodes',()=
  const c=iso();
  for(const type of ['movie','tv']){
    const order=c.tyPrioritizeAnime(c.tyOrder(type));
-   assert.equal(JSON.stringify(order.slice(0,5).map(x=>x.id)),JSON.stringify(['law','kaido','bogard','ace','loki']));
+   assert.equal(JSON.stringify(order.slice(0,5).map(x=>x.id)),JSON.stringify(['law','kaido','bogard','loki','perona']));
    assert.equal(order.length,type==='movie'?47:45);
  }
 });
@@ -881,7 +881,8 @@ test('0.7.6 versioned clients and default manifest',async t=>{
  const srv=http.createServer((req,res)=>handler(req,res,async()=>({stream:null,mix:null})));
  await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));t.after(()=>srv.close());
  const u='http://127.0.0.1:'+srv.address().port;
- for(const route of ['/manifest.json','/v86/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.6');assert.equal(m.scrapers[0].filename,'providers/tekyayin-086.js');}
+ for(const route of ['/manifest.json','/v87/manifest.json']){const m=await(await fetch(u+route)).json();assert.equal(m.version,'0.8.7');assert.equal(m.scrapers[0].filename,'providers/tekyayin-087.js');}
+ const v86=await(await fetch(u+'/v86/manifest.json')).json();assert.equal(v86.version,'0.8.6');assert((await(await fetch(u+'/v87/providers/tekyayin-087.js')).text()).includes('Tek Yayın 0.8.7'));
  const v85=await(await fetch(u+'/v85/manifest.json')).json();assert.equal(v85.version,'0.8.5');assert((await(await fetch(u+'/v86/providers/tekyayin-086.js')).text()).includes('Tek Yayın 0.8.6'));
  const v84=await(await fetch(u+'/v84/manifest.json')).json();assert.equal(v84.version,'0.8.4');assert((await(await fetch(u+'/v85/providers/tekyayin-085.js')).text()).includes('Tek Yayın 0.8.5'));
  const v83=await(await fetch(u+'/v83/manifest.json')).json();assert.equal(v83.version,'0.8.3');assert((await(await fetch(u+'/v84/providers/tekyayin-084.js')).text()).includes('Tek Yayın 0.8.4'));
@@ -949,8 +950,8 @@ test('0.7.7 anime hybrid can combine separable video groups with explicit same e
 test('0.8.0 all 14 user-ranked anime sources lead their eligible queues',()=>{
  const c=iso();c.TY_ANIME=true;
  const list=c.tyPrioritizeAnime(c.tyOrder('tv'));
- const expected=['law','kaido','bogard','anthology_asyaanimeleri','ace','loki','perona','bonclay','teach','shiki','kalgara','shanks','mihawk','hawkins'];
- assert.deepEqual(Array.from(list.slice(0,13),p=>p.id),expected.slice(0,13));
+ const expected=['law','anthology_asyaanimeleri','kaido','bogard','loki','perona','bonclay','teach','shiki','kalgara','shanks','mihawk','hawkins','ace'];
+ const eligible=expected.filter(id=>list.some(p=>p.id===id));assert.deepEqual(Array.from(list.slice(0,eligible.length),p=>p.id),eligible);
  assert.deepEqual(Array.from(c.tyPrioritizeAnime(c.tyOrder('movie')).slice(0,14),p=>p.id),expected);
  assert(!list.some(p=>p.id==='anthology_anizm'||p.id==='anthology_anizium'||p.id==='anthology_animeprax'));
 });
@@ -1165,7 +1166,7 @@ test('0.8.0 priority is not overridden by quality, and verified Turkish subtitle
  const profile=(id,h,sub,lang='ja')=>({s:{url:'https://fixture.example/'+id+'.m3u8',_provider:'izlelan/'+id},video:[{res:'1920x'+h}],audioTracks:[{lang}],subtitles:sub});
  assert(c.tyCompareProfiles(profile('law',720,1),profile('kaido',2160,1))<0);
  assert(c.tyCompareProfiles(profile('kaido',720,1),profile('ace',2160,1))<0);
- assert(c.tyCompareProfiles(profile('ace',720,1),profile('law',2160,0))<0);
+ assert(c.tyCompareProfiles(profile('ace',720,1),profile('law',2160,0))>0); // 0.8.7: Ace is the last usable provider
  assert(c.tyCompareProfiles(profile('kaido',720,1),profile('law',2160,1,'en'))<0);
 });
 
@@ -1247,7 +1248,7 @@ test('0.8.1 keeps verified Law subtitle across quality switching rather than a n
 test('0.8.1 actual native original-language metadata outranks declared direct audio within equal subtitle profiles',()=>{
  const c=iso();Object.assign(c,{TY_ANIME:true,TY_ORIGINAL_LANG:'ja'});
  const declared={s:{url:'https://fixture.example/declared.mp4',_provider:'izlelan/kaido',audioLanguage:'ja'},video:[{res:'3840x2160'}],audioTracks:[],subtitles:1};
- const verified={s:{url:'https://fixture.example/verified.m3u8',_provider:'izlelan/ace'},video:[{res:'1920x1080'}],audioTracks:[{lang:'ja'}],subtitles:1};
+ const verified={s:{url:'https://fixture.example/verified.m3u8',_provider:'izlelan/perona'},video:[{res:'1920x1080'}],audioTracks:[{lang:'ja'}],subtitles:1};
  assert(c.tyCompareProfiles(verified,declared)<0);
  assert(c.tyCompareProfiles(verified,{...declared,audioTracks:[{lang:'ja',declaredOnly:true}]})<0);
  assert(c.tyCompareProfiles(verified,{...declared,audioTracks:[{lang:'en'}]})<0);
@@ -1622,4 +1623,75 @@ test('0.8.6 standard Headers objects preserve comparison and permitted delivery 
  assert.equal(normalized.headers.accept,'video/mp4');assert(!('cookie' in normalized.headers));assert(!('authorization' in normalized.headers));
  assert.equal(discoveryTransient(null,Object.assign(Error('synthetic abort'),{name:'AbortError',cause:{name:'TimeoutError'}})),'TIMEOUT');
  assert.equal(discoveryTransient(null,Object.assign(Error('synthetic cancellation'),{name:'AbortError',cause:{name:'AbortError'}})),null);
+});
+
+test('0.8.7 Law then AsyaAnimeleri win equivalent eligible anime profiles; language and subtitle safety remain',()=>{
+ const c=iso();Object.assign(c,{TY_ANIME:true,TY_ORIGINAL_LANG:'ja'});
+ const profile=(id,h,lang='ja',sub=1)=>({s:{url:'https://fixture.example/'+id+'.m3u8',_provider:id},video:[{res:'1920x'+h}],audioTracks:[{lang}],subtitles:sub});
+ const law=profile('izlelan/law',720),asya=profile('anthology/anthology_asyaanimeleri',720),kaido=profile('izlelan/kaido',2160),ace=profile('izlelan/ace',2160);
+ assert(c.tyCompareProfiles(law,asya)<0);assert(c.tyCompareProfiles(asya,kaido)<0);
+ assert(c.tyCompareProfiles(kaido,ace)<0);assert(c.tyCompareProfiles(profile('izlelan/kaido',480,'ja',0),ace)<0);
+ assert(c.tyCompareProfiles(ace,profile('izlelan/law',720,'en'))<0);
+ assert(c.tyCompareProfiles(kaido,profile('izlelan/law',720,'ja',0))<0);
+});
+
+test('0.8.7 verified non-Ace HLS wins globally and never imports optional Ace video/audio/subtitles',async()=>{
+ for(const anime of [false,true]){
+  const c=iso(async(url,opt)=>{assert(url.endsWith('/v1/mix'));return{ok:true,json:async()=>({key:'a'.repeat(48)})}});
+  Object.assign(c,{TY_ANIME:anime,TY_ORIGINAL_LANG:anime?'ja':'en',TY_HARD_DEADLINE:true,TY_VERIFY_CHILD:true,TY_READY_ONLY:true});
+  const make=(id,h)=>{const root='https://fixture.example/'+id+'/';const s={url:root+'master.m3u8',_provider:'izlelan/'+id,editionId:'same-cut',audioLanguage:anime?'ja':'en',subtitles:[{url:root+'tr.vtt',lang:'tr'}]};return {s,master:true,video:[{url:root+'video.m3u8',res:h===720?'1280x720':'3840x2160',group:'a',timeline:[4,8]}],audio:[{url:root+'original.m3u8',lang:anime?'ja':'en',group:'a',timeline:[4,8]},...(id==='ace'?[{url:root+'dub.m3u8',lang:'tr',group:'a',timeline:[4,8]}]:[])],subtitles:[],captions:[]}};
+  const ace=make('ace',2160),perona=make('perona',720);
+  for(const g of [ace,perona])c.TY_PROBE_OK.set(g.s.url+'|'+c.tyHeaderKey(g.s),g);
+  const rows=await c.tyMerge([ace.s,perona.s],Date.now()+600);
+  assert.equal(rows.length,1);assert.equal(c.TY_SELECTED_PROVIDER,'izlelan/perona');
+  assert(c.TY_SELECTED_PAYLOAD.videos.every(v=>v.url.includes('/perona/')));
+  assert(c.TY_SELECTED_PAYLOAD.audio.every(a=>a.url.includes('/perona/')));
+  assert(!rows[0].subtitles.some(a=>a.url.includes('/ace/')));
+  assert(c.TY_INVENTORY.some(g=>g.provider==='izlelan/ace'));
+  // A failed/missing competing preflight does not ban Ace outright.
+  c.TY_PROBE_OK.delete(perona.s.url+'|'+c.tyHeaderKey(perona.s));
+  const fallback=await c.tyMerge([ace.s,perona.s],Date.now()+600);
+  assert.equal(fallback.length,1);assert.equal(c.TY_SELECTED_PROVIDER,'izlelan/ace');
+ }
+});
+
+test('0.8.7 non-Ace verified direct and plain HLS alternatives beat Ace generated profiles; denied alternatives do not',async()=>{
+ for(const kind of ['direct','hls','denied']){
+  const c=iso(async(url,opt)=>{
+   if(url.endsWith('/v1/mix'))return{ok:true,json:async()=>({key:'a'.repeat(48)})};
+   assert.equal(opt.method,'HEAD');return new Response(null,{status:kind==='denied'?403:200,headers:{'content-type':'video/mp4'}});
+  });
+  Object.assign(c,{TY_ORIGINAL_LANG:'en',TY_HARD_DEADLINE:true,TY_VERIFY_CHILD:true,TY_READY_ONLY:true,setTimeout,clearTimeout});
+  const ace={url:'https://fixture.example/ace/master.m3u8',_provider:'izlelan/ace',audioLanguage:'en'};
+  const alt={url:'https://fixture.example/perona/480.'+(kind==='hls'?'m3u8':'mp4'),_provider:'izlelan/perona',audioLanguage:kind==='hls'?undefined:'en',quality:'480p'};
+  c.TY_PROBE_OK.set(ace.url+'|'+c.tyHeaderKey(ace),{s:ace,master:true,video:[{url:'https://fixture.example/ace/video.m3u8',res:'3840x2160',group:'a',timeline:[4,8]}],audio:[{url:'https://fixture.example/ace/audio.m3u8',lang:'en',group:'a',timeline:[4,8]}],subtitles:[],captions:[]});
+  if(kind==='hls')c.TY_PROBE_OK.set(alt.url+'|'+c.tyHeaderKey(alt),{s:alt,master:false,video:[{url:alt.url,res:'854x480',timeline:[4,8]}],audio:[],subtitles:[],captions:[]});
+  else{c.tyStartAlternativeDirectChecks([ace,alt]);await new Promise(r=>setImmediate(r))}
+  const rows=await c.tyMerge([ace,alt],Date.now()+900);
+  assert.equal(rows.length,1);assert.equal(c.TY_SELECTED_PROVIDER,kind==='denied'?'izlelan/ace':'izlelan/perona');
+  if(kind!=='denied')assert.equal(rows[0].url,alt.url);
+ }
+});
+
+test('0.8.7 complete Ace checkpoint cannot end the scan early or supersede a later verified alternative',async()=>{
+ const c=iso();Object.assign(c,{setTimeout,clearTimeout,TY_HARD_DEADLINE:true,TY_ADAPTIVE:true,TY_PROVIDER_LANES:2,TY_PROVIDER_EXTRA:1,TY_PROVIDER_EXPAND_MS:15,TY_SCAN_MS:220,TY_FAST_SCAN_MS:220,TY_FAST_TOTAL_MS:900,TY_CHECKPOINT_START_MS:15,TY_CHECKPOINT_STEP_MS:15,TY_ORIGINAL_LANG:'en'});
+ c.TY_LIST=['ace','perona','slow'].map(id=>({id,types:['movie'],source:'izlelan'}));
+ c.tyRun=async p=>{if(p.id==='slow')return new Promise(()=>{});if(p.id==='perona')await new Promise(r=>setTimeout(r,65));return [{url:'https://fixture.example/'+p.id+'.m3u8',_provider:'izlelan/'+p.id}]};
+ c.TY_PROGRESS=()=>vm.runInContext("TY_PROBE_OK.set('verified',{video:[],audio:[],subtitles:[]})",c);
+ const saved=[];c.TY_SAVE_CHECKPOINT=(r,p)=>saved.push({url:r.url,ace:p.aceFallback});
+ c.tyMerge=async rows=>{
+   const best=rows.find(r=>r._provider==='izlelan/perona')||rows[0],ace=best._provider==='izlelan/ace';
+   c.TY_SELECTED_PROVIDER=best._provider;c.TY_MIX_STATS={qualities:ace?[720,1080,2160]:[720],languages:ace?['en','tr']:['en']};
+   c.TY_SELECTED_PAYLOAD={videos:(ace?[720,1080,2160]:[720]).map(h=>({res:'1280x'+h})),audio:ace?[{lang:'en'},{lang:'tr'}]:[{lang:'en'}],subtitles:[]};
+   return [{...best,subtitles:Array.from({length:ace?4:0},(_,i)=>({url:'https://fixture.example/'+i+'.vtt'}))}];
+ };
+ const result=await c.tyAll(['99','movie']);assert.equal(result[0]._provider,'izlelan/perona');
+ assert(saved.some(x=>x.ace));assert.equal(saved.at(-1).ace,false);assert.notEqual(c.TY_STATS.phase,'early-complete');
+});
+
+test('0.8.7 cache does not pin Ace fallback or Ace-dependent composite',()=>{
+ const {cacheTTL}=require('./resolver');const stream={url:'https://fixture.example/master.m3u8'};
+ assert.equal(cacheTTL({stream,stats:{selectedProvider:'izlelan/ace'}}),0);
+ assert.equal(cacheTTL({stream,stats:{selectedProvider:'izlelan/perona',selectedParts:{video:[{providers:['izlelan/ace']}]}}}),0);
+ assert.equal(cacheTTL({stream,stats:{selectedProvider:'izlelan/perona'}}),600000);
 });
