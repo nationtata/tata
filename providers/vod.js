@@ -1,5 +1,27 @@
 const youtubeSeries = [
   {
+    "title": "Hamal",
+    "year": "2027",
+    "ids": [
+      "337982",
+      "tt45373818"
+    ],
+    "episodes": {
+      "1:1": "Ce-dAVEF-cI"
+    }
+  },
+  {
+    "title": "Bi' Dinle",
+    "year": "2026",
+    "ids": [
+      "345247",
+      "tt39287452"
+    ],
+    "episodes": {
+      "1:1": "1p0wMTNh-P8"
+    }
+  },
+  {
     "title": "Ömür Usta",
     "year": "2026",
     "ids": [
@@ -880,7 +902,8 @@ const youtubeSeries = [
     "episodes": {
       "2:1": "BhGSKVzDh44",
       "2:2": "hhGVE2-z1cw",
-      "2:3": "s_zmMiJ89lk"
+      "2:3": "s_zmMiJ89lk",
+      "2:4": "oRRi6qohf3w"
     }
   },
   {
@@ -896,7 +919,8 @@ const youtubeSeries = [
       "2:30": "-J1ehlWP8hk",
       "2:31": "7dCsXdsF4ZA",
       "2:32": "pBdjbEaeiHI",
-      "2:33": "gP4Kg7XPqZk"
+      "2:33": "gP4Kg7XPqZk",
+      "2:34": "mpNxmNKy2Ns"
     }
   },
   {
@@ -1000,7 +1024,8 @@ const youtubeSeries = [
       "1:15": "syZEeNlMrUk",
       "1:16": "lMSW-S4-jDA",
       "1:18": "WvwcpUWxdxk",
-      "1:19": "_YUaW2YpXYM"
+      "1:19": "_YUaW2YpXYM",
+      "1:20": "vc4-sTjoJP8"
     }
   },
   {
@@ -1451,7 +1476,8 @@ const youtubeSeries = [
       "2:10": "BWrnfktR5hM",
       "2:11": "z1wPIG8FwNc",
       "2:12": "9wnJ8eldmCY",
-      "2:13": "0R0F-B55rps"
+      "2:13": "0R0F-B55rps",
+      "2:14": "CrTcd_nH3Qw"
     }
   },
   {
